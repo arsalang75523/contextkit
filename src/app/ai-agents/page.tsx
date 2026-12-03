@@ -1,7 +1,6 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight, BadgeCheck, Bot, BrainCircuit, Cable, FileJson, PackageCheck } from "lucide-react";
-import { Section } from "@/components/section";
+import { Button } from "@/components/button";
 
 export const metadata: Metadata = {
   title: "AI Agents: Durable Context and Verified Skills",
@@ -50,37 +49,40 @@ const agentFlows = [
 export default function AiAgentsPage() {
   return (
     <main>
-      <Section eyebrow="AI Agents" title="A continuation memory layer for autonomous workflows.">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-          <div>
-            <p className="text-lg leading-8 text-white/68">
-              ContextKit gives agents two durable layers: continuation memory for long-running work, and a verified skill registry for reusable methods that passed source-grounded execution checks.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/playground" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-mint px-5 text-sm font-medium text-ink">
-                Try Playground <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link href="/docs" className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-line px-5 text-sm text-white/75">
-                Read Docs
-              </Link>
-            </div>
-            <div className="mt-8 rounded-md border border-aqua/20 bg-aqua/10 p-5">
-              <p className="font-mono text-sm leading-7 text-aqua">
-                Agent rule: preserve continuation state early; compile a skill only after non-trivial work completes with hard proof, and never publish without user approval.
+      <section className="border-t border-line px-4 pb-12 pt-8 sm:px-5 md:py-20">
+        <div className="mx-auto max-w-7xl">
+          <p className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-mint sm:text-sm">AI Agents</p>
+          <h1 className="max-w-3xl text-balance text-[clamp(2rem,7vw,3rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-white sm:leading-[1.08]">A continuation memory layer for autonomous workflows.</h1>
+
+          <div className="mt-5 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-8">
+            <div className="min-w-0">
+              <p className="max-w-xl text-base leading-7 text-white/[0.68] sm:text-lg sm:leading-8">
+                ContextKit gives agents two durable layers: continuation memory for long-running work, and a verified skill registry for reusable methods that passed source-grounded execution checks.
               </p>
+              <div className="mt-5 grid gap-2 min-[375px]:grid-cols-2 sm:mt-8 sm:flex sm:flex-wrap sm:gap-3">
+                <Button href="/playground" className="px-3 sm:px-5">Try Playground <ArrowRight className="h-4 w-4 shrink-0" /></Button>
+                <Button href="/docs" variant="secondary" className="px-3 sm:px-5">Read Docs</Button>
+              </div>
+              <div className="mt-5 max-w-xl rounded-md border border-aqua/20 bg-aqua/10 p-4 sm:mt-8 sm:p-5">
+                <p className="font-mono text-sm leading-6 text-aqua sm:leading-7">
+                  Agent rule: preserve continuation state early; compile a skill only after non-trivial work completes with hard proof, and never publish without user approval.
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {agentFlows.map(({ title, icon: Icon, body }) => (
-              <article key={title} className="rounded-md border border-line bg-white/[0.035] p-5">
-                <Icon className="h-6 w-6 text-mint" />
-                <h2 className="mt-4 text-lg font-semibold text-white">{title}</h2>
-                <p className="mt-3 text-sm leading-6 text-white/60">{body}</p>
-              </article>
-            ))}
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 sm:gap-4">
+              {agentFlows.map(({ title, icon: Icon, body }) => (
+                <article key={title} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-md border border-line bg-white/[0.035] p-4 sm:block sm:p-5">
+                  <Icon className="mt-0.5 h-5 w-5 text-mint sm:mt-0 sm:h-6 sm:w-6" />
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-semibold leading-snug text-white sm:mt-4">{title}</h2>
+                    <p className="mt-1.5 text-sm leading-6 text-white/60 sm:mt-3">{body}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         </div>
-      </Section>
+      </section>
     </main>
   );
 }

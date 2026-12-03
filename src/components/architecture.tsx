@@ -10,17 +10,19 @@ const nodes = [
 
 export function Architecture() {
   return (
-    <div className="grid gap-3 lg:grid-cols-5">
+    <ol role="list" className="grid gap-4 lg:grid-cols-5">
       {nodes.map((node, index) => (
-        <div key={node.title} className="relative rounded-md border border-line bg-white/[0.035] p-5">
-          <node.icon className="mb-5 h-6 w-6 text-mint" />
-          <h3 className="font-semibold text-white">{node.title}</h3>
-          <p className="mt-2 text-sm leading-6 text-white/58">{node.text}</p>
+        <li key={node.title} className="relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-md border border-line bg-white/[0.035] p-3 sm:p-4 lg:block lg:p-5">
+          <node.icon aria-hidden="true" className="h-6 w-6 text-mint lg:mb-5" />
+          <div className="min-w-0">
+            <h3 className="font-semibold text-white">{node.title}</h3>
+            <p className="mt-1.5 text-sm leading-6 text-white/58 lg:mt-2">{node.text}</p>
+          </div>
           {index < nodes.length - 1 ? (
-            <ArrowRight className="absolute -right-5 top-1/2 z-10 hidden h-5 w-5 text-mint/70 lg:block" />
+            <ArrowRight aria-hidden="true" className="pointer-events-none absolute -bottom-4 left-4 z-10 h-4 w-4 rotate-90 text-mint/70 sm:left-5 lg:-right-5 lg:left-auto lg:top-1/2 lg:h-5 lg:w-5 lg:-translate-y-1/2 lg:rotate-0" />
           ) : null}
-        </div>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }

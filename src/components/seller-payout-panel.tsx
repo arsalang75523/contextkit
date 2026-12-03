@@ -146,55 +146,55 @@ function SellerPayoutPanelInner({
   }
 
   return (
-    <div className="overflow-hidden rounded-[1.25rem] border border-amber/20 bg-amber/[0.035]">
-      <div className="flex items-center justify-between border-b border-amber/15 px-5 py-4">
+    <div className="min-w-0 overflow-hidden rounded-[1.25rem] border border-amber/20 bg-amber/[0.035] [overflow-wrap:anywhere]">
+      <div className="flex items-center justify-between gap-3 border-b border-amber/15 px-4 py-4 sm:px-5">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-amber">Settlement ledger</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber">Settlement ledger</p>
           <h3 className="mt-1 text-xl font-semibold text-white">USDC payouts on Base</h3>
         </div>
         <BanknoteMark />
       </div>
 
-      <div className="p-5">
-        <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-amber/15 bg-amber/15">
+      <div className="p-4 sm:p-5">
+        <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-amber/15 bg-amber/15 sm:grid-cols-3">
           <PayoutMetric label="Available" value={`$${formatAmount(availableUsd)}`} />
           <PayoutMetric label="Reserved" value={`$${formatAmount(Number(payout.reservedUsd ?? 0))}`} />
           <PayoutMetric label="Paid" value={`$${formatAmount(Number(payout.paidOutUsd ?? 0))}`} />
-        </div>
+        </dl>
 
         {!isConnected ? (
-          <div className="mt-5 rounded-xl border border-line bg-ink/60 p-4">
+          <div className="mt-4 rounded-xl border border-line bg-ink/60 p-3 sm:mt-5 sm:p-4">
             <div className="flex gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber/25 bg-amber/10 text-amber">
+              <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-amber/25 bg-amber/10 text-amber sm:h-10 sm:w-10">
                 <Wallet className="h-4 w-4" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="font-medium text-white">{verifiedAddress ? "Connect a wallet to change the receiver." : "Connect the wallet that should receive seller USDC."}</p>
-                <p className="mt-1 text-xs leading-5 text-white/43">Verification signs a human-readable message only. ContextKit never requests custody, approval, or spending access.</p>
+                <p className="mt-1 text-xs leading-5 text-white/60">Verification signs a human-readable message only. ContextKit never requests custody, approval, or spending access.</p>
               </div>
             </div>
             <button
               type="button"
               disabled={isConnecting || !walletConnector}
               onClick={() => walletConnector && void connectAsync({ connector: walletConnector }).catch(() => undefined)}
-              className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-amber px-4 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-55"
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-amber px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-55"
             >
-              {isConnecting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
+              {isConnecting ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Wallet className="h-4 w-4 shrink-0" />}
               Connect payout wallet
             </button>
           </div>
         ) : (
-          <div className="mt-5 rounded-xl border border-line bg-ink/60 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-4 rounded-xl border border-line bg-ink/60 p-3 sm:mt-5 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/35">Connected wallet</p>
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">Connected wallet</p>
                 <p className="mt-1 font-mono text-sm text-white">{shortAddress(address)}</p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`rounded-full border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] ${walletMatches ? "border-mint/25 bg-mint/10 text-mint" : "border-amber/25 bg-amber/10 text-amber"}`}>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] ${walletMatches ? "border-mint/25 bg-mint/10 text-mint" : "border-amber/25 bg-amber/10 text-amber"}`}>
                   {walletMatches ? "verified receiver" : "signature required"}
                 </span>
-                <button type="button" onClick={() => disconnect()} aria-label="Disconnect payout wallet" className="grid h-8 w-8 place-items-center rounded-lg border border-line text-white/40 transition hover:border-coral/40 hover:text-coral">
+                <button type="button" onClick={() => disconnect()} aria-label="Disconnect payout wallet" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line text-white/60 transition hover:border-coral/40 hover:text-coral">
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -205,9 +205,9 @@ function SellerPayoutPanelInner({
                 type="button"
                 disabled={busy}
                 onClick={() => void verifyPayoutWallet()}
-                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-amber/35 bg-amber/[0.08] px-4 text-sm font-semibold text-amber transition hover:bg-amber/15 disabled:cursor-not-allowed disabled:opacity-55"
+                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-amber/35 bg-amber/[0.08] px-3 py-2 text-sm font-semibold text-amber transition hover:bg-amber/15 disabled:cursor-not-allowed disabled:opacity-55"
               >
-                {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                {busy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <ShieldCheck className="h-4 w-4 shrink-0" />}
                 {verificationLabel(phase)}
               </button>
             ) : null}
@@ -215,10 +215,10 @@ function SellerPayoutPanelInner({
         )}
 
         {verifiedAddress ? (
-          <div className="mt-5 rounded-xl border border-line bg-ink/60 p-4">
+          <div className="mt-4 rounded-xl border border-line bg-ink/60 p-3 sm:mt-5 sm:p-4">
             <label className="block">
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/55">Payout amount (USDC)</span>
-              <div className="mt-2 flex h-11 items-center rounded-lg border border-line bg-carbon/70 px-3 focus-within:border-amber/45">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/65">Payout amount (USDC)</span>
+              <span className="mt-2 flex h-12 items-center rounded-lg border border-line bg-carbon/70 px-3 focus-within:border-amber/45">
                 <input
                   type="number"
                   min={minimumPayoutUsd}
@@ -228,32 +228,34 @@ function SellerPayoutPanelInner({
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
                   disabled={busy}
-                  aria-describedby="payout-preview"
-                  className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm text-white outline-none"
+                  aria-describedby="payout-preview payout-receiver"
+                  className="h-full min-w-0 flex-1 bg-transparent pr-2 text-base tabular-nums text-white outline-none"
                 />
-                <span aria-hidden="true" className="font-mono text-[10px] text-white/35">USDC</span>
-              </div>
+                <span aria-hidden="true" className="shrink-0 font-mono text-xs text-white/55">USDC</span>
+              </span>
             </label>
             <p id="payout-preview" className="mt-3 text-xs leading-5 text-white/60">
               {validAmount
                 ? `Requested payout: ${formatAmount(amountUsd)} USDC (≈ $${formatAmount(amountUsd)}), subject to review.`
                 : `Minimum withdrawal: ${formatAmount(minimumPayoutUsd)} USDC. Enter up to six decimal places.`}
             </p>
-            <p className="mt-1 break-all font-mono text-[10px] text-white/55">Receiver: {verifiedAddress}</p>
+            <p id="payout-receiver" className="mt-2 text-xs leading-5 text-white/65">
+              Receiver: <span className="block font-mono text-white/80">{verifiedAddress}</span>
+            </p>
             <button
               type="button"
               disabled={busy || !validAmount}
               onClick={() => void requestPayout()}
-              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-amber px-4 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-amber px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
             >
-              {phase === "requesting" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              {phase === "requesting" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Check className="h-4 w-4 shrink-0" />}
               Request USDC payout
             </button>
           </div>
         ) : null}
-        {connectError ? <p className="mt-3 text-sm text-coral">{errorMessage(connectError)}</p> : null}
-        {error ? <p className="mt-3 rounded-lg border border-coral/20 bg-coral/[0.06] p-3 text-sm text-coral">{error}</p> : null}
-        {message ? <p className="mt-3 rounded-lg border border-mint/20 bg-mint/[0.06] p-3 text-sm text-mint">{message}</p> : null}
+        {connectError ? <p role="alert" className="mt-3 text-sm text-coral">{errorMessage(connectError)}</p> : null}
+        {error ? <p role="alert" className="mt-3 rounded-lg border border-coral/20 bg-coral/[0.06] p-3 text-sm text-coral">{error}</p> : null}
+        {message ? <p role="status" className="mt-3 rounded-lg border border-mint/20 bg-mint/[0.06] p-3 text-sm text-mint">{message}</p> : null}
 
         <PayoutHistory requests={Array.isArray(payout.requests) ? payout.requests : []} />
       </div>
@@ -263,34 +265,38 @@ function SellerPayoutPanelInner({
 
 function PayoutMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 bg-carbon/85 p-3">
-      <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-white/32">{label}</p>
-      <p className="mt-1 truncate font-mono text-sm text-white">{value}</p>
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-3 bg-carbon/85 p-3 sm:block">
+      <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/55">{label}</dt>
+      <dd className="text-right font-mono text-sm tabular-nums text-white sm:mt-1 sm:text-left">{value}</dd>
     </div>
   );
 }
 
 function PayoutHistory({ requests }: { requests: PayoutRequest[] }) {
   if (!requests.length) {
-    return <p className="mt-4 border-t border-amber/10 pt-4 text-xs leading-5 text-white/35">No payout requests yet. Earned funds stay available until you submit one.</p>;
+    return <p className="mt-4 border-t border-amber/10 pt-4 text-xs leading-5 text-white/55">No payout requests yet. Earned funds stay available until you submit one.</p>;
   }
 
   return (
     <div className="mt-5 border-t border-amber/10 pt-4">
-      <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/35">Recent payout requests</p>
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">Recent payout requests</p>
       <div className="mt-3 grid gap-2">
         {requests.slice(0, 4).map((request, index) => (
-          <div key={request.id ?? index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-carbon/65 px-3 py-2.5 text-xs">
-            <span className="font-mono text-white">{formatAmount(Number(request.amountUsd ?? 0))} USDC</span>
-            <span className="text-white/35">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "Pending"}</span>
-            {request.status === "paid" && request.txHash && /^0x[0-9a-f]{64}$/i.test(request.txHash) ? (
-              <a href={`https://basescan.org/tx/${request.txHash}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-aqua hover:underline">
-                View transaction <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : null}
-            <span className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] ${request.status === "paid" ? "border-mint/25 text-mint" : request.status === "rejected" ? "border-coral/25 text-coral" : "border-amber/25 text-amber"}`}>
-              {request.status ?? "requested"}
-            </span>
+          <div key={request.id ?? index} className="rounded-lg border border-line bg-carbon/65 px-3 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="min-w-0 font-mono tabular-nums text-white">{formatAmount(Number(request.amountUsd ?? 0))} USDC</span>
+              <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${request.status === "paid" ? "border-mint/25 text-mint" : request.status === "rejected" ? "border-coral/25 text-coral" : "border-amber/25 text-amber"}`}>
+                {request.status ?? "requested"}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+              <span className="text-white/55">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "Pending"}</span>
+              {request.status === "paid" && request.txHash && /^0x[0-9a-f]{64}$/i.test(request.txHash) ? (
+                <a href={`https://basescan.org/tx/${request.txHash}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-aqua hover:underline">
+                  View transaction <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+              ) : null}
+            </div>
           </div>
         ))}
       </div>
@@ -304,7 +310,7 @@ function formatAmount(value: number) {
 
 function BanknoteMark() {
   return (
-    <span className="grid h-10 w-10 place-items-center rounded-xl border border-amber/25 bg-amber/10 text-amber">
+    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber/25 bg-amber/10 text-amber">
       <Wallet className="h-4 w-4" />
     </span>
   );

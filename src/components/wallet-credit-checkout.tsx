@@ -97,17 +97,17 @@ export function WalletCreditCheckout({
 
   if (!isConnected) {
     return (
-      <div className="relative overflow-hidden rounded-2xl border border-mint/25 bg-gradient-to-br from-mint/[0.12] via-carbon/95 to-aqua/[0.06] p-5 sm:p-6">
-        <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-mint/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex gap-4">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint">
+      <div className="relative min-w-0 overflow-hidden rounded-2xl border border-mint/25 bg-gradient-to-br from-mint/[0.12] via-carbon/95 to-aqua/[0.06] p-4 [overflow-wrap:anywhere] sm:p-6">
+        <div aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-32 w-32 rounded-full bg-mint/10 blur-3xl" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:gap-4">
+            <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint sm:h-12 sm:w-12">
               <Wallet className="h-5 w-5" />
             </span>
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Direct Base checkout</p>
               <h2 className="mt-2 text-xl font-semibold text-white">Connect wallet. Pay USDC. Credits activate automatically.</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/55">Your wallet signs one exact USDC transfer on Base. ContextKit verifies the confirmed receipt before updating your account balance.</p>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60">Your wallet signs one exact USDC transfer on Base. ContextKit verifies the confirmed receipt before updating your account balance.</p>
             </div>
           </div>
           <div className="flex shrink-0">
@@ -115,73 +115,75 @@ export function WalletCreditCheckout({
               type="button"
               disabled={isConnecting || !walletConnector}
               onClick={() => walletConnector && void connectAsync({ connector: walletConnector }).catch(() => undefined)}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-mint px-4 py-2 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:px-5"
             >
-              {isConnecting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
+              {isConnecting ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Wallet className="h-4 w-4 shrink-0" />}
               Connect wallet
             </button>
           </div>
         </div>
-        {connectError ? <p className="relative mt-4 text-sm text-coral">{errorMessage(connectError)}</p> : null}
+        {connectError ? <p role="alert" className="relative mt-4 text-sm text-coral">{errorMessage(connectError)}</p> : null}
       </div>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-mint/25 bg-carbon/85">
-      <div className="flex flex-col gap-4 border-b border-line bg-mint/[0.055] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="relative grid h-10 w-10 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-mint/25 bg-carbon/85 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-mint/[0.055] px-4 py-3 sm:px-5 sm:py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint">
             <Wallet className="h-4 w-4" />
             <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-carbon bg-mint" />
           </span>
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/38">Connected wallet</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">Connected wallet</p>
             <p className="mt-1 font-mono text-sm text-white">{shortAddress(address)}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className={`rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] ${onBase ? "border-mint/25 bg-mint/10 text-mint" : "border-amber-400/25 bg-amber-400/10 text-amber-300"}`}>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${onBase ? "border-mint/25 bg-mint/10 text-mint" : "border-amber-400/25 bg-amber-400/10 text-amber-300"}`}>
             {onBase ? "Base / ready" : "Wrong network"}
           </span>
-          <button type="button" onClick={() => disconnect()} className="grid h-9 w-9 place-items-center rounded-lg border border-line text-white/45 transition hover:border-coral/40 hover:text-coral" aria-label="Disconnect wallet">
+          <button type="button" onClick={() => disconnect()} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line text-white/65 transition hover:border-coral/40 hover:text-coral" aria-label="Disconnect wallet">
             <LogOut className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-[1fr_0.78fr] lg:p-6">
+      <div className="grid grid-cols-1 gap-4 p-4 sm:gap-6 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)] lg:p-6">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">Choose credit amount</p>
-          <div className="mt-3 grid grid-cols-4 gap-2">
-            {[5, 10, 25, 50].map((value) => (
-              <button key={value} type="button" disabled={busy} onClick={() => onAmountChange(String(value))} className={`h-10 rounded-lg border font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${numericAmount === value ? "border-mint/50 bg-mint/12 text-mint" : "border-line bg-ink/50 text-white/50 hover:border-white/20 hover:text-white"}`}>
-                ${value}
-              </button>
-            ))}
-          </div>
-          <label className="mt-4 block">
-            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/38">Custom amount / USDC</span>
-            <div className="mt-2 flex h-12 items-center rounded-xl border border-line bg-ink/70 px-4 focus-within:border-mint/50">
-              <span className="font-mono text-sm text-mint">$</span>
-              <input type="number" min="1" step="0.01" inputMode="decimal" disabled={busy} value={amount} onChange={(event) => onAmountChange(event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-2 text-lg font-semibold text-white outline-none disabled:opacity-50" />
-              <span className="font-mono text-xs text-white/38">USDC</span>
+          <fieldset className="min-w-0">
+            <legend className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">Choose credit amount</legend>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[5, 10, 25, 50].map((value) => (
+                <button key={value} type="button" aria-pressed={numericAmount === value} disabled={busy} onClick={() => onAmountChange(String(value))} className={`min-h-11 rounded-lg border font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${numericAmount === value ? "border-mint/50 bg-mint/10 text-mint" : "border-line bg-ink/50 text-white/65 hover:border-white/20 hover:text-white"}`}>
+                  ${value}
+                </button>
+              ))}
             </div>
+          </fieldset>
+          <label className="mt-4 block">
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">Custom amount / USDC</span>
+            <span className="mt-2 flex h-12 items-center rounded-xl border border-line bg-ink/70 px-3 focus-within:border-mint/50 sm:px-4">
+              <span aria-hidden="true" className="shrink-0 font-mono text-sm text-mint">$</span>
+              <input type="number" min="1" step="0.01" inputMode="decimal" disabled={busy} value={amount} onChange={(event) => onAmountChange(event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-2 text-lg font-semibold text-white outline-none disabled:opacity-50" />
+              <span aria-hidden="true" className="shrink-0 font-mono text-xs text-white/60">USDC</span>
+            </span>
           </label>
-          <button type="button" disabled={busy || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-55">
-            {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-            {paymentLabel(payment, numericAmount, onBase)}
+          <button type="button" disabled={busy || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
+            {busy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Zap className="h-4 w-4 shrink-0" />}
+            <span>{paymentLabel(payment, numericAmount, onBase)}</span>
           </button>
         </div>
 
         <div className="rounded-xl border border-line bg-ink/55 p-4">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/38">Settlement path</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">Settlement path</p>
           <div className="mt-4 space-y-3">
             <CheckoutStep done={isConnected} label="Wallet connected" />
             <CheckoutStep done={onBase} label="Base network selected" />
             <CheckoutStep done={payment.phase === "complete"} active={["signing", "confirming", "verifying"].includes(payment.phase)} label="USDC verified onchain" />
           </div>
-          <div className="mt-5 rounded-lg border border-aqua/20 bg-aqua/[0.06] p-3 text-xs leading-5 text-white/52">
+          <div className="mt-5 rounded-lg border border-aqua/20 bg-aqua/[0.06] p-3 text-xs leading-5 text-white/65">
             <span className="inline-flex items-center gap-1.5 font-semibold text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Non-custodial</span>
             <p className="mt-1">ContextKit never receives your wallet key and grants credits only after the Base USDC Transfer event is confirmed.</p>
           </div>
@@ -192,11 +194,11 @@ export function WalletCreditCheckout({
         <PaymentNotice hash={payment.hash} text="Payment verified. Your ContextKit credit balance is active." />
       ) : null}
       {payment.phase === "error" ? (
-        <div className="border-t border-coral/20 bg-coral/[0.06] px-5 py-4 text-sm text-coral">
+        <div className="border-t border-coral/20 bg-coral/[0.06] px-4 py-4 text-sm text-coral sm:px-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p>{payment.message}</p>
+            <p role="alert" className="min-w-0">{payment.message}</p>
             {payment.hash && payment.invoiceId ? (
-              <button type="button" onClick={() => void verify(payment.invoiceId!, payment.hash!)} className="h-9 shrink-0 rounded-lg border border-coral/35 px-3 text-xs font-semibold transition hover:bg-coral/10">Retry verification</button>
+              <button type="button" onClick={() => void verify(payment.invoiceId!, payment.hash!)} className="min-h-11 shrink-0 rounded-lg border border-coral/35 px-3 text-sm font-semibold transition hover:bg-coral/10">Retry verification</button>
             ) : null}
           </div>
           {payment.hash ? <TransactionLink hash={payment.hash} /> : null}
@@ -209,25 +211,25 @@ export function WalletCreditCheckout({
 function CheckoutStep({ done, active = false, label }: { done: boolean; active?: boolean; label: string }) {
   return (
     <div className="flex items-center gap-3 text-sm">
-      <span className={`grid h-7 w-7 place-items-center rounded-full border ${done ? "border-mint/35 bg-mint/10 text-mint" : active ? "border-aqua/35 bg-aqua/10 text-aqua" : "border-line text-white/25"}`}>
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border ${done ? "border-mint/35 bg-mint/10 text-mint" : active ? "border-aqua/35 bg-aqua/10 text-aqua" : "border-line text-white/25"}`}>
         {done ? <Check className="h-3.5 w-3.5" /> : active ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       </span>
-      <span className={done ? "text-white/75" : active ? "text-aqua" : "text-white/38"}>{label}</span>
+      <span className={done ? "text-white/75" : active ? "text-aqua" : "text-white/55"}>{label}</span>
     </div>
   );
 }
 
 function PaymentNotice({ hash, text }: { hash: Hash; text: string }) {
   return (
-    <div className="border-t border-mint/20 bg-mint/[0.07] px-5 py-4 text-sm text-mint">
-      <p className="flex items-center gap-2 font-semibold"><Check className="h-4 w-4" /> {text}</p>
+    <div className="border-t border-mint/20 bg-mint/[0.07] px-4 py-4 text-sm text-mint sm:px-5">
+      <p role="status" className="flex items-center gap-2 font-semibold"><Check className="h-4 w-4 shrink-0" /> {text}</p>
       <TransactionLink hash={hash} />
     </div>
   );
 }
 
 function TransactionLink({ hash }: { hash: Hash }) {
-  return <a href={`https://basescan.org/tx/${hash}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 font-mono text-[11px] text-aqua hover:text-white">View transaction <ExternalLink className="h-3 w-3" /></a>;
+  return <a href={`https://basescan.org/tx/${hash}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 font-mono text-xs text-aqua hover:text-white">View transaction <ExternalLink className="h-3 w-3 shrink-0" /></a>;
 }
 
 function paymentLabel(payment: PaymentState, amount: number, onBase: boolean) {

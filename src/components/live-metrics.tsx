@@ -26,16 +26,16 @@ export function LiveMetrics() {
     ["Paid endpoints", 4],
     ["Starting price", "$0.03"],
     ["Total revenue", `$${(metrics?.totalRevenue ?? 0).toFixed(3)}`]
-  ];
+  ] as const;
 
   return (
-    <div className="grid gap-3 md:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
       {items.map(([label, value]) => (
-        <div key={label} className="rounded-md border border-line bg-white/[0.035] p-5">
-          <p className="text-sm text-white/48">{label}</p>
-          <p className="mt-2 text-3xl font-semibold text-white">{value}</p>
+        <div key={label} className="flex min-w-0 flex-col justify-between gap-2 rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
+          <dt className="text-sm text-white/48">{label}</dt>
+          <dd className="text-2xl font-semibold leading-tight tabular-nums text-white [overflow-wrap:anywhere] sm:text-3xl">{value}</dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }

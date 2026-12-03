@@ -2,6 +2,7 @@
 
 import { Github, Star } from "lucide-react";
 import { useEffect, useState } from "react";
+import { MobileNavigation } from "@/components/mobile-navigation";
 
 const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact" });
 
@@ -19,27 +20,32 @@ export function GitHubNavigation({ githubUrl }: { githubUrl: string }) {
           setStars(stars);
         }
       } catch {
-        // The link stays available if the count cannot be loaded.
+        // GitHub is still reachable from the link when the count is unavailable.
       }
     }
     void loadStars();
     return () => controller.abort();
   }, []);
 
+  const starCount = stars === null ? null : (
+    <span className="inline-flex items-center gap-1 border-l border-current/20 pl-2 font-mono text-xs tabular-nums" title={`${stars.toLocaleString("en-US")} GitHub stars`}>
+      <Star className="h-3 w-3" aria-hidden="true" />
+      <span aria-hidden="true">{compactNumber.format(stars)}</span>
+      <span className="sr-only">{stars.toLocaleString("en-US")} {stars === 1 ? "star" : "stars"}</span>
+    </span>
+  );
+
   return (
-    <a
-      href={githubUrl}
-      className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-mint/25 bg-mint/[0.07] px-3 text-sm text-mint transition hover:border-mint/65 hover:bg-mint/15 hover:text-white"
-    >
-      <Github className="h-4 w-4" aria-hidden="true" />
-      <span className="sr-only sm:not-sr-only">GitHub</span>
-      {stars !== null && (
-        <span className="inline-flex items-center gap-1 border-l border-current/20 pl-2 font-mono text-xs tabular-nums" title={`${stars.toLocaleString("en-US")} GitHub stars`}>
-          <Star className="h-3 w-3" aria-hidden="true" />
-          <span aria-hidden="true">{compactNumber.format(stars)}</span>
-          <span className="sr-only">{stars.toLocaleString("en-US")} {stars === 1 ? "star" : "stars"}</span>
-        </span>
-      )}
-    </a>
+    <>
+      <a
+        href={githubUrl}
+        className="hidden h-9 shrink-0 items-center gap-2 rounded-lg border border-mint/25 bg-mint/[0.07] px-3 text-sm text-mint transition hover:border-mint/65 hover:bg-mint/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint xl:inline-flex"
+      >
+        <Github className="h-4 w-4" aria-hidden="true" />
+        <span>GitHub</span>
+        {starCount}
+      </a>
+      <MobileNavigation githubUrl={githubUrl} githubStarCount={starCount} />
+    </>
   );
 }

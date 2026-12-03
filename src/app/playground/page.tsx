@@ -154,65 +154,79 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden px-5 py-8 md:py-10">
-      <div className="agent-grid pointer-events-none absolute inset-0 opacity-50" />
-      <div className="pointer-events-none absolute -left-44 top-36 h-[32rem] w-[32rem] rounded-full bg-mint/[0.07] blur-[105px]" />
-      <div className="pointer-events-none absolute -right-48 top-80 h-[30rem] w-[30rem] rounded-full bg-aqua/[0.07] blur-[105px]" />
+    <main className="relative min-h-screen px-4 py-6 sm:px-5 sm:py-8 md:py-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="agent-grid absolute inset-0 opacity-50" />
+        <div className="absolute -left-44 top-36 h-[32rem] w-[32rem] rounded-full bg-mint/[0.07] blur-[105px]" />
+        <div className="absolute -right-48 top-80 h-[30rem] w-[30rem] rounded-full bg-aqua/[0.07] blur-[105px]" />
+      </div>
       <div className="relative mx-auto max-w-7xl">
         <section className="overflow-hidden rounded-[1.55rem] border border-white/[0.13] bg-carbon/80 shadow-[0_24px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> Playground / live execution</span><span className="hidden sm:inline">sandboxed agent context runner</span><span className="text-aqua">3 runs / day</span></div>
-          <div className="grid gap-7 px-6 py-8 sm:px-9 lg:grid-cols-[1.1fr_0.9fr] lg:px-12 lg:py-10">
-            <div><div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5" /> Interactive Playground</div><h1 className="mt-5 text-balance text-4xl font-semibold leading-[0.98] tracking-[-0.05em] text-white sm:text-5xl">Run an agent context task before you wire it in.</h1><p className="mt-4 max-w-2xl leading-7 text-white/60">Paste plain text, select the operation, and inspect the real ContextKit response. Production agents can use the generated Bankr x402 request with no ContextKit API key.</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-mint" /> Playground / live execution</span><span className="hidden sm:inline">sandboxed agent context runner</span><span className="text-aqua">3 runs / day</span></div>
+          <div className="grid grid-cols-1 gap-5 px-4 py-6 sm:gap-7 sm:px-9 sm:py-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:px-12 lg:py-10">
+            <div><div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5 shrink-0" /> Interactive Playground</div><h1 className="mt-4 text-balance text-3xl font-semibold leading-tight tracking-[-0.05em] text-white sm:mt-5 sm:text-5xl sm:leading-[0.98]">Run an agent context task before you wire it in.</h1><p className="mt-4 max-w-2xl leading-7 text-white/60">Paste plain text, select the operation, and inspect the real ContextKit response. Production agents can use the generated Bankr x402 request with no ContextKit API key.</p></div>
             <div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line"><PlaygroundStep icon={<FileText className="h-4 w-4" />} title="Paste natural text" text="No JSON, escaping, or message formatting." /><PlaygroundStep icon={<Zap className="h-4 w-4" />} title="Run a real request" text="Authenticated accounts receive 3 live runs daily." /><PlaygroundStep icon={<CircleDollarSign className="h-4 w-4" />} title="Copy the paid path" text="Bankr settles USDC then returns JSON." /></div>
           </div>
         </section>
 
-        <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)]">
-          <section className="min-w-0 rounded-[1.45rem] border border-line bg-white/[0.03] p-5 sm:p-6">
-            <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-start sm:justify-between"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">01 / Context composer</p><h2 className="mt-2 text-xl font-semibold text-white">Choose an operation, then give it context.</h2></div><span className="grid h-10 w-10 place-items-center rounded-xl border border-mint/25 bg-mint/[0.07]"><Network className="h-4 w-4 text-mint" /></span></div>
+        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)]">
+          <section className="min-w-0 rounded-[1.45rem] border border-line bg-white/[0.03] p-4 sm:p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-line pb-5"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">01 / Context composer</p><h2 className="mt-2 text-xl font-semibold text-white">Choose an operation, then give it context.</h2></div><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/[0.07]"><Network className="h-4 w-4 text-mint" /></span></div>
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {playgroundEndpoints.map((item) => (
                 <button
                   key={item.slug}
                   type="button"
+                  aria-pressed={endpoint === item.slug}
                   onClick={() => setEndpoint(item.slug)}
-                  className={`min-w-0 rounded-xl border px-3 py-3 text-left text-xs transition xl:text-sm ${endpoint === item.slug ? "border-mint/50 bg-mint/[0.1] text-mint shadow-[inset_0_0_20px_rgba(115,243,195,0.05)]" : "border-line bg-ink/35 text-white/60 hover:border-white/25 hover:text-white"}`}
+                  className={`min-h-11 min-w-0 rounded-xl border px-2.5 py-2.5 text-left text-sm transition [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-mint/60 ${endpoint === item.slug ? "border-mint/50 bg-mint/[0.1] text-mint shadow-[inset_0_0_20px_rgba(115,243,195,0.05)]" : "border-line bg-ink/35 text-white/70 hover:border-white/25 hover:text-white"}`}
                 >
-                  <span className="block break-words font-medium">{item.slug}</span>
-                  <span className="mt-1 block font-mono text-[10px] text-white/35">Bankr {bankrEndpointForOperation(item.slug).price}</span>
+                  <span className="block font-medium">{item.slug}</span>
+                  <span className="mt-1 block font-mono text-[10px] text-white/55">Bankr {bankrEndpointForOperation(item.slug).price}</span>
                 </button>
               ))}
             </div>
             {endpoint === "summarize" ? (
               <div className="mt-5 rounded-xl border border-mint/20 bg-mint/[0.055] p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><h2 className="font-semibold text-white">Summarize mode</h2><p className="mt-1 max-w-xl text-sm leading-6 text-white/57">Micro is optimized for agents, compact balances detail and cost, extended reads like a handoff.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">selected: {summaryMode}</span></div>
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2"><div><h2 className="font-semibold text-white">Summarize mode</h2><p className="mt-1 max-w-xl text-sm leading-6 text-white/57">Micro is optimized for agents, compact balances detail and cost, extended reads like a handoff.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">selected: {summaryMode}</span></div>
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(["micro", "compact", "extended", "debug"] as const).map((mode) => (
-                    <button key={mode} type="button" onClick={() => setSummaryMode(mode)} className={`rounded-lg border px-3 py-2 text-xs transition sm:text-sm ${summaryMode === mode ? "border-mint bg-mint/15 text-mint" : "border-line text-white/58 hover:text-white"}`}>{mode}</button>
+                    <ModeButton key={mode} selected={summaryMode === mode} onSelect={() => setSummaryMode(mode)}>{mode}</ModeButton>
                   ))}
                 </div>
               </div>
             ) : null}
             {endpoint === "extract-profile" || endpoint === "memory-enrichment" ? (
               <div className="mt-5 rounded-xl border border-mint/20 bg-mint/[0.055] p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><h2 className="font-semibold text-white">Profile mode</h2><p className="mt-1 text-sm leading-6 text-white/57">Hosted Bankr calls use <code>contextkit-core</code> for both profile and memory extraction.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">{selectedProfileMode}</span></div>
-                <div className="mt-4 grid grid-cols-2 gap-2">{(["extract-profile", "memory-enrichment"] as const).map((mode) => <button key={mode} type="button" onClick={() => setProfileMode(mode)} className={`rounded-lg border px-3 py-2 text-xs transition sm:text-sm ${selectedProfileMode === mode ? "border-mint bg-mint/15 text-mint" : "border-line text-white/58 hover:text-white"}`}>{mode}</button>)}</div>
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2"><div><h2 className="font-semibold text-white">Profile mode</h2><p className="mt-1 text-sm leading-6 text-white/57">Hosted Bankr calls use <code>contextkit-core</code> for both profile and memory extraction.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">{selectedProfileMode}</span></div>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  {(["extract-profile", "memory-enrichment"] as const).map((mode) => (
+                    <ModeButton key={mode} selected={selectedProfileMode === mode} onSelect={() => setProfileMode(mode)}>{mode}</ModeButton>
+                  ))}
+                </div>
               </div>
             ) : null}
-            <label className="mt-5 block"><span className="mb-2 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-white/42"><span>Source context</span><span>{input.length.toLocaleString()} characters</span></span><textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder="Paste any conversation, project notes, document, or handoff context here." className="min-h-[390px] w-full resize-y rounded-xl border border-line bg-ink/75 p-4 text-sm leading-7 text-white outline-none transition placeholder:text-white/28 focus:border-mint/60 focus:shadow-[0_0_0_3px_rgba(115,243,195,0.08)]" /></label>
-            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-line bg-carbon/65 p-3 sm:flex-row"><button type="button" onClick={runLivePlayground} disabled={isRunning} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-aqua px-5 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60">{isRunning ? <Spinner /> : <Play className="h-4 w-4" />}{isRunning ? "Running ContextKit..." : "Run live request"}</button><button type="button" onClick={() => setInput(seed)} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line px-5 text-sm text-white/72 transition hover:border-white/25 hover:text-white"><RotateCcw className="h-4 w-4" /> Reset sample</button></div>
+            <div className="mt-5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55"><label htmlFor="playground-context">Source context</label><span>{input.length.toLocaleString()} characters</span></div>
+              <textarea id="playground-context" value={input} onChange={(event) => setInput(event.target.value)} wrap="soft" placeholder="Paste any conversation, project notes, document, or handoff context here." className="block h-64 min-h-44 w-full min-w-0 resize-y overflow-y-auto rounded-xl border border-line bg-ink/75 p-3 text-base leading-7 text-white outline-none transition [overflow-wrap:anywhere] placeholder:text-white/45 focus:border-mint/60 focus:shadow-[0_0_0_3px_rgba(115,243,195,0.08)] sm:h-[390px] sm:p-4 lg:text-sm" />
+            </div>
+            <div className="mt-4 grid gap-2 rounded-xl border border-line bg-carbon/65 p-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3 sm:p-3">
+              <button type="button" onClick={runLivePlayground} disabled={isRunning} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-aqua px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white focus-visible:ring-2 focus-visible:ring-mint/60 disabled:cursor-not-allowed disabled:opacity-60 sm:px-5">{isRunning ? <Spinner /> : <Play className="h-4 w-4 shrink-0" />}{isRunning ? "Running ContextKit..." : "Run live request"}</button>
+              <button type="button" onClick={() => setInput(seed)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-white/72 transition hover:border-white/25 hover:text-white focus-visible:ring-2 focus-visible:ring-mint/60 sm:px-5"><RotateCcw className="h-4 w-4 shrink-0" /> Reset sample</button>
+            </div>
+            <p role="status" className="sr-only">{isRunning ? "Running ContextKit." : runResult ? "Live response is ready." : ""}</p>
           </section>
-          <section className="min-w-0 space-y-5 rounded-[1.45rem] border border-line bg-carbon/72 p-5 sm:p-6">
-            <div className="overflow-hidden rounded-xl border border-mint/25 bg-mint/[0.06]">
-              <div className="flex items-center justify-between border-b border-mint/15 px-4 py-3"><span className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">02 / Active endpoint</span><span className="rounded-full border border-mint/20 bg-mint/[0.08] px-2 py-1 font-mono text-[10px] text-mint">{activeBankr.price}</span></div>
-              <div className="p-4">
-                <p className="break-all font-mono text-sm leading-6 text-mint">{bankrHostedUrl(active.slug)}</p>
+          <section className="min-w-0 space-y-5 rounded-[1.45rem] border border-line bg-carbon/72 p-4 sm:p-6">
+            <div className="rounded-xl border border-mint/25 bg-mint/[0.06]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mint/15 px-3 py-3 sm:px-4"><span className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">02 / Active endpoint</span><span className="rounded-full border border-mint/20 bg-mint/[0.08] px-2 py-1 font-mono text-[10px] text-mint">{activeBankr.price}</span></div>
+              <div className="p-3 [overflow-wrap:anywhere] sm:p-4">
+                <p className="font-mono text-sm leading-6 text-mint">{bankrHostedUrl(active.slug)}</p>
                 <p className="mt-3 text-sm leading-6 text-white/60">Bankr lane: <span className="text-mint">{activeBankr.slug}</span> at <span className="text-mint">{activeBankr.price}</span>. Operation selected by payload: <span className="text-aqua">{active.slug}</span>.</p>
               </div>
             </div>
-            <div className="overflow-hidden rounded-xl border border-line bg-ink/55"><div className="flex items-center justify-between border-b border-line px-4 py-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/43">03 / Live response</p><p className="mt-1 text-sm text-white/58">3 real AI requests per account per day.</p></div><span className="h-2 w-2 animate-pulse rounded-full bg-mint" /></div><div className="p-4"><CodeBlock code={JSON.stringify(runResult ?? { status: "Paste context and run a live request." }, null, 2)} /></div></div>
-            <div className="overflow-hidden rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/43"><Terminal className="h-4 w-4 text-aqua" /> 04 / Paid terminal request</div><div className="p-4"><p className="mb-3 text-sm leading-6 text-white/56">Run this after <code>bankr login</code>. Bankr asks for payment approval, then returns ContextKit JSON.</p>{needsJsonWrappedInput(active.slug) ? <p className="mb-3 rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua">This endpoint wraps your text as a JSON message so extraction receives valid conversation input.</p> : null}<CodeBlock code={command} /></div></div>
-            <div className="overflow-hidden rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/43"><Terminal className="h-4 w-4 text-aqua" /> 05 / Long context workflow</div><div className="p-4"><p className="mb-4 text-sm leading-6 text-white/56">Upload and precompute large content first. Copy the returned <code>contextId</code> into the payment request.</p><div className="space-y-4"><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/38">1. Upload and precompute</p><CodeBlock code={longContextCommands.upload} /></div><div className="rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua">Copy the upload response&apos;s <code>contextId</code>, then replace <code>ctx_REPLACE_ME</code> below.</div><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/38">2. Pay and fetch result</p><CodeBlock code={longContextCommands.call} /></div></div></div></div>
+            <div className="rounded-xl border border-line bg-ink/55"><div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3 sm:px-4"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">03 / Live response</p><p className="mt-1 text-sm text-white/58">3 real AI requests per account per day.</p></div><span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-mint" /></div><div className="p-3 sm:p-4"><CodeBlock code={JSON.stringify(runResult ?? { status: "Paste context and run a live request." }, null, 2)} /></div></div>
+            <div className="rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55 sm:px-4"><Terminal className="h-4 w-4 shrink-0 text-aqua" /> 04 / Paid terminal request</div><div className="p-3 sm:p-4"><p className="mb-3 text-sm leading-6 text-white/56">Run this after <code>bankr login</code>. Bankr asks for payment approval, then returns ContextKit JSON.</p>{needsJsonWrappedInput(active.slug) ? <p className="mb-3 rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua">This endpoint wraps your text as a JSON message so extraction receives valid conversation input.</p> : null}<CodeBlock code={command} /></div></div>
+            <div className="rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55 sm:px-4"><Terminal className="h-4 w-4 shrink-0 text-aqua" /> 05 / Long context workflow</div><div className="p-3 sm:p-4"><p className="mb-4 text-sm leading-6 text-white/56">Upload and precompute large content first. Copy the returned <code>contextId</code> into the payment request.</p><div className="space-y-4"><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/55">1. Upload and precompute</p><CodeBlock code={longContextCommands.upload} /></div><div className="rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua [overflow-wrap:anywhere]">Copy the upload response&apos;s <code>contextId</code>, then replace <code>ctx_REPLACE_ME</code> below.</div><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/55">2. Pay and fetch result</p><CodeBlock code={longContextCommands.call} /></div></div></div></div>
           </section>
         </div>
 
@@ -224,7 +238,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
             </div>
             <p className="max-w-md text-sm leading-6 text-white/52">Repository V1 separates transcript proof from file proof. Validation rejects missing contracts, unsafe paths, secrets, install hooks, identity mismatches, and decoded bundles above 320KB before anything becomes public.</p>
           </div>
-          <div className="grid gap-px bg-line lg:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-px bg-line lg:grid-cols-2 xl:grid-cols-3">
             <RegistryLane
               icon={<BadgeCheck className="h-4 w-4" />}
               step="01 / Compile"
@@ -274,7 +288,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               price="$0.05"
             />
           </div>
-          <div className="border-t border-line bg-mint/[0.035] px-5 py-4 text-sm leading-6 text-white/58 sm:px-7">
+          <div className="border-t border-line bg-mint/[0.035] px-4 py-4 text-sm leading-6 text-white/58 [overflow-wrap:anywhere] sm:px-7">
             Exact flow: <code>compile → skill-validate → skill-push → skill-repository-publish → skill-search/inspect → skill-clone</code>. Bankr-hosted writes reuse the compile response&apos;s one-draft <code>publishToken</code>. Legacy SKILL.md purchases remain available, while repository-backed clones return <code>contextkit-skill-repository/v1</code> with every file and checksum.
           </div>
         </section>
@@ -284,7 +298,20 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
 }
 
 function Spinner() {
-  return <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/30 border-t-ink" aria-hidden="true" />;
+  return <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ink/30 border-t-ink" aria-hidden="true" />;
+}
+
+function ModeButton({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={`min-h-11 min-w-0 rounded-lg border px-2 py-2 text-sm transition [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-mint/60 ${selected ? "border-mint bg-mint/15 text-mint" : "border-line text-white/65 hover:text-white"}`}
+    >
+      {children}
+    </button>
+  );
 }
 
 function PlaygroundStep({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
@@ -293,13 +320,13 @@ function PlaygroundStep({ icon, title, text }: { icon: ReactNode; title: string;
 
 function RegistryLane({ icon, step, title, text, code, price }: { icon: ReactNode; step: string; title: string; text: string; code: string; price: string }) {
   return (
-    <article className="min-w-0 bg-carbon/95 p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
+    <article className="min-w-0 bg-carbon/95 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-mint">{icon}{step}</span>
         <span className="rounded-full border border-aqua/20 bg-aqua/[0.07] px-2.5 py-1 font-mono text-[10px] text-aqua">{price}</span>
       </div>
       <h3 className="mt-4 text-lg font-semibold text-white">{title}</h3>
-      <p className="mt-2 min-h-[4.5rem] text-sm leading-6 text-white/54">{text}</p>
+      <p className="mt-2 text-sm leading-6 text-white/54 lg:min-h-[4.5rem]">{text}</p>
       <div className="mt-5"><CodeBlock code={code} /></div>
     </article>
   );

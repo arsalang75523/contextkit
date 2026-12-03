@@ -14,18 +14,21 @@
 
 html {
   scroll-behavior: smooth;
-  overflow-x: hidden;
+  scroll-padding-top: 4.5rem;
 }
 
 body {
   margin: 0;
-  overflow-x: hidden;
   background:
     linear-gradient(140deg, rgba(115, 243, 195, 0.09), transparent 28%),
     linear-gradient(60deg, rgba(255, 123, 107, 0.09), transparent 24%),
     #050706;
   color: #f3fff9;
   font-family: var(--font-sans);
+}
+
+html:has(.site-menu[open]) {
+  overflow: hidden;
 }
 
 ::selection {
@@ -112,22 +115,20 @@ body {
 }
 
 .code-block {
-  overflow-x: hidden;
-  overflow-y: auto;
-  border: 1px solid rgba(219, 255, 239, 0.12);
   background: rgba(5, 7, 6, 0.72);
-  padding: 1rem;
+  padding: 0.875rem 1rem;
   color: #d9fff0;
   font-family: var(--font-mono);
   font-size: 0.82rem;
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  word-break: break-word;
+  tab-size: 2;
 }
 
 .auth-input {
   display: block;
+  min-width: 0;
   width: 100%;
   height: 2.85rem;
   border: 0;
@@ -136,6 +137,12 @@ body {
   color: #f3fff9;
   font-size: 0.875rem;
   outline: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea, .auth-input {
+    font-size: max(1em, 16px);
+  }
 }
 
 .auth-input::placeholder {
@@ -527,6 +534,20 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .stream-line {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .stream-cursor {
+    animation: none;
+  }
+
   .agent-orb-one,
   .agent-orb-two,
   .agent-radar::after {

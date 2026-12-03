@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ArrowRight, CheckCircle2, KeyRound, Laptop, LockKeyhole, Network, ShieldCheck, Sparkles, Workflow, Wrench } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { CopyMcpButton } from "@/components/copy-mcp-button";
+import { MobileDocToc } from "@/components/mobile-doc-toc";
 
 const endpoint = "https://contextkit.pro/mcp";
 
@@ -284,22 +285,39 @@ export const metadata = {
   description: "Connect ContextKit MCP and evidence-gated verified skill capture from Claude, Codex, Hermes, OpenClaw, OpenCode, Cursor, and popular IDEs."
 };
 
+const navItems = [
+  { href: "#first-sale", label: "First skill sale" },
+  { href: "#claude", label: "Claude connector" },
+  { href: "#codex", label: "Codex setup" },
+  { href: "#cursor-json", label: "Cursor and JSON IDEs" },
+  { href: "#tools", label: "Available tools" },
+  { href: "#repository-lifecycle", label: "Repository lifecycle" },
+  { href: "#auto-capture", label: "Auto-capture" },
+  { href: "#host-runbooks", label: "Host runbooks" }
+];
+
 export default function McpGuidePage() {
   return (
-    <main className="relative min-h-screen overflow-hidden px-5 py-8 md:py-10">
+    <main className="relative min-h-screen overflow-x-clip px-4 py-6 [overflow-wrap:anywhere] sm:px-5 sm:py-8 md:py-10">
       <div className="agent-grid pointer-events-none absolute inset-0 opacity-50" />
       <div className="pointer-events-none absolute -left-44 top-36 h-[34rem] w-[34rem] rounded-full bg-mint/[0.07] blur-[110px]" />
       <div className="pointer-events-none absolute -right-48 top-[42rem] h-[32rem] w-[32rem] rounded-full bg-aqua/[0.065] blur-[110px]" />
       <div className="relative mx-auto max-w-7xl">
         <section className="overflow-hidden rounded-[1.55rem] border border-white/[0.13] bg-carbon/80 shadow-[0_24px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> ContextKit MCP / online</span><span className="hidden sm:inline">Streamable HTTP + OAuth</span><span className="text-mint">context:write</span></div>
-          <div className="grid gap-7 px-6 py-8 sm:px-9 lg:grid-cols-[1.08fr_0.92fr] lg:px-12 lg:py-10">
-            <div><div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5" /> Remote memory + skill repositories</div><h1 className="mt-5 max-w-3xl text-balance text-4xl font-semibold leading-[0.98] tracking-[-0.05em] text-white sm:text-5xl">Give every coding agent durable context and cloneable methods.</h1><p className="mt-4 max-w-2xl leading-7 text-white/60">Connect once with OAuth. Agents can preserve context, compile proven work, validate and push complete source bundles, publish immutable versions with approval, and paid-clone every repository file.</p><div className="mt-7 flex flex-col gap-3 rounded-xl border border-aqua/25 bg-aqua/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between"><code className="break-all font-mono text-sm text-white">{endpoint}</code><CopyMcpButton endpoint={endpoint} /></div></div>
-            <div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line"><FlowStep index="01" icon={<Wrench className="h-4 w-4" />} title="Add remote server" text="Choose Streamable HTTP, never STDIO." /><FlowStep index="02" icon={<LockKeyhole className="h-4 w-4" />} title="Sign in with OAuth" text="ContextKit registers the client and uses PKCE." /><FlowStep index="03" icon={<CheckCircle2 className="h-4 w-4" />} title="Approve access" text="Tools now spend the same scoped account credits." /><FlowStep index="04" icon={<Sparkles className="h-4 w-4" />} title="Versioned repository" text="Compile, validate, push, approve, inspect, then clone." /></div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> ContextKit MCP / online</span><span className="hidden sm:inline">Streamable HTTP + OAuth</span><span className="text-mint">context:write</span></div>
+          <div className="grid grid-cols-1 gap-6 px-4 py-6 sm:px-9 sm:py-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-7 lg:px-12 lg:py-10">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5 shrink-0" /> Remote memory + skill repositories</div>
+              <h1 className="mt-5 max-w-3xl text-balance text-[2rem] font-semibold leading-[1.02] tracking-[-0.05em] text-white sm:text-5xl sm:leading-[0.98]">Give every coding agent durable context and cloneable methods.</h1>
+              <p className="mt-4 max-w-2xl leading-relaxed text-white/60 sm:leading-7">Connect once with OAuth. Agents can preserve context, compile proven work, validate and push complete source bundles, publish immutable versions with approval, and paid-clone every repository file.</p>
+              <div className="mt-4 sm:mt-5 xl:hidden"><MobileDocToc items={navItems} /></div>
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-aqua/25 bg-aqua/[0.06] p-3 sm:p-4"><code className="font-mono text-sm text-white">{endpoint}</code><CopyMcpButton endpoint={endpoint} /></div>
+            </div>
+            <div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-1"><FlowStep index="01" icon={<Wrench className="h-4 w-4" />} title="Add remote server" text="Choose Streamable HTTP, never STDIO." /><FlowStep index="02" icon={<LockKeyhole className="h-4 w-4" />} title="Sign in with OAuth" text="ContextKit registers the client and uses PKCE." /><FlowStep index="03" icon={<CheckCircle2 className="h-4 w-4" />} title="Approve access" text="Tools now spend the same scoped account credits." /><FlowStep index="04" icon={<Sparkles className="h-4 w-4" />} title="Versioned repository" text="Compile, validate, push, approve, inspect, then clone." /></div>
           </div>
         </section>
 
-        <section id="first-sale" className="mt-14 scroll-mt-24">
+        <section id="first-sale" tabIndex={-1} className="mt-8 scroll-mt-4 sm:mt-14">
           <SectionHeading
             number="00"
             eyebrow="First skill"
@@ -308,8 +326,8 @@ export default function McpGuidePage() {
           />
 
           <div className="mt-7 overflow-hidden rounded-[1.5rem] border border-mint/20 bg-[linear-gradient(145deg,rgba(107,240,192,0.07),rgba(7,13,12,0.97)_38%,rgba(87,205,255,0.05))] shadow-[0_22px_80px_rgba(0,0,0,0.28)]">
-            <div className="grid lg:grid-cols-[1.06fr_0.94fr]">
-              <div className="border-b border-white/[0.08] p-5 sm:p-7 lg:border-b-0 lg:border-r">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)]">
+              <div className="border-b border-white/[0.08] p-4 sm:p-7 lg:border-b-0 lg:border-r">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.08] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3 w-3" /> Seller launchpad</span>
                   <span className="inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.16em] text-white/38"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> OAuth + auto-capture</span>
@@ -322,7 +340,7 @@ export default function McpGuidePage() {
                   <SellerControl label="Seller" text="final approval" tone="amber" />
                 </div>
               </div>
-              <div className="flex flex-col justify-between gap-3 p-4 sm:p-5">
+              <div className="min-w-0 space-y-3 p-3 sm:p-5">
                 <CodeBlock code={firstSellerSetup} />
                 <div className="grid gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.08] sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
                   <SellerSignal value="1×" label="setup" />
@@ -350,7 +368,7 @@ export default function McpGuidePage() {
               </div>
             </div>
 
-            <div className="grid gap-px border-t border-white/[0.08] bg-white/[0.08] xl:grid-cols-[minmax(0,1.18fr)_minmax(22rem,0.82fr)]">
+            <div className="grid grid-cols-1 gap-px border-t border-white/[0.08] bg-white/[0.08] xl:grid-cols-[minmax(0,1.18fr)_minmax(22rem,0.82fr)]">
               <article className="min-w-0 bg-carbon/90">
                 <div className="flex flex-col gap-3 border-b border-aqua/15 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <div>
@@ -388,36 +406,36 @@ export default function McpGuidePage() {
           </div>
         </section>
 
-        <section id="claude" className="mt-14 scroll-mt-24">
+        <section id="claude" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-14">
           <SectionHeading number="01" eyebrow="Claude app" title="Connect from Claude&apos;s Connector UI." text="Use this when you are adding ContextKit from the Claude app settings, not by editing a local file." />
-          <div className="mt-8 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:mt-8">
             <article className="rounded-[1.35rem] border border-line bg-white/[0.03] p-6 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl border border-mint/25 bg-mint/[0.07]"><Laptop className="h-4 w-4 text-mint" /></span><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">Claude connector</p><h2 className="mt-1 text-xl font-semibold text-white">Add it in four clicks.</h2></div></div><ol className="mt-6 space-y-4 text-sm leading-6 text-white/62"><Step number="1" text="Open Claude Settings, then Connectors or Integrations." /><Step number="2" text="Choose Add custom MCP or Add connector." /><Step number="3" text="Select Streamable HTTP and paste the ContextKit server URL." /><Step number="4" text="Press Connect, sign in to ContextKit, then approve context:write." /></ol><p className="mt-6 rounded-xl border border-mint/20 bg-mint/[0.055] p-3 text-sm leading-6 text-white/65">Leave OAuth client ID empty unless your organization has its own registered client. ContextKit supports automatic registration for compatible connector UIs.</p></article>
             <ConfigCard title="Values to enter in Claude" label="CLAUDE APP" code={claudeConnector} tone="mint" />
           </div>
         </section>
 
-        <section className="mt-16">
+        <section id="codex" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
           <SectionHeading number="02" eyebrow="Codex" title="Add from the Codex desktop app or terminal." text="Use OAuth when your Codex install supports it. The bearer option is a safe fallback for a dedicated, scoped API key." />
-          <div className="mt-8 grid gap-5 lg:grid-cols-2"><ConfigCard title="OAuth connection" label="CODEX CLI" code={codexOAuth} tone="mint" /><ConfigCard title="Bearer fallback" label="CODEX CLI" code={codexBearer} tone="aqua" /></div>
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:mt-8 md:grid-cols-2"><ConfigCard title="OAuth connection" label="CODEX CLI" code={codexOAuth} tone="mint" /><ConfigCard title="Bearer fallback" label="CODEX CLI" code={codexBearer} tone="aqua" /></div>
           <div className="mt-5 rounded-xl border border-line bg-carbon/65 p-5 text-sm leading-7 text-white/62"><p className="font-medium text-white">Codex desktop app</p><p className="mt-1">Open Settings, choose Add custom MCP, select <strong>Streamable HTTP</strong>, and enter <code>{endpoint}</code>. Choose Connect to finish OAuth in the browser. If the UI only supports a key, use the bearer fallback with a dedicated <code>context:write</code> key.</p></div>
         </section>
 
-        <section className="mt-16">
+        <section id="cursor-json" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
           <SectionHeading number="03" eyebrow="Cursor + JSON IDEs" title="Use OAuth JSON first. Add a bearer header only when OAuth is unavailable." text="Cursor and other JSON-configured MCP hosts usually accept a remote URL configuration. The exact file location can vary by host, but the server entry is the same." />
-          <div className="mt-8 grid gap-5 lg:grid-cols-2"><ConfigCard title="Cursor or OAuth-capable IDE" label="OAUTH JSON" code={oauthJsonConfig} tone="mint" /><ConfigCard title="JSON host without OAuth" label="BEARER JSON" code={bearerJsonConfig} tone="aqua" /></div>
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:mt-8 md:grid-cols-2"><ConfigCard title="Cursor or OAuth-capable IDE" label="OAUTH JSON" code={oauthJsonConfig} tone="mint" /><ConfigCard title="JSON host without OAuth" label="BEARER JSON" code={bearerJsonConfig} tone="aqua" /></div>
           <div className="mt-5 grid gap-4 md:grid-cols-3"><SafetyCard icon={<KeyRound className="h-4 w-4" />} title="Use a dedicated key" text="Create a key with only context:write for a single IDE integration." /><SafetyCard icon={<LockKeyhole className="h-4 w-4" />} title="Never commit secrets" text="Store CONTEXTKIT_MCP_KEY in the IDE secret store or environment, not source control." /><SafetyCard icon={<Network className="h-4 w-4" />} title="Prefer OAuth" text="OAuth avoids copying an API key into a config file and supports account consent." /></div>
         </section>
 
-        <section className="mt-16">
+        <section id="tools" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
           <SectionHeading number="04" eyebrow="Tools" title="What your connected agent can call." text="All tools use the authenticated account&apos;s ContextKit credits and the same request safeguards as direct API calls." />
           <div className="mt-8 rounded-[1.2rem] border border-amber/25 bg-amber/[0.07] p-5 text-sm leading-7 text-white/68">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber">Auto-capture rule</p>
             <p className="mt-2">Agents can read <code>contextkit://instructions</code> or call <code>contextkit_get_agent_instructions</code>. Policy: call <code>contextkit_skill_compile</code> only after completed, non-trivial work with reusable cross-project value in any legitimate domain. Bankr or crypto relevance is optional. ContextKit rejects generic notes, plans, placeholders, project diaries, and plain assertions. A private draft requires a complete reusable workflow plus one executed PASS backed by verbatim command output, test log, HTTP response, or artifact evidence. Public publishing requires three independent grounded PASS results, score 75+, safety checks, and user approval. The generated SKILL.md carries the proof in <code>Source evidence</code> and <code>Test evidence</code>.</p>
           </div>
-          <div className="mt-8 grid gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">{["contextkit_get_agent_instructions", "contextkit_summarize", "contextkit_compress_context", "contextkit_handoff", "contextkit_extract_profile", "contextkit_skill_compile", "contextkit_skill_validate_bundle", "contextkit_skill_push", "contextkit_skill_repository_publish", "contextkit_skill_search", "contextkit_skill_inspect", "contextkit_skill_clone", "contextkit_estimate_tokens", "contextkit_get_credits"].map((tool, index) => <div key={tool} className="flex items-center gap-3 bg-carbon/90 p-4"><span className="font-mono text-[10px] text-white/35">{String(index + 1).padStart(2, "0")}</span><code className="break-all text-sm text-mint">{tool}</code></div>)}</div>
+          <div className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">{["contextkit_get_agent_instructions", "contextkit_summarize", "contextkit_compress_context", "contextkit_handoff", "contextkit_extract_profile", "contextkit_skill_compile", "contextkit_skill_validate_bundle", "contextkit_skill_push", "contextkit_skill_repository_publish", "contextkit_skill_search", "contextkit_skill_inspect", "contextkit_skill_clone", "contextkit_estimate_tokens", "contextkit_get_credits"].map((tool, index) => <div key={tool} className="flex items-baseline gap-2 bg-carbon/90 p-3 sm:gap-3 sm:p-4"><span className="shrink-0 font-mono text-[10px] text-white/35">{String(index + 1).padStart(2, "0")}</span><code className="min-w-0 text-xs text-mint sm:text-sm">{tool}</code></div>)}</div>
         </section>
 
-        <section className="mt-16">
+        <section id="repository-lifecycle" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
           <SectionHeading number="05" eyebrow="Repository lifecycle" title="MCP can move a tested skill from transcript to full source clone." text="The agent reads files from its current workspace, but ContextKit enforces the repository contract server-side. No tool can skip validation or publish without approval." />
           <div className="mt-8 grid gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line md:grid-cols-2 xl:grid-cols-3">
             <McpRepositoryStep index="01" tool="contextkit_skill_compile" title="Prove the method" text="Create a private evidence-backed draft from completed work." />
@@ -434,16 +452,16 @@ export default function McpGuidePage() {
           </div>
         </section>
 
-        <section className="mt-16">
+        <section id="auto-capture" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
           <SectionHeading number="06" eyebrow="Guaranteed auto-capture" title="Use each agent&apos;s real completion signal, not file-save guesses." text="Plain remote MCP cannot force every host to call a tool. ContextKit adds native lifecycle adapters plus a controlled runner for VS Code-compatible IDEs." />
-          <div className="mt-8 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:mt-8 md:grid-cols-2 xl:grid-cols-3">
             <ConfigCard title="Claude Code Stop hook" label="AUTOMATIC AFTER EVERY TURN" code={claudeAutoCapture} tone="mint" />
             <ConfigCard title="Codex + Hermes hooks" label="NATIVE COMPLETION EVENTS" code={codexHermesAutoCapture} tone="aqua" />
             <ConfigCard title="OpenCode session plugin" label="AUTOMATIC ON SESSION IDLE" code={openCodeAutoCapture} tone="mint" />
             <ConfigCard title="OpenClaw agent_end plugin" label="AUTOMATIC AFTER SUCCESS" code={openClawAutoCapture} tone="aqua" />
             <ConfigCard title="Cursor, Claude, or Codex runner" label="STRUCTURED AGENT STREAM" code={guaranteedRunner} tone="mint" />
           </div>
-          <div className="mt-5 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
             <article className="rounded-[1.3rem] border border-mint/20 bg-mint/[0.045] p-6 sm:p-7">
               <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl border border-mint/25 bg-mint/[0.08]"><Workflow className="h-4 w-4 text-mint" /></span><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">Verified lifecycle</p><h3 className="mt-1 text-xl font-semibold text-white">Task → sanitize → consider → private draft.</h3></div></div>
               <p className="mt-5 text-sm leading-7 text-white/62">The bridge reads the latest completed task, strips credentials locally, ignores failed, trivial, generic, and duplicate runs, then compiles qualifying work from any legitimate domain into a portable SKILL.md. Private write requires a complete reusable workflow and one transcript-grounded hard-evidence PASS. Public listing requires three distinct grounded PASS excerpts, score 75+, a valid discovery category, verification, rollback, safety boundaries, and no private paths or identifiers.</p>
@@ -458,22 +476,22 @@ export default function McpGuidePage() {
           <p className="mt-5 rounded-xl border border-amber/20 bg-amber/[0.055] p-4 text-sm leading-7 text-white/62"><strong className="text-amber">Scope:</strong> Claude and Codex Stop hooks, Hermes <code>post_llm_call</code>, OpenClaw <code>agent_end</code>, OpenCode <code>session.idle</code>, and sessions launched through the IDE/CLI runner are automatically considered. Hosts exposing neither transcript access nor a completion event remain best-effort through MCP instructions.</p>
         </section>
 
-        <section id="host-runbooks" className="mt-20 scroll-mt-24">
+        <section id="host-runbooks" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-20">
           <SectionHeading number="07" eyebrow="Host runbooks" title="One exact setup path for every supported agent." text="Choose the host you actually use. Each runbook separates connection, capture trigger, verification, and the boundary of what ContextKit can observe." />
 
-          <div className="mt-8 grid overflow-hidden rounded-[1.35rem] border border-mint/20 bg-mint/[0.045] lg:grid-cols-[0.78fr_1.22fr]">
-            <div className="border-b border-mint/15 p-6 lg:border-b-0 lg:border-r sm:p-7">
+          <div className="mt-6 grid grid-cols-1 overflow-hidden rounded-[1.35rem] border border-mint/20 bg-mint/[0.045] sm:mt-8 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)]">
+            <div className="border-b border-mint/15 p-4 sm:p-7 lg:border-b-0 lg:border-r">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Run once before any adapter</p>
               <h3 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-white">Install the secure bridge.</h3>
               <p className="mt-3 text-sm leading-7 text-white/58">Use a dedicated API key with <code>context:write</code>. The bridge reads it from the process environment, redacts common secrets locally, and never writes it into a transcript or generated plugin.</p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                {hostRunbooks.map((host) => <a key={host.id} href={`#${host.id}`} className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-white/55 transition hover:border-mint/35 hover:text-mint">{host.name}</a>)}
-              </div>
+              <nav aria-label="Host runbooks" className="mt-5 flex flex-wrap gap-2">
+                {hostRunbooks.map((host) => <a key={host.id} href={`#${host.id}`} className="inline-flex min-h-11 items-center rounded-full border border-white/10 bg-black/20 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-white/65 transition hover:border-mint/35 hover:text-mint focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint lg:min-h-8">{host.name}</a>)}
+              </nav>
             </div>
             <div className="p-4 sm:p-5"><CodeBlock code={autoCaptureBootstrap} /></div>
           </div>
 
-          <div className="mt-6 grid gap-5 xl:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-2">
             {hostRunbooks.map((host, index) => <HostGuide key={host.id} host={host} index={index + 1} />)}
           </div>
 
@@ -491,7 +509,7 @@ export default function McpGuidePage() {
 }
 
 function SectionHeading({ number, eyebrow, title, text }: { number: string; eyebrow: string; title: string; text: string }) {
-  return <div className="flex flex-col gap-4 border-b border-line pb-7 md:flex-row md:items-end md:justify-between"><div><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">{number} / {eyebrow}</p><h2 className="mt-3 max-w-3xl text-3xl font-semibold tracking-[-0.04em] text-white md:text-5xl">{title}</h2></div><p className="max-w-sm text-sm leading-6 text-white/52">{text}</p></div>;
+  return <div className="flex flex-col gap-3 border-b border-line pb-5 sm:gap-4 sm:pb-7 lg:flex-row lg:items-end lg:justify-between"><div><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">{number} / {eyebrow}</p><h2 className="mt-3 max-w-3xl text-3xl font-semibold tracking-[-0.04em] text-white md:text-5xl">{title}</h2></div><p className="max-w-sm text-sm leading-6 text-white/52">{text}</p></div>;
 }
 
 function FlowStep({ index, icon, title, text }: { index: string; icon: ReactNode; title: string; text: string }) {
@@ -499,7 +517,7 @@ function FlowStep({ index, icon, title, text }: { index: string; icon: ReactNode
 }
 
 function McpRepositoryStep({ index, tool, title, text }: { index: string; tool: string; title: string; text: string }) {
-  return <article className="min-w-0 bg-carbon/92 p-5"><div className="flex items-center justify-between gap-3"><span className="font-mono text-[10px] text-mint">{index}</span><span className="h-1.5 w-1.5 rounded-full bg-aqua" /></div><code className="mt-4 block break-all text-xs text-aqua">{tool}</code><h3 className="mt-3 text-lg font-semibold text-white">{title}</h3><p className="mt-2 text-sm leading-6 text-white/52">{text}</p></article>;
+  return <article className="min-w-0 bg-carbon/92 p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><span className="font-mono text-[10px] text-mint">{index}</span><span className="h-1.5 w-1.5 rounded-full bg-aqua" /></div><code className="mt-4 block text-xs text-aqua">{tool}</code><h3 className="mt-3 text-lg font-semibold text-white">{title}</h3><p className="mt-2 text-sm leading-6 text-white/52">{text}</p></article>;
 }
 
 function SellerJourneyStep({ index, label, tool, icon, title, text, tone }: { index: string; label: string; tool: string; icon: ReactNode; title: string; text: string; tone: "mint" | "aqua" | "amber" }) {
@@ -532,9 +550,9 @@ function SellerJourneyStep({ index, label, tool, icon, title, text, tone }: { in
         <span className="font-mono text-[10px] tracking-[0.12em] text-white/28">{index}</span>
       </div>
       <div className={`mt-3 h-px bg-gradient-to-r ${colors.line} to-transparent`} />
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] ${colors.badge}`}>{label}</span>
-        <code className={`min-w-0 truncate text-right font-mono text-[9px] ${colors.tool}`}>{tool}</code>
+        <code className={`min-w-0 font-mono text-[9px] ${colors.tool}`}>{tool}</code>
       </div>
       <h3 className="mt-3 text-[15px] font-semibold leading-5 text-white">{title}</h3>
       <p className="mt-1.5 text-xs leading-[1.35rem] text-white/48">{text}</p>
@@ -566,7 +584,7 @@ function Step({ number, text }: { number: string; text: string }) {
 
 function ConfigCard({ title, label, code, tone }: { title: string; label: string; code: string; tone: "mint" | "aqua" }) {
   const color = tone === "mint" ? "text-mint border-mint/20 bg-mint/[0.035]" : "text-aqua border-aqua/20 bg-aqua/[0.035]";
-  return <article className={`overflow-hidden rounded-[1.3rem] border ${color}`}><div className="border-b border-current/15 px-5 py-4"><p className={`font-mono text-[10px] uppercase tracking-[0.16em] ${tone === "mint" ? "text-mint" : "text-aqua"}`}>{label}</p><h2 className="mt-2 text-xl font-semibold text-white">{title}</h2></div><div className="p-4"><CodeBlock code={code} /></div></article>;
+  return <article className={`min-w-0 overflow-hidden rounded-[1.3rem] border ${color}`}><div className="border-b border-current/15 px-4 py-4 sm:px-5"><p className={`font-mono text-[10px] uppercase tracking-[0.16em] ${tone === "mint" ? "text-mint" : "text-aqua"}`}>{label}</p><h2 className="mt-2 text-xl font-semibold text-white">{title}</h2></div><div className="p-3 sm:p-4"><CodeBlock code={code} /></div></article>;
 }
 
 function HostGuide({ host, index }: { host: HostRunbook; index: number }) {
@@ -578,8 +596,8 @@ function HostGuide({ host, index }: { host: HostRunbook; index: number }) {
   const tone = tones[host.tone];
 
   return (
-    <article id={host.id} className={`scroll-mt-24 overflow-hidden rounded-[1.4rem] border ${tone.border} ${tone.surface}`}>
-      <div className="flex flex-col gap-5 border-b border-white/[0.08] p-6 sm:flex-row sm:items-start sm:justify-between">
+    <article id={host.id} tabIndex={-1} className={`min-w-0 scroll-mt-4 overflow-hidden rounded-[1.4rem] border ${tone.border} ${tone.surface}`}>
+      <div className="flex flex-col gap-4 border-b border-white/[0.08] p-4 sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div className="flex gap-4">
           <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border font-mono text-xs font-semibold ${tone.badge} ${tone.text}`}>{host.mark}</span>
           <div>
@@ -595,7 +613,7 @@ function HostGuide({ host, index }: { host: HostRunbook; index: number }) {
         <div className="bg-carbon/85 px-5 py-4"><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/35">Result</p><p className="mt-2 text-sm font-medium leading-6 text-white/78">Sanitized private draft or explicit skip reason</p></div>
       </div>
 
-      <div className="p-5 sm:p-6">
+      <div className="p-4 sm:p-6">
         <CodeBlock code={host.code} />
         <ol className="mt-6 space-y-4">
           {host.steps.map((step, stepIndex) => <Step key={step} number={String(stepIndex + 1)} text={step} />)}

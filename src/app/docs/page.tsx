@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ArrowRight, BadgeCheck, BookOpen, KeyRound, Network, Sparkles, Terminal } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
+import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { bankrEndpoints, endpoints } from "@/content/docs";
 import { bankrHostedUrl, bankrX402Command } from "@/lib/bankr-x402";
 
@@ -287,33 +288,42 @@ const navItems = [
   "Analytics",
   "Errors",
   "Checklist"
-];
+].map((label) => ({ label, href: `#${slugify(label)}` }));
 
 export default function DocsPage() {
   return (
-    <main className="relative min-h-screen overflow-hidden px-5 py-8 md:py-10">
+    <main className="relative min-h-screen overflow-x-clip px-4 py-6 sm:px-5 sm:py-8 md:py-10">
       <div className="agent-grid pointer-events-none absolute inset-0 opacity-50" />
       <div className="pointer-events-none absolute -left-44 top-32 h-[34rem] w-[34rem] rounded-full bg-mint/[0.07] blur-[110px]" />
       <div className="pointer-events-none absolute -right-48 top-[50rem] h-[32rem] w-[32rem] rounded-full bg-aqua/[0.06] blur-[110px]" />
       <div className="relative mx-auto max-w-7xl">
         <section className="overflow-hidden rounded-[1.55rem] border border-white/[0.13] bg-carbon/80 shadow-[0_24px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> ContextKit docs / v1</span><span className="hidden sm:inline">bankr, SDK, direct API, MCP</span><span className="text-mint">developer reference</span></div>
-          <div className="grid gap-7 px-6 py-8 sm:px-9 lg:grid-cols-[1.08fr_0.92fr] lg:px-12 lg:py-10"><div><div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5" /> Integration guide</div><h1 className="mt-5 max-w-3xl text-balance text-4xl font-semibold leading-[0.98] tracking-[-0.05em] text-white sm:text-5xl">Preserve agent context. Ship only proven skills.</h1><p className="mt-4 max-w-2xl leading-7 text-white/60">Connect through Bankr x402, direct API credits, the TypeScript SDK, or MCP. This guide covers continuation memory plus evidence-gated skill compilation, approval, discovery, and installation.</p><div className="mt-7 flex flex-wrap gap-3"><Link href="/playground" className="inline-flex h-10 items-center gap-2 rounded-lg bg-mint px-4 text-sm font-semibold text-ink transition hover:bg-white">Try playground <ArrowRight className="h-4 w-4" /></Link><Link href="/api-reference" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-ink/45 px-4 text-sm text-white/75 transition hover:border-mint/45 hover:text-white">API reference <ArrowRight className="h-4 w-4" /></Link></div></div><div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line"><DocsPulse icon={<Terminal className="h-4 w-4" />} title="Bankr x402" text="Public paid calls with USDC settlement." /><DocsPulse icon={<KeyRound className="h-4 w-4" />} title="SDK + credits" text="Scoped keys and direct production routes." /><DocsPulse icon={<Network className="h-4 w-4" />} title="Remote MCP" text="OAuth-connected agent tools over HTTP." /><DocsPulse icon={<BadgeCheck className="h-4 w-4" />} title="Verified skills" text="Proof-gated drafts and approval-only publishing." /></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> ContextKit docs / v1</span><span className="hidden sm:inline">bankr, SDK, direct API, MCP</span><span className="text-mint">developer reference</span></div>
+          <div className="grid grid-cols-1 gap-6 px-4 py-6 sm:px-9 sm:py-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-7 lg:px-12 lg:py-10">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5" /> Integration guide</div>
+              <h1 className="mt-5 max-w-3xl text-balance text-[2rem] font-semibold leading-[1.02] tracking-[-0.05em] text-white sm:text-5xl sm:leading-[0.98]">Preserve agent context. Ship only proven skills.</h1>
+              <p className="mt-4 max-w-2xl leading-7 text-white/60">Connect through Bankr x402, direct API credits, the TypeScript SDK, or MCP. This guide covers continuation memory plus evidence-gated skill compilation, approval, discovery, and installation.</p>
+              <div className="mt-5 xl:hidden"><MobileDocToc items={navItems} /></div>
+              <div className="mt-6 flex flex-wrap gap-2 sm:gap-3"><Link href="/playground" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-mint px-3 text-sm font-semibold text-ink transition hover:bg-white sm:px-4">Try playground <ArrowRight className="h-4 w-4" /></Link><Link href="/api-reference" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-ink/45 px-3 text-sm text-white/75 transition hover:border-mint/45 hover:text-white sm:px-4">API reference <ArrowRight className="h-4 w-4" /></Link></div>
+            </div>
+            <div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-1"><DocsPulse icon={<Terminal className="h-4 w-4" />} title="Bankr x402" text="Public paid calls with USDC settlement." /><DocsPulse icon={<KeyRound className="h-4 w-4" />} title="SDK + credits" text="Scoped keys and direct production routes." /><DocsPulse icon={<Network className="h-4 w-4" />} title="Remote MCP" text="OAuth-connected agent tools over HTTP." /><DocsPulse icon={<BadgeCheck className="h-4 w-4" />} title="Verified skills" text="Proof-gated drafts and approval-only publishing." /></div>
+          </div>
         </section>
 
-        <section className="mt-14 grid gap-8 lg:grid-cols-[250px_minmax(0,1fr)]">
-          <aside className="h-fit rounded-[1.25rem] border border-line bg-carbon/70 p-3 text-sm text-white/65 lg:sticky lg:top-24">
+        <section className="mt-8 grid grid-cols-1 gap-8 sm:mt-12 xl:mt-14 xl:grid-cols-[250px_minmax(0,1fr)]">
+          <aside className="sticky top-24 hidden h-fit rounded-[1.25rem] border border-line bg-carbon/70 p-3 text-sm text-white/65 xl:block">
             <div className="border-b border-line px-3 pb-3 pt-2"><p className="font-mono text-[10px] uppercase tracking-[0.17em] text-mint">On this page</p><p className="mt-1 text-sm text-white/48">{navItems.length} integration topics</p></div>
-            <nav className="mt-2 max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
-            {navItems.map((item, index) => (
-              <a key={item} href={`#${slugify(item)}`} className="group flex items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-white/[0.05] hover:text-white">
-                <span className="font-mono text-[10px] text-white/30 group-hover:text-mint">{String(index + 1).padStart(2, "0")}</span><span>{item}</span>
-              </a>
-            ))}
+            <nav aria-label="On this page" className="mt-2 max-h-[calc(100dvh-10rem)] overflow-y-auto pr-1">
+              {navItems.map(({ label, href }, index) => (
+                <a key={href} href={href} className="group flex items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-white/[0.05] hover:text-white">
+                  <span aria-hidden="true" className="font-mono text-[10px] text-white/30 group-hover:text-mint">{String(index + 1).padStart(2, "0")}</span><span>{label}</span>
+                </a>
+              ))}
             </nav>
           </aside>
 
-          <div className="space-y-12">
+          <div className="min-w-0 space-y-10 sm:space-y-12">
             <DocSection id="introduction" title="Introduction">
               <p>
                 ContextKit is payable context and verified-skill infrastructure for autonomous agents. Bankr-hosted x402 exposes four paid lanes: core context operations, skill compilation/publishing, verified-skill search, and skill purchase.
@@ -324,7 +334,7 @@ export default function DocsPage() {
             </DocSection>
 
             <DocSection id="access-paths" title="Access Paths">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <InfoCard title="Bankr-hosted x402" body="Best for users and autonomous agents. Run a Bankr x402 command, approve payment, and receive JSON. No ContextKit API key or SDK required." />
                 <InfoCard title="API key + credits" body="Best for server integrations. Direct paid routes reserve account credits, settle the matching Bankr x402 lane through ContextKit, and return the Bankr response." />
                 <InfoCard title="TypeScript SDK" body="Best for app developers. The SDK wraps direct API routes, attaches API keys, returns typed JSON, verifies webhooks, and can optionally handle x402 fallback." />
@@ -336,12 +346,12 @@ export default function DocsPage() {
               <p>
                 Bankr-hosted endpoints are the main paid public URLs. Bankr handles the x402 payment and forwards the paid request to ContextKit internal endpoints. The current Bankr surface is intentionally compressed into four lanes.
               </p>
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {bankrEndpoints.map((endpoint) => (
                   <InfoCard key={endpoint.slug} title={`${endpoint.slug} ${endpoint.price}`} body={`${endpoint.description} Modes: ${endpoint.modes.join(", ")}.`} />
                 ))}
               </div>
-              <div className="mt-4 grid gap-4">
+              <div className="mt-4 grid grid-cols-1 gap-4">
                 {hostedExamples().map((item) => (
                   <div key={item.title}>
                     <h3 className="mb-2 font-semibold text-white">{item.title}</h3>
@@ -349,7 +359,7 @@ export default function DocsPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {["No ContextKit API key required", "No npm package required", "No SDK required", "Only Bankr login and payment approval required"].map((item) => (
                   <div key={item} className="rounded-md border border-mint/20 bg-mint/10 p-3 text-sm text-white/70">
                     {item}
@@ -365,7 +375,7 @@ export default function DocsPage() {
               <p>
                 API keys are created from the dashboard and shown once. They identify accounts, scopes, usage, webhooks, analytics, credits, and SDK integrations. Do not hardcode real keys in public repos.
               </p>
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 font-semibold text-white">Signup</h3>
                   <CodeBlock code={dashboardSignup} />
@@ -393,7 +403,7 @@ export default function DocsPage() {
                 <h3 className="mb-2 font-semibold text-white">Operational probes</h3>
                 <CodeBlock code={operationsProbes} />
               </div>
-              <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 font-semibold text-white">Optional seller closed beta</h3>
                   <CodeBlock code={sellerBetaConfig} />
@@ -424,7 +434,7 @@ export default function DocsPage() {
                   Connected agents can read <code>contextkit://instructions</code> or call <code>contextkit_get_agent_instructions</code>. The policy tells them to call <code>contextkit_skill_compile</code> only after completed, non-trivial work with reusable cross-project value in any legitimate domain. Bankr or crypto relevance is optional. Generic notes, plans, placeholders, project diaries, and plain claims are rejected. A private write requires a complete reusable workflow and at least one executed PASS backed by verbatim command output, test log, HTTP response, or artifact evidence. Public publishing requires three independent grounded PASS results, score 75+, safety checks, and user approval. Every proof is rendered into the skill&apos;s <code>Source evidence</code> and <code>Test evidence</code> sections. For enforced lifecycle capture, use the native adapters or VS Code-compatible runner in the <Link href="/mcp-guide" className="text-mint underline decoration-mint/30 underline-offset-4">MCP Guide</Link>.
                 </p>
               </div>
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 font-semibold text-white">Connection configuration</h3>
                   <CodeBlock code={mcpConfig} />
@@ -466,19 +476,19 @@ export default function DocsPage() {
                 <InfoCard title="Paid clone" body="After the $0.05 purchase, skill-clone returns every file with path, content, encoding, size, SHA-256, manifest, validation, license, and safe no-overwrite materialization instructions." />
                 <InfoCard title="Legacy compatible" body="Older verified listings still return the evidence-bearing SKILL.md install format. Repository-backed versions add the complete source tree without breaking existing buyers." />
               </div>
-              <div className="mt-5 grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-3 xl:grid-cols-6">
+              <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 2xl:grid-cols-6">
                 {["Compile proof", "Validate files", "Push version", "Approve publish", "Search / inspect", "Paid clone"].map((label, index) => (
                   <div key={label} className="bg-carbon/95 p-4"><span className="font-mono text-[10px] text-mint">{String(index + 1).padStart(2, "0")}</span><p className="mt-2 text-sm font-medium text-white">{label}</p></div>
                 ))}
               </div>
-              <div className="mt-5 grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
                 <div><h3 className="mb-2 font-semibold text-white">Repository CLI</h3><CodeBlock code={repositoryCli} /></div>
                 <div className="rounded-md border border-aqua/20 bg-aqua/[0.06] p-5 text-sm leading-6 text-white/65">
                   <h3 className="font-semibold text-white">Git-like, but paid and verified</h3>
                   <p className="mt-3">The CLI collects safe files, rejects symlinks and local secrets, preserves Git-style <code>0644/0755</code> modes, and verifies every checksum before clone writes anything. Direct CLI calls use dashboard API-key credits; the equivalent Bankr commands below settle each lane through x402.</p>
                 </div>
               </div>
-              <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div><h3 className="mb-2 font-semibold text-white">1. Compile evidence-backed draft</h3><CodeBlock code={skillCompile} /></div>
                 <div><h3 className="mb-2 font-semibold text-white">2. Validate complete files</h3><CodeBlock code={skillValidate} /></div>
                 <div><h3 className="mb-2 font-semibold text-white">3. Push immutable version</h3><CodeBlock code={skillPush} /></div>
@@ -500,7 +510,7 @@ export default function DocsPage() {
                 <InfoCard title="2. Copy contextId" body="The upload response returns a temporary ctx_... ID plus expiry and token count." />
                 <InfoCard title="3. Pay with Bankr" body="Call the hosted x402 endpoint with contextId. Uploads store input only; generation runs after payment. Legacy precompute hints are ignored. Long inference may still exceed the hosted timeout." />
               </div>
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 font-semibold text-white">Upload context</h3>
                   <CodeBlock code={longContextUpload} />
@@ -510,12 +520,12 @@ export default function DocsPage() {
                   <CodeBlock code={bankrContextIdCall} />
                 </div>
               </div>
-              <div className="mt-6 grid gap-4">
+              <div className="mt-6 grid grid-cols-1 gap-4">
                 {longContextExamples.map((item) => (
-                  <div key={item.title} className="rounded-md border border-line bg-white/[0.035] p-5">
+                  <div key={item.title} className="rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
                     <h3 className="font-semibold text-white">{item.title}</h3>
                     {item.note ? <p className="mt-2 text-sm text-white/55">{item.note}</p> : null}
-                    <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                       <div>
                         <p className="mb-2 text-xs uppercase tracking-[0.18em] text-white/35">Upload context</p>
                         <CodeBlock code={item.upload} />
@@ -538,7 +548,7 @@ export default function DocsPage() {
               <p className="mt-3">
                 Users can buy credits from <code>/dashboard/credits</code>. Connect a browser wallet, choose an amount, and approve the exact USDC transfer on Base. The dashboard waits for confirmation and verifies the transaction automatically; no transaction-hash copy/paste is required.
               </p>
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {["Connects through Wagmi without custody", "Verifies the Base USDC Transfer event", "Requires recipient and amount to match the invoice", "Blocks reused transaction hashes"].map((item) => (
                   <div key={item} className="rounded-md border border-line bg-white/[0.035] p-3 text-sm text-white/65">
                     {item}
@@ -560,7 +570,7 @@ export default function DocsPage() {
               <p>
                 The SDK is a TypeScript wrapper around the direct API. It attaches API keys, sends typed requests, uses account credits, receives Bankr-backed paid responses, exposes credit balance, verifies webhooks, and supports direct x402 handling when needed.
               </p>
-              <div className="mt-4 grid gap-4">
+              <div className="mt-4 grid grid-cols-1 gap-4">
                 <div>
                   <h3 className="mb-2 font-semibold text-white">Install</h3>
                   <CodeBlock code={sdkInstall} />
@@ -589,18 +599,18 @@ export default function DocsPage() {
             </DocSection>
 
             <DocSection id="endpoint-reference" title="Endpoint Reference">
-              <div className="grid gap-5">
+              <div className="grid grid-cols-1 gap-5">
                 {endpoints.map((endpoint) => {
                   const payload = endpoint.slug === "summarize" ? summarizePayload : endpoint.slug === "memory-enrichment" ? { ...samplePayload, mode: "memory-enrichment" } : samplePayload;
                   return (
-                    <div key={endpoint.path} className="rounded-md border border-line bg-white/[0.035] p-5">
+                    <div key={endpoint.path} className="rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="rounded bg-mint/10 px-2 py-1 font-mono text-xs text-mint">{endpoint.method}</span>
                         <span className="font-mono text-sm text-white">{endpoint.path}</span>
                         <span className="rounded bg-aqua/10 px-2 py-1 text-xs text-aqua">{endpoint.price}</span>
                       </div>
                       <p className="mt-3 text-sm text-white/60">{endpoint.description}</p>
-                      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>
                           <h3 className="mb-2 text-xs uppercase tracking-[0.18em] text-white/40">Bankr hosted</h3>
                           <CodeBlock code={bankrX402Command(endpoint.slug, payload)} />
@@ -621,7 +631,7 @@ export default function DocsPage() {
               <p>
                 Webhooks notify your system after completed requests. Deliveries include <code>ContextKit-Signature</code>, <code>ContextKit-Event</code>, and <code>ContextKit-Request-Id</code> headers. Use replay endpoints for audit recovery.
               </p>
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 font-semibold text-white">Register</h3>
                   <CodeBlock code={webhookRegister} />
@@ -660,7 +670,7 @@ curl https://contextkit.pro/api/public/metrics`} />
             </DocSection>
 
             <DocSection id="checklist" title="Checklist">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {[
                   "Use Bankr-hosted x402 for the simplest public paid calls.",
                   "Use dashboard-created API keys for server integrations.",
@@ -766,9 +776,9 @@ function ErrorRow({ code, text }: { code: string; text: string }) {
 
 function DocSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-28 border-t border-line pt-8 first:border-t-0 first:pt-0">
-      <div className="flex items-start gap-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint/20 bg-mint/[0.06]"><BookOpen className="h-4 w-4 text-mint" /></span><div><h2 className="text-2xl font-semibold tracking-[-0.03em] text-white">{title}</h2><p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">{id}</p></div></div>
-      <div className="mt-5 leading-7 text-white/65">{children}</div>
+    <section id={id} tabIndex={-1} className="scroll-mt-4 border-t border-line pt-6 first:border-t-0 first:pt-0 sm:pt-8">
+      <div className="flex items-start gap-3 sm:gap-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint/20 bg-mint/[0.06]"><BookOpen className="h-4 w-4 text-mint" /></span><div><h2 className="text-2xl font-semibold tracking-[-0.03em] text-white">{title}</h2><p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">{id}</p></div></div>
+      <div className="mt-4 leading-7 text-white/65 [overflow-wrap:anywhere] sm:mt-5">{children}</div>
     </section>
   );
 }

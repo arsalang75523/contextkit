@@ -79,6 +79,11 @@ export function PasswordRecoveryDialog({
   useEffect(() => {
     if (!open) return;
     const focusTimer = window.setTimeout(() => {
+      const shortOrTouchScreen = window.matchMedia("(max-height: 420px), (pointer: coarse)").matches;
+      if (step === "email" && shortOrTouchScreen) {
+        dialogRef.current?.querySelector<HTMLElement>("[data-recovery-close]")?.focus({ preventScroll: true });
+        return;
+      }
       dialogRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     }, 0);
     return () => window.clearTimeout(focusTimer);
@@ -166,31 +171,30 @@ export function PasswordRecoveryDialog({
   const stepNumber = step === "email" ? 1 : step === "code" ? 2 : 3;
 
   return (
-    <div className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-black/75 px-4 py-8 backdrop-blur-md" onMouseDown={(event) => { if (event.target === event.currentTarget) closeRef.current(); }}>
+    <div className="fixed inset-0 z-[100] grid justify-items-center overflow-y-auto overscroll-contain bg-black/75 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md sm:px-4 sm:pt-8" onMouseDown={(event) => { if (event.target === event.currentTarget) closeRef.current(); }}>
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="password-recovery-title"
         aria-describedby="password-recovery-description"
-        className="relative w-full max-w-lg overflow-hidden rounded-[1.5rem] border border-white/[0.14] bg-carbon shadow-[0_32px_100px_rgba(0,0,0,0.62)]"
+        className="relative my-auto w-full min-w-0 max-w-lg rounded-2xl border border-white/[0.14] bg-carbon shadow-[0_32px_100px_rgba(0,0,0,0.62)] sm:rounded-[1.5rem]"
       >
         <div className="agent-grid pointer-events-none absolute inset-0 opacity-35" />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-mint/10 blur-[75px]" />
 
-        <div className="relative border-b border-line px-6 py-5 sm:px-8">
-          <div className="flex items-center justify-between gap-4">
+        <div className="relative border-b border-line px-4 py-3 sm:px-8 sm:py-5">
+          <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-mint"><ShieldCheck className="h-3.5 w-3.5" /> Secure recovery</span>
-            <button type="button" onClick={() => closeRef.current()} disabled={loading} className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 text-white/50 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint disabled:opacity-40" aria-label="Close password recovery">
+            <button type="button" data-recovery-close onClick={() => closeRef.current()} disabled={loading} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 text-white/70 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint disabled:opacity-40" aria-label="Close password recovery">
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="mt-5 grid grid-cols-3 gap-2" aria-label={`Password recovery step ${stepNumber} of 3`}>
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:mt-5" role="progressbar" aria-label="Password recovery progress" aria-valuemin={1} aria-valuemax={3} aria-valuenow={stepNumber}>
             {[1, 2, 3].map((value) => <span key={value} className={`h-1 rounded-full transition-colors ${value <= stepNumber ? "bg-mint" : "bg-white/10"}`} />)}
           </div>
         </div>
 
-        <div className="relative px-6 py-7 sm:px-8 sm:py-8">
+        <div className="relative min-w-0 px-4 py-4 sm:px-8 sm:py-8">
           {step === "email" ? (
             <RecoveryPanel icon={<Mail className="h-5 w-5" />} eyebrow="Step 01 / Email" title="Find your ContextKit account." description="We will email a one-time 6-digit code. No reset link is used.">
               <form className="mt-6 grid gap-4" onSubmit={(event) => { event.preventDefault(); void sendCode(); }}>
@@ -206,9 +210,9 @@ export function PasswordRecoveryDialog({
                 <RecoveryField label="Recovery code" htmlFor="recovery-code"><input id="recovery-code" data-autofocus value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" className="auth-input text-center font-mono text-lg tracking-[0.45em]" required /></RecoveryField>
                 <RecoveryButton loading={loading}>Verify code</RecoveryButton>
               </form>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-                <button type="button" onClick={() => { setError(""); setNotice(""); setStep("email"); }} className="inline-flex items-center gap-2 text-white/50 transition hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Change email</button>
-                <button type="button" onClick={() => void resendCode()} disabled={loading} className="inline-flex items-center gap-2 text-aqua transition hover:text-mint disabled:opacity-45"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Resend code</button>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                <button type="button" onClick={() => { setError(""); setNotice(""); setStep("email"); }} className="inline-flex min-h-11 items-center gap-2 text-white/65 transition hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Change email</button>
+                <button type="button" onClick={() => void resendCode()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 text-aqua transition hover:text-mint disabled:opacity-45"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Resend code</button>
               </div>
             </RecoveryPanel>
           ) : null}
@@ -242,7 +246,7 @@ export function PasswordRecoveryDialog({
 }
 
 function RecoveryPanel({ icon, eyebrow, title, description, children }: { icon: React.ReactNode; eyebrow: string; title: string; description: React.ReactNode; children: React.ReactNode }) {
-  return <section><div className="grid h-11 w-11 place-items-center rounded-xl border border-mint/25 bg-mint/[0.08] text-mint">{icon}</div><p className="mt-5 font-mono text-[10px] uppercase tracking-[0.18em] text-aqua">{eyebrow}</p><h2 id="password-recovery-title" className="mt-3 text-2xl font-semibold tracking-[-0.035em] text-white sm:text-3xl">{title}</h2><p id="password-recovery-description" className="mt-3 text-sm leading-6 text-white/58">{description}</p>{children}</section>;
+  return <section><div className="hidden h-11 w-11 place-items-center rounded-xl border border-mint/25 bg-mint/[0.08] text-mint sm:grid">{icon}</div><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-aqua sm:mt-5">{eyebrow}</p><h2 id="password-recovery-title" className="mt-2 text-2xl font-semibold leading-tight tracking-[-0.035em] text-white sm:mt-3 sm:text-3xl">{title}</h2><p id="password-recovery-description" className="mt-2 text-sm leading-6 text-white/65 [overflow-wrap:anywhere]">{description}</p>{children}</section>;
 }
 
 function RecoveryField({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
@@ -250,7 +254,7 @@ function RecoveryField({ label, htmlFor, children }: { label: string; htmlFor: s
 }
 
 function PasswordInput({ id, value, onChange, show, onToggle, dataAutofocus = false }: { id: string; value: string; onChange: (value: string) => void; show: boolean; onToggle?: () => void; dataAutofocus?: boolean }) {
-  return <div className="flex items-center"><input id={id} data-autofocus={dataAutofocus || undefined} value={value} onChange={(event) => onChange(event.target.value)} type={show ? "text" : "password"} autoComplete="new-password" placeholder="12+ characters" className="auth-input border-0 bg-transparent pr-0 focus:border-0" required minLength={12} />{onToggle ? <button type="button" onClick={onToggle} className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-md text-white/45 transition hover:bg-white/[0.07] hover:text-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint" aria-label={show ? "Hide passwords" : "Show passwords"}>{show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button> : null}</div>;
+  return <div className="flex items-center"><input id={id} data-autofocus={dataAutofocus || undefined} value={value} onChange={(event) => onChange(event.target.value)} type={show ? "text" : "password"} autoComplete="new-password" placeholder="12+ characters" className="auth-input border-0 bg-transparent pr-0 focus:border-0" required minLength={12} />{onToggle ? <button type="button" onClick={onToggle} className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-white/65 transition hover:bg-white/[0.07] hover:text-mint focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-mint" aria-label={show ? "Hide passwords" : "Show passwords"}>{show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button> : null}</div>;
 }
 
 function RecoveryButton({ loading, children }: { loading: boolean; children: React.ReactNode }) {

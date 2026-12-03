@@ -56,18 +56,22 @@ function VerifyEmailForm() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center px-5 py-16">
-      <section className="w-full max-w-xl rounded-md border border-line bg-white/[0.035] p-6">
+    <main className="grid min-h-[calc(100svh-63px)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
+      <section className="w-full min-w-0 max-w-xl rounded-xl border border-line bg-white/[0.035] p-4 sm:p-6">
         <p className="text-sm uppercase tracking-[0.22em] text-mint">Email Verification</p>
-        <h1 className="mt-4 text-3xl font-semibold text-white">{status || "Verification failed"}</h1>
-        <div className="mt-6 grid gap-3">
-          <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" className="h-11 rounded-md border border-line bg-ink/80 px-3 text-sm text-white outline-none focus:border-mint" />
-          <input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="" className="h-11 rounded-md border border-line bg-ink/80 px-3 font-mono text-sm tracking-[0.35em] text-white outline-none focus:border-mint" />
-          <button type="button" onClick={submitCode} className="h-11 rounded-md bg-mint px-5 text-sm font-medium text-ink">
+        <h1 className="mt-4 text-balance text-2xl font-semibold leading-tight text-white sm:text-3xl" aria-live="polite">{status || "Verification failed"}</h1>
+        <form className="mt-6 grid min-w-0 gap-3" onSubmit={(event) => { event.preventDefault(); void submitCode(); }}>
+          <label className="grid gap-2 text-sm font-medium text-white/75">Email address
+            <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" placeholder="you@company.com" required className="h-11 w-full min-w-0 rounded-md border border-line bg-ink/80 px-3 text-base text-white outline-none focus:border-mint sm:text-sm" />
+          </label>
+          <label className="grid gap-2 text-sm font-medium text-white/75">Verification code
+            <input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" pattern="[0-9]{6}" required className="h-11 w-full min-w-0 rounded-md border border-line bg-ink/80 px-3 font-mono text-base tracking-[0.35em] text-white outline-none focus:border-mint sm:text-sm" />
+          </label>
+          <button type="submit" className="h-11 rounded-md bg-mint px-5 text-sm font-medium text-ink">
             Verify code
           </button>
-        </div>
-        {error ? <pre className="mt-4 whitespace-pre-wrap rounded border border-coral/40 bg-coral/10 p-3 text-xs text-coral">{error}</pre> : null}
+        </form>
+        {error ? <pre role="alert" className="mt-4 whitespace-pre-wrap rounded border border-coral/40 bg-coral/10 p-3 text-xs text-coral [overflow-wrap:anywhere]">{error}</pre> : null}
         <a href="/dashboard/login" className="mt-6 inline-flex h-11 items-center rounded-md border border-mint/40 px-5 text-sm text-mint">
           Go to login
         </a>
@@ -78,8 +82,8 @@ function VerifyEmailForm() {
 
 function VerifyShell({ title }: { title: string }) {
   return (
-    <main className="grid min-h-screen place-items-center px-5 py-16">
-      <section className="w-full max-w-xl rounded-md border border-line bg-white/[0.035] p-6">
+    <main className="grid min-h-[calc(100svh-63px)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
+      <section className="w-full min-w-0 max-w-xl rounded-xl border border-line bg-white/[0.035] p-4 sm:p-6">
         <p className="text-sm uppercase tracking-[0.22em] text-mint">Email Verification</p>
         <h1 className="mt-4 text-3xl font-semibold text-white">{title}</h1>
       </section>

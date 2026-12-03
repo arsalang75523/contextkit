@@ -17,11 +17,11 @@ export const metadata: Metadata = {
 
 export default function IntegrationsPage() {
   return (
-    <main>
+    <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section eyebrow="Integration Guides" title="Drop ContextKit into the agent frameworks teams already use.">
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
           {integrationGuides.map((guide) => (
-            <article key={guide} className="rounded-md border border-line bg-white/[0.035] p-6">
+            <article key={guide} className="min-w-0 rounded-md border border-line bg-white/[0.035] p-3 sm:p-6">
               <h2 className="text-2xl font-semibold text-white">{guide}</h2>
               <p className="mt-3 leading-7 text-white/62">
                 Add ContextKit as a context lifecycle and verified-skill tool: preserve continuation state, then compile completed reusable work from any legitimate domain with source-grounded execution proof. Publishing always remains approval-gated.

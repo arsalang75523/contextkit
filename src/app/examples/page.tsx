@@ -155,7 +155,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?endpoint=summarize&
 
 export default function ExamplesPage() {
   return (
-    <main>
+    <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section eyebrow="Agent Example Reference" title="Copy-paste ContextKit calls for crawlers and builders.">
         <p className="max-w-3xl text-sm leading-7 text-white/62">
           This page is intentionally hidden from the main nav and kept available for agents, crawlers, SDK users, and API evaluators. The repository examples follow the exact V1 lifecycle: compile, validate, push, explicit publish, search or inspect, then paid clone.
@@ -168,14 +168,14 @@ export default function ExamplesPage() {
         </div>
 
         <h2 className="mt-8 text-2xl font-semibold text-white">Bankr-hosted x402</h2>
-        <div className="mt-4 grid gap-5 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
           {bankrExamples.map((example) => (
             <ExampleCard key={example.title} title={example.title} code={example.code} />
           ))}
         </div>
 
         <h2 className="mt-10 text-2xl font-semibold text-white">SDK, API keys, and long context</h2>
-        <div className="mt-4 grid gap-5 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
           {integrationExamples.map((example) => (
             <ExampleCard key={example.title} title={example.title} code={example.code} />
           ))}
@@ -187,7 +187,7 @@ export default function ExamplesPage() {
 
 function ExampleCard({ title, code }: { title: string; code: string }) {
   return (
-    <article className="min-w-0 rounded-md border border-line bg-white/[0.035] p-5">
+    <article className="min-w-0 rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
       <h3 className="text-lg font-semibold text-white">{title}</h3>
       <div className="mt-4">
         <CodeBlock code={code} />

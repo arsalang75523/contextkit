@@ -133,10 +133,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(structuredData) }} />
         <div className="fixed inset-0 -z-10 grid-bg" />
+        <a href="#main-content" className="sr-only z-50 rounded-lg bg-mint px-4 py-3 font-semibold text-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
         <header className="sticky top-0 z-40 border-b border-line bg-ink/80 shadow-[0_12px_40px_rgba(0,0,0,0.18)] backdrop-blur-xl">
-          <nav className="mx-auto flex h-[62px] max-w-7xl items-center justify-between gap-4 px-5">
-            <Link href="/" className="group flex shrink-0 items-center gap-3">
-              <span className="relative grid h-9 w-9 place-items-center rounded-xl border border-mint/30 bg-mint/[0.09] transition group-hover:border-mint/65 group-hover:bg-mint/[0.14]">
+          <div className="mx-auto flex h-[62px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
+            <Link href="/" className="group flex min-h-11 shrink-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint sm:gap-3">
+              <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-mint/30 bg-mint/[0.09] transition group-hover:border-mint/65 group-hover:bg-mint/[0.14]">
                 <Activity className="h-[18px] w-[18px] text-mint" />
                 <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-ink bg-mint" />
               </span>
@@ -145,18 +146,18 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <span className="hidden font-mono text-[9px] uppercase tracking-[0.15em] text-white/38 sm:block">agent continuity layer</span>
               </span>
             </Link>
-            <div className="hidden items-center rounded-full border border-line bg-white/[0.025] px-1 py-1 text-sm text-white/68 lg:flex">
+            <nav aria-label="Site navigation" className="hidden items-center rounded-full border border-line bg-white/[0.025] px-1 py-1 text-sm text-white/68 xl:flex">
               {site.nav.map((item) => (
-                <Link key={item.href} href={item.href} className="rounded-full px-3 py-1.5 transition hover:bg-white/[0.07] hover:text-white">
+                <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-full px-3 py-1.5 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint">
                   {item.label}
                 </Link>
               ))}
-            </div>
+            </nav>
             <GitHubNavigation githubUrl={githubUrl} />
-          </nav>
+          </div>
         </header>
-        {children}
-        <footer className="border-t border-line px-5 py-10 text-sm text-white/55">
+        <div id="main-content" tabIndex={-1}>{children}</div>
+        <footer className="border-t border-line px-4 py-7 text-sm leading-relaxed text-white/55 sm:px-5 sm:py-10">
           <div className="mx-auto flex max-w-7xl flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <p>ContextKit turns agent state into durable memory and proven work into cloneable skill repositories.</p>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

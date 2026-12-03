@@ -14,7 +14,11 @@ export function CookieConsent() {
   const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
-    setState(window.localStorage.getItem(consentStorageKey) ? "saved" : "open");
+    try {
+      setState(window.localStorage.getItem(consentStorageKey) ? "saved" : "open");
+    } catch {
+      setState("open");
+    }
 
     const openPreferences = () => {
       setShowDetails(true);
@@ -25,13 +29,17 @@ export function CookieConsent() {
   }, []);
 
   function saveEssentialPreference() {
-    window.localStorage.setItem(consentStorageKey, JSON.stringify({
-      version: 1,
-      necessary: true,
-      analyticsCookies: false,
-      advertisingCookies: false,
-      savedAt: new Date().toISOString()
-    }));
+    try {
+      window.localStorage.setItem(consentStorageKey, JSON.stringify({
+        version: 1,
+        necessary: true,
+        analyticsCookies: false,
+        advertisingCookies: false,
+        savedAt: new Date().toISOString()
+      }));
+    } catch {
+      // Essential cookies remain the default when browser storage is unavailable.
+    }
     setState("saved");
     setShowDetails(false);
   }
@@ -39,11 +47,11 @@ export function CookieConsent() {
   if (state !== "open") return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] px-3 pb-3 sm:px-6 sm:pb-6" role="dialog" aria-modal="true" aria-labelledby="cookie-consent-title">
-      <div className="cookie-shell pointer-events-auto relative mx-auto max-h-[calc(100dvh-1.5rem)] max-w-[960px] overflow-x-hidden overflow-y-auto border border-white/[0.13] bg-[#070b09]/95 shadow-[0_32px_120px_rgba(0,0,0,0.82)] backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]">
+    <section className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6" aria-labelledby="cookie-consent-title">
+      <div className="cookie-shell pointer-events-auto relative mx-auto max-h-[min(65dvh,28rem)] max-w-[960px] overflow-x-hidden overflow-y-auto overscroll-contain border border-white/[0.13] bg-[#070b09]/95 shadow-[0_32px_120px_rgba(0,0,0,0.82)] backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]">
         <div className="cookie-scan pointer-events-none absolute inset-0" />
 
-        <div className="relative flex h-9 items-center justify-between border-b border-white/[0.09] px-4 sm:px-5">
+        <div className="relative hidden h-9 items-center justify-between border-b border-white/[0.09] px-5 sm:flex">
           <div className="flex items-center gap-2.5">
             <span className="relative h-1.5 w-1.5 rounded-full bg-mint shadow-[0_0_12px_rgba(115,243,195,0.9)]">
               <span className="absolute inset-0 animate-ping rounded-full bg-mint opacity-50" />
@@ -64,19 +72,19 @@ export function CookieConsent() {
             <div className="absolute bottom-4 font-mono text-[7px] uppercase tracking-[0.2em] text-white/30">No tracking ID</div>
           </div>
 
-          <div className="flex min-w-0 gap-4 p-5 sm:p-6">
-            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center border border-mint/25 bg-mint/[0.07] text-mint sm:hidden">
+          <div className="flex min-w-0 gap-3 p-3.5 sm:gap-4 sm:p-6">
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-mint/25 bg-mint/[0.07] text-mint sm:hidden">
               <Cookie className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-mint">Session security active</p>
-              <h2 id="cookie-consent-title" className="mt-2 max-w-xl text-[1.4rem] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[1.65rem]">
-                Cookies, minus the surveillance.
+              <p className="hidden font-mono text-[8px] uppercase tracking-[0.2em] text-mint sm:block">Session security active</p>
+              <h2 id="cookie-consent-title" className="max-w-xl text-lg font-semibold leading-tight tracking-[-0.035em] text-white sm:mt-2 sm:text-[1.65rem]">
+                Essential cookies
               </h2>
-              <p className="mt-3 max-w-xl text-[13px] leading-[1.65] text-white/52">
-                One secure cookie keeps dashboard and OAuth sessions working. Metrics stay aggregate; advertising and cross-site tracking stay off.
+              <p className="mt-1.5 max-w-xl text-sm leading-snug text-white/65 sm:mt-3 sm:leading-relaxed">
+                A secure cookie keeps you signed in. We use no advertising or cross-site tracking cookies.
               </p>
-              <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[8px] uppercase tracking-[0.15em] text-white/34">
+              <div className="mt-4 hidden flex-wrap gap-x-5 gap-y-2 font-mono text-[8px] uppercase tracking-[0.15em] text-white/45 sm:flex">
                 <span className="inline-flex items-center gap-1.5"><Check className="h-3 w-3 text-mint" /> Secure session</span>
                 <span className="inline-flex items-center gap-1.5"><X className="h-3 w-3 text-coral" /> Ad profiles</span>
                 <span className="inline-flex items-center gap-1.5"><X className="h-3 w-3 text-coral" /> Cross-site pixels</span>
@@ -84,14 +92,14 @@ export function CookieConsent() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-center gap-2 border-t border-white/[0.09] bg-white/[0.018] p-4 sm:col-span-2 sm:flex-row lg:col-span-1 lg:flex-col lg:border-l lg:border-t-0">
+          <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-2 border-t border-white/[0.09] bg-white/[0.018] p-3 sm:col-span-2 sm:flex sm:justify-center sm:p-4 lg:col-span-1 lg:flex-col lg:items-stretch lg:border-l lg:border-t-0">
             <button
               type="button"
               onClick={saveEssentialPreference}
-              className="group inline-flex h-11 items-center justify-between gap-4 bg-mint px-4 text-sm font-semibold text-ink transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+              className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-mint px-2 py-2 text-center text-sm font-semibold text-ink transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:justify-between sm:px-4"
             >
               Continue securely
-              <span className="grid h-6 w-6 place-items-center border border-ink/15 bg-ink/[0.07] transition group-hover:translate-x-0.5">
+              <span className="hidden h-6 w-6 place-items-center border border-ink/15 bg-ink/[0.07] transition group-hover:translate-x-0.5 sm:grid">
                 <Check className="h-3.5 w-3.5" />
               </span>
             </button>
@@ -99,10 +107,11 @@ export function CookieConsent() {
               type="button"
               onClick={() => setShowDetails((current) => !current)}
               aria-expanded={showDetails}
-              className="inline-flex h-11 items-center justify-between border border-white/[0.12] bg-white/[0.025] px-4 text-xs font-medium text-white/58 transition hover:border-aqua/35 hover:bg-aqua/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aqua"
+              aria-controls="cookie-preference-details"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-white/[0.12] bg-white/[0.025] px-2 py-2 text-xs font-medium text-white/70 transition hover:border-aqua/35 hover:bg-aqua/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aqua sm:justify-between sm:px-4"
             >
-              {showDetails ? "Close protocol" : "Inspect protocol"}
-              <ChevronDown className={`h-3.5 w-3.5 text-aqua transition-transform duration-300 ${showDetails ? "rotate-180" : ""}`} />
+              {showDetails ? "Close details" : "Details"}
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-aqua transition-transform duration-300 ${showDetails ? "rotate-180" : ""}`} />
             </button>
             <p className="mt-1 hidden font-mono text-[7px] uppercase leading-4 tracking-[0.14em] text-white/22 lg:block">
               Preference stored locally on this device
@@ -111,7 +120,7 @@ export function CookieConsent() {
         </div>
 
         {showDetails ? (
-          <div className="cookie-details relative grid gap-px border-t border-white/[0.09] bg-white/[0.09] sm:grid-cols-3">
+          <div id="cookie-preference-details" className="cookie-details relative grid gap-px border-t border-white/[0.09] bg-white/[0.09] sm:grid-cols-3">
             <CookieDetail
               icon={<LockKeyhole className="h-4 w-4" />}
               index="01"
@@ -139,7 +148,7 @@ export function CookieConsent() {
           </div>
         ) : null}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -152,7 +161,7 @@ export function CookiePreferencesButton() {
     <button
       type="button"
       onClick={openPreferences}
-      className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/42 transition hover:text-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint"
+      className="inline-flex min-h-11 items-center rounded-md font-mono text-xs uppercase tracking-[0.12em] text-white/65 transition hover:text-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint"
     >
       Cookie settings
     </button>

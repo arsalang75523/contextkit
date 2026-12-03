@@ -84,37 +84,58 @@ const benchmarkNotes = [
 
 export default function BenchmarksPage() {
   return (
-    <main>
+    <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section eyebrow="Agent Benchmark Reference" title="Token reduction examples for ContextKit endpoints.">
         <p className="max-w-3xl text-sm leading-7 text-white/62">
           This page is intentionally kept as a crawlable benchmark reference for agents and search systems. It is not shown in the main navigation.
         </p>
 
-        <div className="mt-8 overflow-hidden rounded-md border border-line">
-          <div className="grid grid-cols-[1.1fr_0.7fr_0.7fr_0.7fr_0.7fr_1.3fr] gap-3 bg-white/[0.04] px-4 py-3 text-xs uppercase tracking-[0.16em] text-white/45">
-            <span>Endpoint</span>
-            <span>Mode</span>
-            <span>Input</span>
-            <span>Output</span>
-            <span>Reduction</span>
-            <span>Best use</span>
-          </div>
+        <ul role="list" aria-label="ContextKit token reduction benchmarks" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
           {benchmarks.map((row) => (
-            <div key={`${row.endpoint}-${row.mode}`} className="grid grid-cols-[1.1fr_0.7fr_0.7fr_0.7fr_0.7fr_1.3fr] gap-3 border-t border-line px-4 py-4 text-sm">
-              <div>
-                <p className="font-mono text-mint">{row.endpoint}</p>
-                <p className="mt-1 text-xs leading-5 text-white/45">{row.payload}</p>
-              </div>
-              <p className="font-mono text-white/70">{row.mode}</p>
-              <p className="font-mono text-white/70">{row.inputTokens}</p>
-              <p className="font-mono text-aqua">{row.outputTokens}</p>
-              <p className="font-mono text-mint">{row.reduction}</p>
-              <div>
-                <p className="text-white/65">{row.useWhen}</p>
-                <p className="mt-1 font-mono text-xs leading-5 text-white/40">{row.outputShape}</p>
-              </div>
-            </div>
+            <li key={`${row.endpoint}-${row.mode}`} className="min-w-0 rounded-lg border border-line bg-white/[0.025] p-4 text-sm [overflow-wrap:anywhere]">
+              <h3 className="font-mono text-mint">{row.endpoint}</h3>
+              <p className="mt-1 text-xs leading-5 text-white/55">{row.payload}</p>
+              <p className="mt-2 text-xs text-white/60">Mode: <code className="text-white/80">{row.mode}</code></p>
+              <dl className="my-4 grid grid-cols-3 gap-2 border-y border-line py-3 text-xs">
+                <div><dt className="text-white/55">Input tokens</dt><dd className="mt-1 font-mono text-sm tabular-nums text-white/80">{row.inputTokens}</dd></div>
+                <div><dt className="text-white/55">Output tokens</dt><dd className="mt-1 font-mono text-sm tabular-nums text-aqua">{row.outputTokens}</dd></div>
+                <div><dt className="text-white/55">Reduction</dt><dd className="mt-1 font-mono text-sm tabular-nums text-mint">{row.reduction}</dd></div>
+              </dl>
+              <p className="text-xs font-medium text-white/70">Best use</p>
+              <BenchmarkUse description={row.useWhen} outputShape={row.outputShape} />
+            </li>
           ))}
+        </ul>
+
+        <div className="mt-8 hidden overflow-hidden rounded-md border border-line lg:block">
+          <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
+            <caption className="sr-only">ContextKit token reduction benchmarks</caption>
+            <thead className="bg-white/[0.04] text-xs uppercase tracking-[0.12em] text-white/55">
+              <tr>
+                <th scope="col" className="w-[20%] px-4 py-3 font-medium">Endpoint</th>
+                <th scope="col" className="w-[17%] px-3 py-3 font-medium">Mode</th>
+                <th scope="col" className="w-[9%] px-3 py-3 text-right font-medium">Input</th>
+                <th scope="col" className="w-[9%] px-3 py-3 text-right font-medium">Output</th>
+                <th scope="col" className="w-[12%] px-3 py-3 text-right font-medium">Reduction</th>
+                <th scope="col" className="px-4 py-3 font-medium">Best use</th>
+              </tr>
+            </thead>
+            <tbody>
+              {benchmarks.map((row) => (
+                <tr key={`${row.endpoint}-${row.mode}`} className="border-t border-line align-top">
+                  <th scope="row" className="px-4 py-4 text-left font-normal">
+                    <p className="font-mono text-mint">{row.endpoint}</p>
+                    <p className="mt-1 text-xs leading-5 text-white/55">{row.payload}</p>
+                  </th>
+                  <td className="px-3 py-4 font-mono text-white/70">{row.mode}</td>
+                  <td className="px-3 py-4 text-right font-mono tabular-nums text-white/70">{row.inputTokens}</td>
+                  <td className="px-3 py-4 text-right font-mono tabular-nums text-aqua">{row.outputTokens}</td>
+                  <td className="px-3 py-4 text-right font-mono tabular-nums text-mint">{row.reduction}</td>
+                  <td className="px-4 py-4"><BenchmarkUse description={row.useWhen} outputShape={row.outputShape} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
 
         <div className="mt-8 grid gap-4 md:grid-cols-2">
@@ -126,5 +147,14 @@ export default function BenchmarksPage() {
         </div>
       </Section>
     </main>
+  );
+}
+
+function BenchmarkUse({ description, outputShape }: { description: string; outputShape: string }) {
+  return (
+    <>
+      <p className="text-white/65">{description}</p>
+      <code className="mt-1 block font-mono text-xs leading-5 text-white/50">{outputShape}</code>
+    </>
   );
 }

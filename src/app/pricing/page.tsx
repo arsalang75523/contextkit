@@ -26,37 +26,39 @@ const fallbackAccent = { line: "border-line", text: "text-mint", glow: "from-min
 
 export default function PricingPage() {
   return (
-    <main className="px-5 py-8 md:py-10">
+    <main className="px-4 py-6 sm:px-5 sm:py-8 md:py-10">
       <section className="mx-auto max-w-7xl">
         <div className="mb-6 flex flex-col gap-5 border-y border-line py-4 md:flex-row md:items-center md:justify-between">
           <p className="max-w-2xl leading-7 text-white/60">Every endpoint settles before LLM execution. Pay per successful request with Bankr x402, or use account credits with the SDK and a scoped API key.</p>
           <div className="flex shrink-0 items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-mint"><CircleDollarSign className="h-4 w-4" /> USDC on Base</div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {bankrEndpoints.map((endpoint, index) => {
             const accent = endpointAccent[endpoint.slug] ?? fallbackAccent;
             return (
-              <article key={endpoint.slug} className={`group relative overflow-hidden rounded-xl border ${accent.line} bg-white/[0.035] p-6 transition duration-300 hover:-translate-y-1 hover:bg-white/[0.055]`}>
+              <article key={endpoint.slug} className={`group relative flex min-w-0 flex-col overflow-hidden rounded-xl border ${accent.line} bg-white/[0.035] p-4 transition duration-300 [overflow-wrap:anywhere] hover:bg-white/[0.055] sm:p-5 xl:p-6`}>
                 <div className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b ${accent.glow} to-transparent opacity-60`} />
                 <div className="relative flex items-start justify-between gap-3"><p className={`font-mono text-xs ${accent.text}`}>0{index + 1}</p><span className="rounded-full border border-line bg-ink/45 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.13em] text-white/42">POST</span></div>
-                <p className={`relative mt-7 break-all font-mono text-sm ${accent.text}`}>{endpoint.slug}</p>
-                <p className="relative mt-4 text-4xl font-semibold tracking-[-0.045em] text-white">{endpoint.price}</p>
-                <p className="relative mt-1 text-xs uppercase tracking-[0.14em] text-white/40">per successful request</p>
-                <p className="relative mt-5 min-h-[5.5rem] text-sm leading-6 text-white/60">{endpoint.description}</p>
+                <h2 className={`relative mt-5 font-mono text-sm ${accent.text}`}>{endpoint.slug}</h2>
+                <p className="relative mt-3 text-4xl font-semibold tracking-[-0.045em] text-white">{endpoint.price}</p>
+                <p className="relative mt-1 text-xs uppercase tracking-[0.14em] text-white/55">per successful request</p>
+                <p className="relative mt-4 text-sm leading-6 text-white/65">{endpoint.description}</p>
                 <div className="relative mt-4 flex flex-wrap gap-1.5">
                   {endpoint.modes.map((mode) => (
-                    <span key={mode} className="rounded-full border border-line bg-ink/45 px-2 py-1 font-mono text-[9px] text-white/42">{mode}</span>
+                    <span key={mode} className="min-w-0 rounded-lg border border-line bg-ink/45 px-2 py-1 font-mono text-[11px] text-white/65">{mode}</span>
                   ))}
                 </div>
                 <PricingEndpointStats endpoint={endpoint.slug} />
-                <Link href="/api-reference" className={`relative mt-5 inline-flex items-center gap-2 text-sm ${accent.text} transition group-hover:text-white`}>API details <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></Link>
+                <div className="mt-auto pt-3">
+                  <Link href="/api-reference" className={`relative inline-flex min-h-11 items-center gap-2 rounded text-sm ${accent.text} transition hover:text-white focus-visible:ring-2 focus-visible:ring-mint/60`}>API details <ArrowRight className="h-3.5 w-3.5 shrink-0 transition group-hover:translate-x-1" /></Link>
+                </div>
               </article>
             );
           })}
         </div>
 
-        <div className="mt-8 grid gap-3 rounded-xl border border-line bg-carbon/65 p-5 md:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line sm:mt-8 sm:grid-cols-2 lg:grid-cols-4">
           <PricingNote title="No subscription" text="Only pay when an agent calls a paid context endpoint." />
           <PricingNote title="Two payment paths" text="Use hosted Bankr x402 or pre-funded SDK account credits." />
           <PricingNote title="Compute protected" text="Payment validation happens before model execution starts." />
@@ -68,5 +70,5 @@ export default function PricingPage() {
 }
 
 function PricingNote({ title, text }: { title: string; text: string }) {
-  return <div className="flex gap-3 border-line/80 md:border-r md:pr-5 last:border-0"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-mint" /><div><p className="text-sm font-medium text-white">{title}</p><p className="mt-1 text-sm leading-6 text-white/52">{text}</p></div></div>;
+  return <div className="flex gap-3 bg-carbon/95 p-4 sm:p-5"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-mint" /><div><p className="text-sm font-medium text-white">{title}</p><p className="mt-1 text-sm leading-6 text-white/60">{text}</p></div></div>;
 }

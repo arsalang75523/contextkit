@@ -40,55 +40,64 @@ export function SkillReviewForm({ skillId }: { skillId: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-[1.25rem] border border-line bg-white/[0.025] p-5 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <form onSubmit={submit} className="min-w-0 rounded-[1.25rem] border border-line bg-white/[0.025] p-4 sm:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div>
           <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-mint">Buyer signal</p>
           <h2 className="mt-2 text-xl font-semibold text-white">Review this skill</h2>
         </div>
-        <div className="flex gap-1" aria-label={`${rating} out of 5 stars`}>
-          {[1, 2, 3, 4, 5].map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setRating(value)}
-              aria-label={`Rate ${value} stars`}
-              className="rounded-md p-1.5 transition hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-mint/30"
-            >
-              <Star className={`h-5 w-5 ${value <= rating ? "fill-amber text-amber" : "text-white/20"}`} />
-            </button>
-          ))}
-        </div>
+        <fieldset className="min-w-0 sm:shrink-0">
+          <legend className="sr-only">Rating</legend>
+          <div className="flex flex-wrap gap-1">
+            {[1, 2, 3, 4, 5].map((value) => (
+              <label key={value} className="relative cursor-pointer">
+                <input type="radio" name="rating" value={value} checked={rating === value} onChange={() => setRating(value)} className="peer sr-only" />
+                <span className="sr-only">{value} {value === 1 ? "star" : "stars"}</span>
+                <span className="grid h-11 w-11 place-items-center rounded-md transition hover:bg-white/[0.06] peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-mint/60">
+                  <Star aria-hidden="true" className={`h-5 w-5 ${value <= rating ? "fill-amber text-amber" : "text-white/40"}`} />
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       </div>
-      <div className="mt-5 grid gap-3">
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={100}
-          placeholder="Short verdict (optional)"
-          className="h-11 rounded-xl border border-line bg-ink/70 px-4 text-sm text-white outline-none placeholder:text-white/28 focus:border-mint/55"
-        />
-        <textarea
-          required
-          minLength={8}
-          maxLength={1200}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder="What worked, what was reproducible, and where should another agent be careful?"
-          className="min-h-28 resize-y rounded-xl border border-line bg-ink/70 p-4 text-sm leading-6 text-white outline-none placeholder:text-white/28 focus:border-mint/55"
-        />
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:mt-5">
+        <label className="min-w-0">
+          <span className="mb-1.5 block text-sm text-white/65">Short verdict (optional)</span>
+          <input
+            name="title"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={100}
+            className="block h-11 w-full min-w-0 rounded-xl border border-line bg-ink/70 px-3 text-base text-white outline-none focus:border-mint/55 focus:ring-2 focus:ring-mint/20 sm:px-4 lg:text-sm"
+          />
+        </label>
+        <label className="min-w-0">
+          <span className="mb-1.5 block text-sm text-white/65">Your review</span>
+          <textarea
+            name="body"
+            required
+            minLength={8}
+            maxLength={1200}
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            wrap="soft"
+            placeholder="What worked, what was reproducible, and where should another agent be careful?"
+            className="block min-h-28 w-full min-w-0 resize-y overflow-y-auto rounded-xl border border-line bg-ink/70 p-3 text-base leading-6 text-white outline-none [overflow-wrap:anywhere] placeholder:text-white/45 focus:border-mint/55 focus:ring-2 focus:ring-mint/20 sm:p-4 lg:text-sm"
+          />
+        </label>
       </div>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs leading-5 text-white/38">Login is required. Reviews linked to a ContextKit purchase receive a verified badge.</p>
-        <div className="flex items-center gap-3">
-          <Link href="/dashboard/login" className="text-xs text-white/48 transition hover:text-white">Login</Link>
-          <button disabled={submitting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-mint px-4 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-wait disabled:opacity-60">
-            {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+        <p className="text-xs leading-5 text-white/60">Login is required. Reviews linked to a ContextKit purchase receive a verified badge.</p>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-stretch gap-2 sm:flex sm:shrink-0">
+          <Link href="/dashboard/login" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line px-3 text-sm text-white/65 transition hover:text-white focus-visible:ring-2 focus-visible:ring-mint/60">Login</Link>
+          <button type="submit" disabled={submitting} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-mint px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white focus-visible:ring-2 focus-visible:ring-mint/60 disabled:cursor-wait disabled:opacity-60 sm:px-4">
+            {submitting ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Send className="h-4 w-4 shrink-0" />}
             Submit review
           </button>
         </div>
       </div>
-      {status ? <p className="mt-4 rounded-lg border border-line bg-ink/50 px-3 py-2 text-xs text-white/60" role="status">{status}</p> : null}
+      <p className={status ? "mt-4 rounded-lg border border-line bg-ink/50 px-3 py-2 text-sm text-white/65 [overflow-wrap:anywhere]" : "sr-only"} role="status">{status}</p>
     </form>
   );
 }

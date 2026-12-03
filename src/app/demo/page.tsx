@@ -81,38 +81,43 @@ export default function DemoPage() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden px-5 py-8 md:py-10">
-      <div className="agent-grid pointer-events-none absolute inset-0 opacity-50" />
-      <div className="pointer-events-none absolute -left-44 top-36 h-[34rem] w-[34rem] rounded-full bg-mint/[0.07] blur-[110px]" />
-      <div className="pointer-events-none absolute -right-48 top-96 h-[32rem] w-[32rem] rounded-full bg-aqua/[0.065] blur-[110px]" />
+    <main className="relative min-h-screen px-4 py-6 sm:px-5 sm:py-8 md:py-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="agent-grid absolute inset-0 opacity-50" />
+        <div className="absolute -left-44 top-36 h-[34rem] w-[34rem] rounded-full bg-mint/[0.07] blur-[110px]" />
+        <div className="absolute -right-48 top-96 h-[32rem] w-[32rem] rounded-full bg-aqua/[0.065] blur-[110px]" />
+      </div>
       <div className="relative mx-auto max-w-7xl">
         <section className="overflow-hidden rounded-[1.55rem] border border-white/[0.13] bg-carbon/80 shadow-[0_24px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> Demo pipeline / live</span><span className="hidden sm:inline">one request, five continuity outputs</span><span className="text-mint">core endpoint ready</span></div>
-          <div className="grid gap-7 px-6 py-8 sm:px-9 lg:grid-cols-[1.08fr_0.92fr] lg:px-12 lg:py-10">
-            <div><div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5" /> Full pipeline demo</div><h1 className="mt-5 text-balance text-4xl font-semibold leading-[0.98] tracking-[-0.05em] text-white sm:text-5xl">Watch one conversation become reusable agent state.</h1><p className="mt-4 max-w-2xl leading-7 text-white/60">Run real summarize, compression, handoff, profile, and memory extraction in one request. Public Bankr traffic now routes these core modes through <code>contextkit-core</code>.</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-mint" /> Demo pipeline / live</span><span className="hidden sm:inline">one request, five continuity outputs</span><span className="text-mint">core endpoint ready</span></div>
+          <div className="grid grid-cols-1 gap-5 px-4 py-6 sm:gap-7 sm:px-9 sm:py-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:px-12 lg:py-10">
+            <div><div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5 shrink-0" /> Full pipeline demo</div><h1 className="mt-4 text-balance text-3xl font-semibold leading-tight tracking-[-0.05em] text-white sm:mt-5 sm:text-5xl sm:leading-[0.98]">Watch one conversation become reusable agent state.</h1><p className="mt-4 max-w-2xl leading-7 text-white/60">Run real summarize, compression, handoff, profile, and memory extraction in one request. Public Bankr traffic now routes these core modes through <code>contextkit-core</code>.</p></div>
             <div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line"><Info icon={<BrainCircuit className="h-4 w-4" />} title="Read conversation" text="Plain agent messages become structured input." /><Info icon={<Workflow className="h-4 w-4" />} title="Run core modes" text="Summary, compression, handoff, profile, memory via contextkit-core." /><Info icon={<FileOutput className="h-4 w-4" />} title="Inspect real output" text="Tokens, latency, cost, and continuation payloads." /></div>
           </div>
         </section>
 
-        <div className="mt-6 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-          <section className="space-y-4 rounded-[1.45rem] border border-line bg-white/[0.03] p-5 sm:p-6">
+        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <section className="min-w-0 space-y-4 rounded-[1.45rem] border border-line bg-white/[0.03] p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-5">
               <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">01 / Source conversation</p><h2 className="mt-2 text-xl font-semibold text-white">Context in</h2></div>
-              <button type="button" onClick={() => setText(starter)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-white/70 transition hover:border-white/25 hover:text-white">
+              <button type="button" onClick={() => setText(starter)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-line px-3 text-sm text-white/70 transition hover:border-white/25 hover:text-white focus-visible:ring-2 focus-visible:ring-mint/60">
                 <RotateCcw className="h-4 w-4" /> Reset
               </button>
             </div>
-            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-white/38"><span>Plain text accepted</span><span>{messages.length} messages</span></div>
-            <textarea value={text} onChange={(event) => setText(event.target.value)} className="min-h-[520px] w-full rounded-xl border border-line bg-ink/80 p-4 font-mono text-sm leading-7 text-white outline-none transition focus:border-mint/60 focus:shadow-[0_0_0_3px_rgba(115,243,195,0.08)]" />
-            <button type="button" onClick={runDemo} disabled={isRunning} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60">
-              {isRunning ? <Spinner /> : <Play className="h-4 w-4" />} {isRunning ? "Running full pipeline..." : "Run full ContextKit demo"}<ArrowRight className="h-4 w-4" />
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/55"><label htmlFor="demo-conversation">Conversation text</label><span>{messages.length} messages</span></div>
+              <textarea id="demo-conversation" value={text} onChange={(event) => setText(event.target.value)} wrap="soft" className="block h-72 min-h-44 w-full min-w-0 resize-y overflow-y-auto rounded-xl border border-line bg-ink/80 p-3 font-mono text-base leading-7 text-white outline-none transition [overflow-wrap:anywhere] focus:border-mint/60 focus:shadow-[0_0_0_3px_rgba(115,243,195,0.08)] sm:h-[32.5rem] sm:p-4 lg:text-sm" />
+            </div>
+            <button type="button" onClick={runDemo} disabled={isRunning} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white focus-visible:ring-2 focus-visible:ring-mint/60 disabled:cursor-not-allowed disabled:opacity-60 sm:px-5">
+              {isRunning ? <Spinner /> : <Play className="h-4 w-4 shrink-0" />} {isRunning ? "Running full pipeline..." : "Run full ContextKit demo"}<ArrowRight className="h-4 w-4 shrink-0" />
             </button>
-            {error ? <pre className="whitespace-pre-wrap rounded border border-coral/40 bg-coral/10 p-3 text-xs text-coral">{error}</pre> : null}
+            <p role="status" className="sr-only">{isRunning ? "Running the demo." : error ? "Demo request failed. See demo error details." : result ? "Pipeline results are ready." : ""}</p>
+            {error ? <pre role="region" aria-label="Demo error details" tabIndex={0} className="max-h-64 max-w-full overflow-auto overscroll-contain whitespace-pre-wrap rounded border border-coral/40 bg-coral/10 p-3 text-xs leading-5 text-coral [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-coral/60">{error}</pre> : null}
           </section>
 
-          <section className="rounded-[1.45rem] border border-line bg-carbon/72 p-5 sm:p-6">
-            <div className="flex items-center justify-between border-b border-line pb-5"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">02 / Continuity outputs</p><h2 className="mt-2 text-xl font-semibold text-white">Pipeline results</h2></div><span className="grid h-10 w-10 place-items-center rounded-xl border border-aqua/25 bg-aqua/[0.07]"><Activity className="h-4 w-4 text-aqua" /></span></div>
-            <div className="mt-5 grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-4">
+          <section className="min-w-0 rounded-[1.45rem] border border-line bg-carbon/72 p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-3 border-b border-line pb-5"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">02 / Continuity outputs</p><h2 className="mt-2 text-xl font-semibold text-white">Pipeline results</h2></div><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-aqua/25 bg-aqua/[0.07]"><Activity className="h-4 w-4 text-aqua" /></span></div>
+            <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
               <Metric icon={<Activity className="h-4 w-4" />} label="Original" value={inputTokens} />
               <Metric icon={<Gauge className="h-4 w-4" />} label="Compressed" value={compressedTokens} />
               <Metric icon={<Clock className="h-4 w-4" />} label="Latency" value={`${result?.metrics?.latencyMs ?? 0}ms`} />
@@ -120,7 +125,7 @@ export default function DemoPage() {
             </div>
 
             <div className="mt-5 rounded-xl border border-line bg-ink/70 p-4">
-              <div className="flex items-center justify-between text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm [overflow-wrap:anywhere]">
                 <span className="text-white/55">Compression reduction</span>
                 <span className="font-semibold text-mint">{reduction}%</span>
               </div>
@@ -132,7 +137,7 @@ export default function DemoPage() {
               </p>
             </div>
 
-            <div className="mt-5 grid gap-4">
+            <div className="mt-5 grid grid-cols-1 gap-4">
               <Panel title="Summary output" value={JSON.stringify(result?.outputs?.summary ?? { status: "Run the demo to generate a real summary." }, null, 2)} />
               <Panel title="Compressed context" value={result?.outputs?.compression?.compressedContext ?? "Run the demo to generate compressed context."} />
               <Panel title="Agent handoff payload" value={JSON.stringify(result?.outputs?.handoff ?? { status: "Run the demo to generate handoff JSON." }, null, 2)} />
@@ -178,25 +183,25 @@ function Info({ icon, title, text }: { icon: ReactNode; title: string; text: str
 }
 
 function Spinner() {
-  return <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/30 border-t-ink" aria-hidden="true" />;
+  return <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ink/30 border-t-ink" aria-hidden="true" />;
 }
 
 function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return (
-    <div className="bg-ink/70 p-4">
-      <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/40">
-        <span className="text-mint">{icon}</span> {label}
+    <div className="min-w-0 bg-ink/70 p-3 [overflow-wrap:anywhere] sm:p-4">
+      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">
+        <span className="shrink-0 text-mint">{icon}</span> {label}
       </div>
-      <p className="mt-2 text-xl font-semibold tracking-[-0.025em] text-white">{value}</p>
+      <p className="mt-2 text-xl font-semibold tabular-nums tracking-[-0.025em] text-white">{value}</p>
     </div>
   );
 }
 
 function Panel({ title, value }: { title: string; value: string }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-ink/45">
-      <h2 className="border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/45">{title}</h2>
-      <div className="p-4"><CodeBlock code={value} /></div>
+    <div className="min-w-0 rounded-xl border border-line bg-ink/45">
+      <h2 className="border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55 sm:px-4">{title}</h2>
+      <div className="p-3 sm:p-4"><CodeBlock code={value} /></div>
     </div>
   );
 }
