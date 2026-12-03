@@ -314,6 +314,9 @@ one-time challenge consumption; Cloudflare KV alone is not sufficient.
 Wallet login signs a browser-bound, expiring SIWE message and requests no
 transaction or payment. Provider availability is exposed without secrets at
 `GET /api/dashboard/auth/providers`.
+If TLS terminates at a reverse proxy, preserve the public `Host` header and
+forward `X-Forwarded-Proto: https` to Next.js. The hostname must match
+`CONTEXTKIT_BASE_URL`.
 
 Outbound webhooks require exact trusted HTTPS hostnames in
 `CONTEXTKIT_WEBHOOK_ALLOWED_HOSTS` (comma-separated, no wildcards). Leave the

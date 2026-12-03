@@ -29,7 +29,7 @@ export class SocialAuthService {
     this.config = readEnv({ env });
   }
 
-  origin(requestUrl: string) {
+  origin(requestUrl: string, hostHeader?: string) {
     const request = new URL(requestUrl);
     const configured = this.config.contextkitBaseUrl;
     if (!configured && process.env.NODE_ENV === "production") throw new SocialAuthError("auth_not_configured", 503);
@@ -38,13 +38,20 @@ export class SocialAuthService {
       (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) {
       throw new SocialAuthError("auth_not_configured", 503);
     }
-    if (request.origin !== url.origin) throw new SocialAuthError("invalid_auth_origin", 403);
+    const requestOriginMatches = request.origin === url.origin;
+    // Next.js can supply its listener URL after an HTTPS reverse proxy forwards the request.
+    const internalListener = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0", "[::]"].includes(request.hostname);
+    const hostMatches = hostHeader?.trim().toLowerCase() === url.host.toLowerCase();
+    const proxyOriginMatches = Boolean(configured) && internalListener && hostMatches && request.protocol === url.protocol;
+    if ((!requestOriginMatches && !proxyOriginMatches) || (hostHeader !== undefined && !hostMatches)) {
+      throw new SocialAuthError("invalid_auth_origin", 403);
+    }
     return url.origin;
   }
 
-  providers(requestUrl: string) {
+  providers(requestUrl: string, hostHeader?: string) {
     try {
-      this.origin(requestUrl);
+      this.origin(requestUrl, hostHeader);
       this.requireAtomicStorage();
       return { google: Boolean(this.config.googleClientId && this.config.googleClientSecret), wallet: true };
     } catch {

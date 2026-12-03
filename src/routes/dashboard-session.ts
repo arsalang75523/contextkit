@@ -34,12 +34,14 @@ dashboardSessionRoutes.use("/dashboard/auth/*", async (c, next) => {
   await next();
 });
 
-dashboardSessionRoutes.get("/dashboard/auth/providers", (c) => c.json(new SocialAuthService(c.env ?? {}).providers(c.req.url)));
+dashboardSessionRoutes.get("/dashboard/auth/providers", (c) =>
+  c.json(new SocialAuthService(c.env ?? {}).providers(c.req.url, c.req.header("host")))
+);
 
 dashboardSessionRoutes.get("/dashboard/auth/google", async (c) => {
   const limited = await authActionRateLimit(c, "google-start", 20, 15 * 60);
   if (limited) return limited;
-  const result = await new SocialAuthService(c.env ?? {}).startGoogle(c.req.url, c.req.query("returnTo"));
+  const result = await new SocialAuthService(c.env ?? {}).startGoogle(socialRequestOrigin(c), c.req.query("returnTo"));
   setAuthCookie(c, "ck_google_auth", result.browser, "Lax");
   return c.redirect(result.url);
 });
@@ -51,7 +53,7 @@ dashboardSessionRoutes.get("/dashboard/auth/google/callback", async (c) => {
   setAuthCookie(c, "ck_google_auth", "", "Lax", 0);
   if (c.req.query("error")) throw new SocialAuthError("google_authorization_denied");
   const result = await new SocialAuthService(c.env ?? {}).finishGoogle(
-    c.req.url, c.req.query("state") ?? "", c.req.query("code") ?? "", browser
+    socialRequestOrigin(c), c.req.query("state") ?? "", c.req.query("code") ?? "", browser
   );
   const accounts = new AccountService(c.env ?? {});
   await accounts.revokeSession(readSessionId(c));
@@ -60,10 +62,10 @@ dashboardSessionRoutes.get("/dashboard/auth/google/callback", async (c) => {
 });
 
 dashboardSessionRoutes.post("/dashboard/auth/wallet/challenge", zValidator("json", z.object({ address: z.string().max(42) }).strict()), async (c) => {
-  requireSocialPostOrigin(c);
+  const origin = requireSocialPostOrigin(c);
   const limited = await authActionRateLimit(c, "wallet-challenge", 20, 15 * 60);
   if (limited) return limited;
-  const result = await new SocialAuthService(c.env ?? {}).walletChallenge(c.req.url, c.req.valid("json").address, readAuthCookie(c, "ck_wallet_auth"));
+  const result = await new SocialAuthService(c.env ?? {}).walletChallenge(origin, c.req.valid("json").address, readAuthCookie(c, "ck_wallet_auth"));
   setAuthCookie(c, "ck_wallet_auth", result.browser, "Strict");
   return c.json({ challengeId: result.challengeId, message: result.message });
 });
@@ -71,11 +73,11 @@ dashboardSessionRoutes.post("/dashboard/auth/wallet/challenge", zValidator("json
 dashboardSessionRoutes.post("/dashboard/auth/wallet/verify", zValidator("json", z.object({
   challengeId: z.string().max(128), signature: z.string().max(132)
 }).strict()), async (c) => {
-  requireSocialPostOrigin(c);
+  const origin = requireSocialPostOrigin(c);
   const limited = await authActionRateLimit(c, "wallet-verify", 30, 15 * 60);
   if (limited) return limited;
   const input = c.req.valid("json");
-  const account = await new SocialAuthService(c.env ?? {}).verifyWallet(c.req.url, input.challengeId, input.signature, readAuthCookie(c, "ck_wallet_auth"));
+  const account = await new SocialAuthService(c.env ?? {}).verifyWallet(origin, input.challengeId, input.signature, readAuthCookie(c, "ck_wallet_auth"));
   const accounts = new AccountService(c.env ?? {});
   await accounts.revokeSession(readSessionId(c));
   setAuthCookie(c, "ck_wallet_auth", "", "Strict", 0);
@@ -87,17 +89,22 @@ function readAuthCookie(c: Context<AppBindings>, name: string) {
   return (c.req.header("cookie") ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
 }
 
+function socialRequestOrigin(c: Context<AppBindings>) {
+  return new SocialAuthService(c.env ?? {}).origin(c.req.url, c.req.header("host"));
+}
+
 function setAuthCookie(c: Context<AppBindings>, name: string, value: string, sameSite: "Lax" | "Strict", maxAge = 600) {
-  const origin = new SocialAuthService(c.env ?? {}).origin(c.req.url);
+  const origin = socialRequestOrigin(c);
   const secure = origin.startsWith("https:") ? "; Secure" : "";
   c.header("Set-Cookie", `${name}=${value}; HttpOnly${secure}; SameSite=${sameSite}; Path=/api/dashboard/auth; Max-Age=${maxAge}`, { append: true });
 }
 
 function requireSocialPostOrigin(c: Context<AppBindings>) {
-  const origin = new SocialAuthService(c.env ?? {}).origin(c.req.url);
+  const origin = socialRequestOrigin(c);
   if (c.req.header("origin") !== origin || c.req.header("sec-fetch-site") === "cross-site") {
     throw new SocialAuthError("invalid_auth_origin", 403);
   }
+  return origin;
 }
 
 dashboardSessionRoutes.post("/dashboard/signup", zValidator("json", signupSchema), async (c) => {

@@ -54,6 +54,32 @@ test("returnTo permits only local dashboard and exact MCP authorization routes",
   assert.equal(safeDashboardReturnTo("/dashboard/settings?tab=keys", origin), "/dashboard/settings?tab=keys");
 });
 
+test("the HTTPS proxy can reach wallet login using the configured public Host", async () => {
+  const providerUrl = "https://127.0.0.1:3038/api/dashboard/auth/providers";
+  const host = new URL(origin).host;
+  const headers = { Host: host };
+  assert.deepEqual(await (await app.request(providerUrl, { headers }, env)).json(), { google: true, wallet: true });
+
+  for (const [url, untrustedHeaders] of [
+    [providerUrl, { Host: "wrong.example", "X-Forwarded-Host": host }],
+    [providerUrl.replace("https:", "http:"), headers],
+    [origin + "/api/dashboard/auth/providers", { Host: "wrong.example" }]
+  ] as const) {
+    assert.deepEqual(await (await app.request(url, { headers: untrustedHeaders }, env)).json(), { google: false, wallet: false });
+  }
+
+  const challengeUrl = providerUrl.replace("/providers", "/wallet/challenge");
+  const challenge = await app.request(challengeUrl, {
+    method: "POST",
+    headers: { ...headers, Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ address: wallet.address })
+  }, env);
+  assert.equal(challenge.status, 200);
+  assert.match(challenge.headers.get("set-cookie") ?? "", /HttpOnly; Secure; SameSite=Strict/);
+  const payload = await challenge.json() as { message: string };
+  assert.equal(parseSiweMessage(payload.message).domain, host);
+});
+
 test("SIWE is domain/expiry/Base-bound, rejects wrong browser, wrong signer and replay including concurrent replay", async () => {
   const service = new SocialAuthService(env);
   const challenge = await service.walletChallenge(origin, wallet.address);
