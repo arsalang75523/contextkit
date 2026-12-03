@@ -563,5 +563,6 @@ export type WebhookEvent<T = unknown> = {
   type: WebhookEventName;
   createdAt: string;
   requestId: string;
+  apiKeyId?: string;
   data: T;
 };

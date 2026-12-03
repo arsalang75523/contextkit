@@ -1,4 +1,7 @@
 import { AppKV } from "@/storage/app-kv";
+import { and, eq, sql } from "drizzle-orm";
+import { db, hasDatabaseUrl } from "@/db/client";
+import { kvStore } from "@/db/schema";
 import type { AppBindings } from "@/types/bindings";
 import { createId } from "@/utils/id";
 
@@ -18,7 +21,7 @@ export type CreditEvent = {
 export class CreditService {
   private readonly kv: AppKV;
 
-  constructor(env: AppBindings["Bindings"] = {}) {
+  constructor(private readonly env: AppBindings["Bindings"] = {}) {
     this.kv = new AppKV(env.CONTEXTKIT_KV);
   }
 
@@ -37,32 +40,26 @@ export class CreditService {
   async grant(input: { ownerId: string; amountUsd: number; note?: string }) {
     const amountUsd = normalizeAmount(input.amountUsd);
     if (amountUsd <= 0) throw new Error("invalid_credit_amount");
-    const next = Number(((await this.balance(input.ownerId)) + amountUsd).toFixed(6));
-    await this.kv.set(balanceKey(input.ownerId), next);
-    return this.recordEvent({
+    return this.mutate({
       ownerId: input.ownerId,
       type: "grant",
       amountUsd,
-      balanceAfterUsd: next,
       note: input.note
     });
   }
 
   async canDebit(ownerId: string, amountUsd: number) {
-    return (await this.balance(ownerId)) >= normalizeAmount(amountUsd);
+    if (amountUsd === 0) return (await this.balance(ownerId)) >= 0;
+    const amount = normalizeAmount(amountUsd);
+    return (await this.balance(ownerId)) >= amount;
   }
 
   async debit(input: { ownerId: string; amountUsd: number; route: string; requestId: string; apiKeyId?: string }) {
     const amountUsd = normalizeAmount(input.amountUsd);
-    const current = await this.balance(input.ownerId);
-    if (current < amountUsd) throw new Error("insufficient_credits");
-    const next = Number((current - amountUsd).toFixed(6));
-    await this.kv.set(balanceKey(input.ownerId), next);
-    return this.recordEvent({
+    return this.mutate({
       ownerId: input.ownerId,
       type: "debit",
       amountUsd: -amountUsd,
-      balanceAfterUsd: next,
       route: input.route,
       requestId: input.requestId,
       apiKeyId: input.apiKeyId
@@ -72,13 +69,10 @@ export class CreditService {
   async refund(input: { ownerId: string; amountUsd: number; route: string; requestId: string; apiKeyId?: string; note?: string }) {
     const amountUsd = normalizeAmount(input.amountUsd);
     if (amountUsd <= 0) throw new Error("invalid_credit_amount");
-    const next = Number(((await this.balance(input.ownerId)) + amountUsd).toFixed(6));
-    await this.kv.set(balanceKey(input.ownerId), next);
-    return this.recordEvent({
+    return this.mutate({
       ownerId: input.ownerId,
       type: "refund",
       amountUsd,
-      balanceAfterUsd: next,
       route: input.route,
       requestId: input.requestId,
       apiKeyId: input.apiKeyId,
@@ -94,17 +88,61 @@ export class CreditService {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  private async recordEvent(input: Omit<CreditEvent, "id" | "createdAt">) {
-    const event: CreditEvent = {
-      ...input,
-      id: createId("cred"),
-      createdAt: new Date().toISOString()
-    };
-    await Promise.all([
-      this.kv.set(`credit-event:${event.id}`, event),
-      this.kv.set(`credit-event-index:${event.ownerId}:${event.id}`, { id: event.id })
-    ]);
-    return event;
+  private async mutate(input: Omit<CreditEvent, "id" | "createdAt" | "balanceAfterUsd">) {
+    const id = createId("cred");
+    const createdAt = new Date().toISOString();
+    const key = balanceKey(input.ownerId);
+    if (!this.env.CONTEXTKIT_KV && hasDatabaseUrl()) {
+      return db().transaction(async (tx) => {
+        // Establish a row even for a first-time owner; concurrent inserts serialize.
+        await tx.insert(kvStore).values({ key, value: 0 }).onConflictDoNothing();
+        const current = sql`CASE WHEN ${kvStore.expiresAt} <= NOW() THEN 0
+          ELSE round((${kvStore.value} #>> '{}')::numeric, 6) END`;
+        const next = sql`round((${current}) + ${input.amountUsd}::numeric, 6)`;
+        // PostgreSQL rechecks this predicate after waiting for a concurrent update.
+        const [row] = await tx.update(kvStore).set({
+          value: sql`to_jsonb(${next})`,
+          expiresAt: null,
+          updatedAt: sql`NOW()`
+        }).where(and(eq(kvStore.key, key), sql`${next} >= 0`))
+          .returning({ value: kvStore.value });
+        if (!row) throw new Error("insufficient_credits");
+        const event: CreditEvent = { ...input, id, createdAt, balanceAfterUsd: Number(row.value) };
+        await tx.insert(kvStore).values([
+          { key: `credit-event:${id}`, value: event },
+          { key: `credit-event-index:${input.ownerId}:${id}`, value: { id } }
+        ]);
+        return event;
+      });
+    }
+
+    const production = process.env.NODE_ENV === "production";
+    const test = process.env.NODE_ENV === "test" || Boolean(process.env.NODE_TEST_CONTEXT);
+    if (production || (this.env.CONTEXTKIT_KV && !test)) {
+      throw new Error("atomic_credit_storage_required");
+    }
+
+    // Development/test only: this is NOT a distributed lock or a durable transaction.
+    return withLocalCreditLock(async () => {
+      const previous = await this.kv.get<number>(key);
+      const current = await this.balance(input.ownerId);
+      const next = Number((current + input.amountUsd).toFixed(6));
+      if (next < 0) throw new Error("insufficient_credits");
+      const event: CreditEvent = { ...input, id, createdAt, balanceAfterUsd: next };
+      try {
+        await this.kv.set(key, next);
+        await this.kv.set(`credit-event:${id}`, event);
+        await this.kv.set(`credit-event-index:${input.ownerId}:${id}`, { id });
+      } catch (error) {
+        // Best-effort compensation; production must use the transaction above.
+        await this.kv.delete(`credit-event-index:${input.ownerId}:${id}`);
+        await this.kv.delete(`credit-event:${id}`);
+        if (previous === null) await this.kv.delete(key);
+        else await this.kv.set(key, previous);
+        throw error;
+      }
+      return event;
+    });
   }
 }
 
@@ -113,5 +151,24 @@ function balanceKey(ownerId: string) {
 }
 
 function normalizeAmount(amount: number) {
-  return Number(Number(amount || 0).toFixed(6));
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 1e6))) {
+    throw new Error("invalid_credit_amount");
+  }
+  const normalized = Number(amount.toFixed(6));
+  if (normalized <= 0) throw new Error("invalid_credit_amount");
+  return normalized;
+}
+
+let localCreditTail = Promise.resolve();
+
+async function withLocalCreditLock<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = localCreditTail;
+  let release!: () => void;
+  localCreditTail = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+  }
 }

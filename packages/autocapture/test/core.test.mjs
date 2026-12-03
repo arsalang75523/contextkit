@@ -1,9 +1,76 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureExperience, latestCompletedTask, parseTranscript, redactSensitive } from "../src/core.mjs";
+
+for (const changed of ["account", "server"]) {
+  test(`isolates queued tasks and cached drafts when changing ${changed}`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), "contextkit-isolation-"));
+    const original = {
+      messages: [{ role: "user", content: "Original private task" }, { role: "assistant", content: "Verified original result" }],
+      apiKey: "ck_test_account_a",
+      baseUrl: "https://first.example",
+      cachePath: join(directory, "cache.json"),
+      outboxPath: join(directory, "outbox.json"),
+      retryBaseMs: 0
+    };
+    await assert.rejects(captureExperience({ ...original, fetch: async () => { throw new Error("offline"); } }), /queued/);
+    const queued = JSON.parse(await readFile(original.outboxPath, "utf8")).items[0];
+    const other = { ...original, ...(changed === "account" ? { apiKey: "ck_test_account_b" } : { baseUrl: "https://second.example" }) };
+    const requests = [];
+    const fetch = async (url, init) => {
+      requests.push({ url, authorization: init.headers.Authorization, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ shouldSave: true, experience: { id: "exp_other" } }));
+    };
+    const result = await captureExperience({ ...other, fetch });
+    assert.equal(result.recovered.length, 0);
+    assert.equal(requests.length, 1);
+    assert.equal(result.cached, undefined);
+    assert.equal(requests[0].url, `${other.baseUrl}/api/experience/consider`);
+    assert.equal(requests[0].authorization, `Bearer ${other.apiKey}`);
+    assert.deepEqual(JSON.parse(await readFile(original.outboxPath, "utf8")).items, [queued]);
+
+    const repeated = await captureExperience({ ...other, fetch });
+    assert.equal(repeated.cached, true);
+    assert.equal(requests.length, 1);
+
+    // Returning to the original identity recovers only its own queue, not the other draft.
+    const recovered = await captureExperience({ ...original, fetch: async (url, init) => {
+      assert.equal(url, `${original.baseUrl}/api/experience/consider`);
+      assert.equal(init.headers.Authorization, `Bearer ${original.apiKey}`);
+      return new Response(JSON.stringify({ shouldSave: true, experience: { id: "exp_original" } }));
+    } });
+    assert.equal(recovered.recovered.length, 1);
+    assert.equal(recovered.experience.id, "exp_original");
+    assert.deepEqual(JSON.parse(await readFile(original.outboxPath, "utf8")).items, []);
+    const persisted = await readFile(original.cachePath, "utf8") + await readFile(original.outboxPath, "utf8");
+    assert.equal(persisted.includes(original.apiKey), false);
+    assert.equal(persisted.includes(other.apiKey), false);
+  });
+}
+
+test("does not replay unbound legacy queue items or reuse legacy cached drafts", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "contextkit-legacy-"));
+  const outboxPath = join(directory, "outbox.json");
+  const cachePath = join(directory, "cache.json");
+  const messages = [{ role: "user", content: "legacy private task" }, { role: "assistant", content: "private result" }];
+  const { createHash } = await import("node:crypto");
+  const fingerprint = createHash("sha256").update(JSON.stringify(messages)).digest("hex");
+  const legacy = { fingerprint, payload: { messages } };
+  await writeFile(outboxPath, JSON.stringify({ items: [legacy] }));
+  await writeFile(cachePath, JSON.stringify({ hashes: [fingerprint], captures: [{ fingerprint, result: { experience: { id: "exp_legacy" } } }] }));
+  let calls = 0;
+  const result = await captureExperience({
+    messages, outboxPath, cachePath, apiKey: "ck_test_new_login", baseUrl: "https://new.example",
+    fetch: async () => { calls += 1; return new Response(JSON.stringify({ shouldSave: false })); }
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.recovered.length, 0);
+  assert.equal(result.cached, undefined);
+  assert.deepEqual(JSON.parse(await readFile(outboxPath, "utf8")).items, [legacy]);
+});
 
 test("redacts common credentials before upload", () => {
   const value = redactSensitive("Authorization: Bearer abcdefghijklmnop api_key=sk_1234567890123456 code 123456");

@@ -1,4 +1,5 @@
 import { chmod, lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -53,6 +54,7 @@ export async function resolveAuthorization(options = {}) {
   if (directToken) {
     return {
       token: String(directToken),
+      cacheIdentity: identityHash(`token:${directToken}`),
       transport: isOAuthAccessToken(directToken) ? "mcp" : "api",
       source: "environment"
     };
@@ -75,6 +77,7 @@ export async function resolveAuthorization(options = {}) {
 
   return {
     token: stored.accessToken,
+    cacheIdentity: stored.cacheIdentity,
     transport: "mcp",
     source: "stored-oauth"
   };
@@ -116,6 +119,10 @@ function normalizeAuthorization(value) {
     clientId: String(value.clientId || ""),
     accessToken: String(value.accessToken || ""),
     refreshToken: String(value.refreshToken || ""),
+    // Persist the grant lineage so rotating tokens keep the same local queue.
+    cacheIdentity: /^[a-f0-9]{64}$/.test(value.cacheIdentity || "")
+      ? value.cacheIdentity
+      : identityHash(`oauth-grant:${value.refreshToken || ""}`),
     expiresAt: Number(value.expiresAt || 0),
     scope: String(value.scope || "context:write")
   };
@@ -140,6 +147,10 @@ function normalizeBaseUrl(value) {
 
 function isOAuthAccessToken(value) {
   return String(value).startsWith("ck_oat_");
+}
+
+function identityHash(value) {
+  return createHash("sha256").update(value).digest("hex");
 }
 
 async function readJson(response) {

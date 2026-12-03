@@ -40,7 +40,7 @@ export class AnalyticsService {
       kv.set("analytics:latency-ms", current.latencyMs + input.latencyMs)
     ]);
 
-    await new AppFiles(this.env.CONTEXTKIT_FILES).writeJson(`requests/${input.requestId}.json`, input);
+    await new AppFiles(this.env.CONTEXTKIT_FILES, this.env.CONTEXTKIT_KV).writeJson(`requests/${input.requestId}.json`, input);
   }
 
   async overview() {

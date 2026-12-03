@@ -73,9 +73,10 @@ export async function captureExperience(options) {
 
   const baseUrl = String(options.baseUrl || process.env.CONTEXTKIT_BASE_URL || "https://contextkit.pro").replace(/\/$/, "");
   const authorization = await resolveAuthorization({ ...options, baseUrl });
-  const requestOptions = { ...options, authorization, baseUrl };
+  const scope = createHash("sha256").update(JSON.stringify([new URL(baseUrl).toString().replace(/\/$/, ""), authorization.cacheIdentity])).digest("hex");
+  const requestOptions = { ...options, authorization, baseUrl, scope };
   const recovered = await flushOutbox(requestOptions);
-  const fingerprint = createHash("sha256").update(JSON.stringify(messages)).digest("hex");
+  const fingerprint = createHash("sha256").update(JSON.stringify([scope, messages])).digest("hex");
   const priorCapture = options.dedupe !== false ? await capturedEntry(fingerprint, options.cachePath) : null;
   if (priorCapture) {
     const priorResult = priorCapture.result && typeof priorCapture.result === "object" ? priorCapture.result : {};
@@ -89,7 +90,7 @@ export async function captureExperience(options) {
     };
   }
 
-  const item = captureItem(messages, fingerprint, options);
+  const item = captureItem(messages, fingerprint, requestOptions);
   await enqueueCapture(item, options.outboxPath, options.cachePath);
   try {
     const body = await submitItem(item, requestOptions);
@@ -320,6 +321,7 @@ function defaultCachePath() {
 function captureItem(messages, fingerprint, options) {
   return {
     fingerprint,
+    scope: options.scope,
     createdAt: new Date().toISOString(),
     payload: {
       messages,
@@ -426,6 +428,8 @@ async function flushOutbox(options) {
   const outbox = await readOutbox(options.outboxPath, options.cachePath);
   const recovered = [];
   for (const item of outbox.items) {
+    // Unbound legacy items must not be sent with an unrelated current login.
+    if (item.scope !== options.scope) continue;
     if (await wasCaptured(item.fingerprint, options.cachePath)) {
       await removeFromOutbox(item.fingerprint, options.outboxPath, options.cachePath);
       continue;
@@ -447,7 +451,9 @@ async function flushOutbox(options) {
 async function enqueueCapture(item, explicitPath, cachePath) {
   const path = explicitPath || defaultOutboxPath(cachePath);
   const outbox = await readOutbox(path, cachePath);
-  const items = [...outbox.items.filter((entry) => entry.fingerprint !== item.fingerprint), item].slice(-OUTBOX_LIMIT);
+  const otherScopes = outbox.items.filter((entry) => entry.scope !== item.scope);
+  const scopedItems = [...outbox.items.filter((entry) => entry.scope === item.scope && entry.fingerprint !== item.fingerprint), item].slice(-OUTBOX_LIMIT);
+  const items = [...otherScopes, ...scopedItems];
   await writePrivateJson(path, { items });
 }
 

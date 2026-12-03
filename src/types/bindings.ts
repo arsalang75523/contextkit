@@ -34,9 +34,12 @@ export type AppBindings = {
     BANKR_SKILL_LLM_MODEL?: string;
     CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY?: string;
     CONTEXTKIT_WEBHOOK_SECRET?: string;
+    CONTEXTKIT_WEBHOOK_ALLOWED_HOSTS?: string;
     CONTEXTKIT_ADMIN_TOKEN?: string;
     CONTEXTKIT_INTERNAL_TOKEN?: string;
     CONTEXTKIT_BASE_URL?: string;
+    GOOGLE_CLIENT_ID?: string;
+    GOOGLE_CLIENT_SECRET?: string;
     CONTEXTKIT_BACKEND_URL?: string;
     X402_PAY_TO?: string;
     X402_NETWORK?: string;

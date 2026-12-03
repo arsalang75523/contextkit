@@ -54,7 +54,7 @@ authRoutes.post("/auth/revoke-own-key", zValidator("json", revokeApiKeySchema), 
 });
 
 authRoutes.get("/auth/keys", requireApiKey("keys:read"), async (c) => {
-  return c.json({ keys: await new ApiKeyService(c.env ?? {}).list() });
+  return c.json({ keys: await visibleKeys(c) });
 });
 
 authRoutes.get("/auth/my-keys", async (c) => {
@@ -85,8 +85,21 @@ authRoutes.get("/auth/credits", async (c) => {
 });
 
 authRoutes.get("/auth/usage", requireApiKey("analytics:read"), async (c) => {
-  return c.json(await new ApiKeyService(c.env ?? {}).usage(c.req.query("keyId")));
+  const keyId = c.req.query("keyId");
+  const keys = (await visibleKeys(c)).filter((key) => !keyId || key.id === keyId);
+  return c.json({
+    keys,
+    totalRequests: keys.reduce((sum, key) => sum + key.totalRequests, 0),
+    totalSpend: keys.reduce((sum, key) => sum + key.totalSpend, 0)
+  });
 });
+
+async function visibleKeys(c: Context<AppBindings>) {
+  const apiKey = c.get("apiKey");
+  if (!apiKey) return [];
+  const keys = await new ApiKeyService(c.env ?? {}).list(apiKey.ownerId);
+  return keys.filter((key) => apiKey.ownerId ? key.ownerId === apiKey.ownerId : key.id === apiKey.id);
+}
 
 async function readDashboardSession(c: Context<AppBindings>) {
   const cookie = c.req.header("cookie") ?? "";

@@ -3,6 +3,8 @@ import type { Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { ApiKeyService } from "@/services/api-key-service";
 import { AccountService } from "@/services/account-service";
+import { SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
+import { z } from "zod";
 import { AnalyticsService } from "@/services/analytics-service";
 import { ContextService } from "@/services/context-service";
 import { CryptoTopUpService } from "@/services/crypto-topup-service";
@@ -16,6 +18,87 @@ import type { AppBindings } from "@/types/bindings";
 import type { ConversationMessage, ConversationRequest } from "@/types/api";
 
 export const dashboardSessionRoutes = new Hono<AppBindings>();
+
+dashboardSessionRoutes.onError((error, c) => {
+  if (error instanceof SocialAuthError) {
+    return c.json({ error: { code: error.code, message: error.code.replaceAll("_", " "), requestId: c.get("requestId") } }, error.status);
+  }
+  if (!c.req.path.includes("/dashboard/auth/")) throw error;
+  console.error("Social authentication failed", error.name);
+  return c.json({ error: { code: "auth_unavailable", message: "Authentication is temporarily unavailable." } }, 503);
+});
+
+dashboardSessionRoutes.use("/dashboard/auth/*", async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "no-referrer");
+  await next();
+});
+
+dashboardSessionRoutes.get("/dashboard/auth/providers", (c) => c.json(new SocialAuthService(c.env ?? {}).providers(c.req.url)));
+
+dashboardSessionRoutes.get("/dashboard/auth/google", async (c) => {
+  const limited = await authActionRateLimit(c, "google-start", 20, 15 * 60);
+  if (limited) return limited;
+  const result = await new SocialAuthService(c.env ?? {}).startGoogle(c.req.url, c.req.query("returnTo"));
+  setAuthCookie(c, "ck_google_auth", result.browser, "Lax");
+  return c.redirect(result.url);
+});
+
+dashboardSessionRoutes.get("/dashboard/auth/google/callback", async (c) => {
+  const limited = await authActionRateLimit(c, "google-callback", 30, 15 * 60);
+  if (limited) return limited;
+  const browser = readAuthCookie(c, "ck_google_auth");
+  setAuthCookie(c, "ck_google_auth", "", "Lax", 0);
+  if (c.req.query("error")) throw new SocialAuthError("google_authorization_denied");
+  const result = await new SocialAuthService(c.env ?? {}).finishGoogle(
+    c.req.url, c.req.query("state") ?? "", c.req.query("code") ?? "", browser
+  );
+  const accounts = new AccountService(c.env ?? {});
+  await accounts.revokeSession(readSessionId(c));
+  setSessionCookie(c, await accounts.createSession(result.account.id));
+  return c.redirect(result.returnTo);
+});
+
+dashboardSessionRoutes.post("/dashboard/auth/wallet/challenge", zValidator("json", z.object({ address: z.string().max(42) }).strict()), async (c) => {
+  requireSocialPostOrigin(c);
+  const limited = await authActionRateLimit(c, "wallet-challenge", 20, 15 * 60);
+  if (limited) return limited;
+  const result = await new SocialAuthService(c.env ?? {}).walletChallenge(c.req.url, c.req.valid("json").address, readAuthCookie(c, "ck_wallet_auth"));
+  setAuthCookie(c, "ck_wallet_auth", result.browser, "Strict");
+  return c.json({ challengeId: result.challengeId, message: result.message });
+});
+
+dashboardSessionRoutes.post("/dashboard/auth/wallet/verify", zValidator("json", z.object({
+  challengeId: z.string().max(128), signature: z.string().max(132)
+}).strict()), async (c) => {
+  requireSocialPostOrigin(c);
+  const limited = await authActionRateLimit(c, "wallet-verify", 30, 15 * 60);
+  if (limited) return limited;
+  const input = c.req.valid("json");
+  const account = await new SocialAuthService(c.env ?? {}).verifyWallet(c.req.url, input.challengeId, input.signature, readAuthCookie(c, "ck_wallet_auth"));
+  const accounts = new AccountService(c.env ?? {});
+  await accounts.revokeSession(readSessionId(c));
+  setAuthCookie(c, "ck_wallet_auth", "", "Strict", 0);
+  setSessionCookie(c, await accounts.createSession(account.id));
+  return c.json({ ok: true, account });
+});
+
+function readAuthCookie(c: Context<AppBindings>, name: string) {
+  return (c.req.header("cookie") ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
+}
+
+function setAuthCookie(c: Context<AppBindings>, name: string, value: string, sameSite: "Lax" | "Strict", maxAge = 600) {
+  const origin = new SocialAuthService(c.env ?? {}).origin(c.req.url);
+  const secure = origin.startsWith("https:") ? "; Secure" : "";
+  c.header("Set-Cookie", `${name}=${value}; HttpOnly${secure}; SameSite=${sameSite}; Path=/api/dashboard/auth; Max-Age=${maxAge}`, { append: true });
+}
+
+function requireSocialPostOrigin(c: Context<AppBindings>) {
+  const origin = new SocialAuthService(c.env ?? {}).origin(c.req.url);
+  if (c.req.header("origin") !== origin || c.req.header("sec-fetch-site") === "cross-site") {
+    throw new SocialAuthError("invalid_auth_origin", 403);
+  }
+}
 
 dashboardSessionRoutes.post("/dashboard/signup", zValidator("json", signupSchema), async (c) => {
   const limited = await authActionRateLimit(c, "signup", 8, 60 * 60);
@@ -165,6 +248,9 @@ dashboardSessionRoutes.post("/dashboard/create-key", zValidator("json", createAp
 
 dashboardSessionRoutes.post("/playground/run", zValidator("json", playgroundRunSchema), async (c) => {
   const session = await readDashboardSession(c);
+  if (session?.apiKeyId && !session.scopes?.includes("context:write")) {
+    return c.json({ error: { code: "insufficient_scope", message: "API key requires context:write." } }, 403);
+  }
   if (!session?.accountId && !session?.apiKeyId) {
     return c.json({ error: { code: "unauthorized", message: "Login or API-key session required to run the live playground.", requestId: c.get("requestId") } }, 401);
   }
@@ -232,6 +318,9 @@ dashboardSessionRoutes.post("/playground/run", zValidator("json", playgroundRunS
 
 dashboardSessionRoutes.post("/demo/run", zValidator("json", demoRunSchema), async (c) => {
   const session = await readDashboardSession(c);
+  if (session?.apiKeyId && !session.scopes?.includes("context:write")) {
+    return c.json({ error: { code: "insufficient_scope", message: "API key requires context:write." } }, 403);
+  }
   if (!session?.accountId && !session?.apiKeyId) {
     return c.json({ error: { code: "unauthorized", message: "Login or API-key session required to run the live demo.", requestId: c.get("requestId") } }, 401);
   }
@@ -314,13 +403,12 @@ dashboardSessionRoutes.post("/dashboard/session", async (c) => {
 
   const sessionId = createId("sess");
   await new AppKV((c.env ?? {}).CONTEXTKIT_KV).set(`dashboard-session:${sessionId}`, {
-    accountId: record.ownerId,
     apiKeyId: record.id,
     createdAt: new Date().toISOString()
   }, 60 * 60 * 12);
 
   setSessionCookie(c, sessionId);
-  return c.json({ ok: true, apiKeyId: record.id, accountId: record.ownerId });
+  return c.json({ ok: true, apiKeyId: record.id });
 });
 
 dashboardSessionRoutes.post("/dashboard/credits/top-up", async (c) => {
@@ -462,7 +550,7 @@ function readSessionId(c: Context<AppBindings>) {
 
 function setSessionCookie(c: Context<AppBindings>, sessionId: string) {
   const secure = new URL(c.req.url).protocol === "https:" ? "; Secure" : "";
-  c.header("Set-Cookie", `ck_session=${sessionId}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=43200`);
+  c.header("Set-Cookie", `ck_session=${sessionId}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=43200`, { append: true });
 }
 
 function clearSessionCookie(c: Context<AppBindings>) {

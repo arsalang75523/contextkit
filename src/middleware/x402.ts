@@ -1,76 +1,30 @@
 import type { MiddlewareHandler } from "hono";
-import { log } from "@/lib/logger";
+import { bankrHostedUrl, bankrPayload } from "@/lib/bankr-x402";
 import type { AppBindings } from "@/types/bindings";
 import type { BillableEndpoint } from "@/types/api";
-import { PaymentService } from "@/services/payment-service";
-import { endpointPricing } from "@/lib/pricing";
+import { directX402DisabledError } from "@/services/payment-service";
 
 export function x402PaymentRequired(endpoint: BillableEndpoint): MiddlewareHandler<AppBindings> {
-  return async (c, next) => {
-    const amountUsd = endpointPricing[endpoint];
-    const paymentHeader =
-      c.req.header("x-payment") ??
-      c.req.header("x402-payment") ??
-      c.req.header("payment-signature") ??
-      c.req.header("x-payment-payload");
-    const paymentService = new PaymentService(c.env ?? {});
-
-    if (!paymentHeader) {
-      const accepts = paymentService.paymentRequirements(c.req.url, amountUsd);
-      addPaymentRequiredHeaders(c, accepts);
-      return c.json(
-        {
-          x402Version: 1,
-          error: "Payment required to access this resource",
-          accepts,
-          requestId: c.get("requestId")
-        },
-        402
-      );
-    }
-
-    const verification = await paymentService.verify(paymentHeader, c.req.url, amountUsd);
-    if (!verification.ok || !verification.paymentId) {
-      const accepts = paymentService.paymentRequirements(c.req.url, amountUsd);
-      addPaymentRequiredHeaders(c, accepts);
-      return c.json(
-        {
-          x402Version: 1,
-          error: "Payment verification failed",
-          accepts,
-          requestId: c.get("requestId"),
-          details: verification.error
-        },
-        402
-      );
-    }
-
-    const payment = {
-      route: `/${endpoint}`,
-      amountUsd,
-      paymentId: verification.paymentId,
-      payer: verification.payer ?? c.req.header("x-agent-id") ?? c.get("apiKey")?.id
-    };
-
-    c.set("payment", payment);
-    await paymentService.recordPayment({
-      ...payment,
-      requestId: c.get("requestId"),
-      apiKeyId: c.get("apiKey")?.id,
-      facilitatorResponse: verification.facilitatorResponse
-    });
-
-    log("info", "x402 payment accepted", { requestId: c.get("requestId"), ...payment });
-    await next();
+  return async (c) => {
+    // This is migration guidance, not a payable x402 challenge. Never forward
+    // existing signatures or redirect POST bodies/credentials to another origin.
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      error: {
+        code: directX402DisabledError,
+        message: "Direct x402 payments are disabled because settlement and replay protection are not guaranteed. " +
+          "Start a new paid request at the Bankr hosted URL, or use an authenticated API request with sufficient account credits. " +
+          "Do not resend an existing payment signature.",
+        requestId: c.get("requestId")
+      },
+      accepts: [],
+      hosted: {
+        url: bankrHostedUrl(endpoint),
+        method: "POST",
+        payloadDefaults: bankrPayload(endpoint, {}),
+        instructions: "Send your original JSON body with these routing defaults. Preserve an existing skill operation mode. " +
+          "For core operations, set endpoint to the requested operation. Obtain payment requirements from Bankr, not this route."
+      }
+    }, 402);
   };
-}
-
-function addPaymentRequiredHeaders(c: Parameters<MiddlewareHandler<AppBindings>>[0], accepts: unknown) {
-  const payload = JSON.stringify({ x402Version: 1, accepts });
-  const encoded =
-    typeof btoa === "function"
-      ? btoa(payload)
-      : Buffer.from(payload, "utf8").toString("base64");
-  c.header("PAYMENT-REQUIRED", encoded);
-  c.header("X-PAYMENT-REQUIRED", encoded);
 }

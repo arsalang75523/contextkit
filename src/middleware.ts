@@ -59,7 +59,8 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  if (request.nextUrl.pathname.startsWith("/dashboard") && request.nextUrl.pathname !== "/dashboard/login") {
+  const publicAuthPaths = new Set(["/dashboard/login", "/dashboard/verify-email", "/dashboard/reset-password"]);
+  if (request.nextUrl.pathname.startsWith("/dashboard") && !publicAuthPaths.has(request.nextUrl.pathname)) {
     const session = request.cookies.get("ck_session")?.value;
     if (!session) {
       return NextResponse.redirect(new URL("/dashboard/login", request.url));

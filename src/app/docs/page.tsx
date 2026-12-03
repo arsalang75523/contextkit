@@ -498,11 +498,11 @@ export default function DocsPage() {
               <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <InfoCard title="1. Paste text" body="Put the long conversation or document into long-context.txt. No escaping, JSON formatting, or quote fixing required." />
                 <InfoCard title="2. Copy contextId" body="The upload response returns a temporary ctx_... ID plus expiry and token count." />
-                <InfoCard title="3. Pay with Bankr" body="Call the hosted x402 endpoint with contextId. Bankr payment happens here and ContextKit returns the cached endpoint response." />
+                <InfoCard title="3. Pay with Bankr" body="Call the hosted x402 endpoint with contextId. Uploads store input only; generation runs after payment. Legacy precompute hints are ignored. Long inference may still exceed the hosted timeout." />
               </div>
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div>
-                  <h3 className="mb-2 font-semibold text-white">Upload and precompute</h3>
+                  <h3 className="mb-2 font-semibold text-white">Upload context</h3>
                   <CodeBlock code={longContextUpload} />
                 </div>
                 <div>
@@ -517,7 +517,7 @@ export default function DocsPage() {
                     {item.note ? <p className="mt-2 text-sm text-white/55">{item.note}</p> : null}
                     <div className="mt-4 grid gap-4 lg:grid-cols-2">
                       <div>
-                        <p className="mb-2 text-xs uppercase tracking-[0.18em] text-white/35">Upload and precompute</p>
+                        <p className="mb-2 text-xs uppercase tracking-[0.18em] text-white/35">Upload context</p>
                         <CodeBlock code={item.upload} />
                       </div>
                       <div>

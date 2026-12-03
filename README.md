@@ -242,6 +242,10 @@ bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd82
 
 ## Long Context
 
+Uploads store input only and never call the LLM. Legacy `precompute` hints are
+ignored and `precomputed` is `null`. Generation runs after payment on the selected
+endpoint; uploading does not guarantee that long inference fits the hosted timeout.
+
 For very large content, upload first and then pay only for the final result request.
 
 Summarize long plain text:
@@ -296,6 +300,27 @@ bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd82
 ```
 
 ## Dashboard
+
+Dashboard authentication supports email/password, Google OpenID Connect, and
+Ethereum-compatible wallet message signatures. Google authentication requests
+only `openid email profile`, never access to Gmail messages.
+
+Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the canonical
+`CONTEXTKIT_BASE_URL`. Register the exact Google redirect URI:
+`https://contextkit.pro/api/dashboard/auth/google/callback` (replace the origin
+for your deployment). Without credentials, the Google button stays disabled.
+Production social login requires PostgreSQL via `DATABASE_URL` for atomic
+one-time challenge consumption; Cloudflare KV alone is not sufficient.
+Wallet login signs a browser-bound, expiring SIWE message and requests no
+transaction or payment. Provider availability is exposed without secrets at
+`GET /api/dashboard/auth/providers`.
+
+Outbound webhooks require exact trusted HTTPS hostnames in
+`CONTEXTKIT_WEBHOOK_ALLOWED_HOSTS` (comma-separated, no wildcards). Leave the
+list empty to disable outbound delivery. Allow only destinations you control;
+arbitrary customer hosts require a separate protected egress design.
+For Docker Compose deployments, set this list in the deployment environment
+before upgrading if existing webhook destinations should keep receiving events.
 
 Create an account:
 
@@ -549,6 +574,28 @@ npm run typecheck
 npm run build
 npm run dev
 ```
+
+Before a release, run the full local verification (API tests, auto-capture,
+CLI tests, workspace type checks, and the production website build):
+
+```bash
+npm run verify
+```
+
+Check a running deployment without spending credits:
+
+```bash
+CONTEXTKIT_BASE_URL=https://contextkit.pro npm run smoke
+```
+
+The smoke check fails on HTTP errors, invalid JSON, or degraded readiness,
+including when `/api/ready` returns HTTP 200. Usage gates are reported separately:
+a healthy deployment does not imply that the product is ready for a token launch.
+
+To explicitly test a paid request, set a funded `CONTEXTKIT_API_KEY` in your
+environment and run `npm run smoke -- --paid` with the same base URL. This spends
+account credits and exercises the Bankr x402 forwarding path; no manually signed
+`X402_PAYMENT_PAYLOAD` is needed. Never paste real keys into shared logs.
 
 Run local database migrations:
 

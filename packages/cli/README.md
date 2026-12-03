@@ -24,7 +24,7 @@ Replace the scaffold with real source, tests, examples, and evidence. Compile th
 ```bash
 contextkit skill validate . --skill-id exp_REPLACE_ME
 contextkit skill push . --skill-id exp_REPLACE_ME --publish-token TOKEN
-contextkit skill publish . --publish-token TOKEN
+contextkit skill publish . --skill-id exp_REPLACE_ME --publish-token TOKEN
 ```
 
 `validate` does not store files. `push` stores an immutable SHA-256 version. `publish` lists only an eligible executable bundle after explicit approval.

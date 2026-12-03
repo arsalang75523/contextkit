@@ -62,4 +62,5 @@ The runner captures structured CLI output and submits it only after a successful
 - Public publishing is never automatic and unverified drafts cannot be listed.
 - Generic notes, plans, placeholders, project diaries, and plain assertions are rejected. Private skill writes require a complete reusable workflow and one source-grounded hard-evidence PASS. Public skills require three independent grounded PASS results, score 75+, a valid discovery category, and no private paths or identifiers. Test proof is included in `SKILL.md`; Bankr and crypto relevance are not required.
 - A local hash cache prevents duplicate consideration calls.
+- Queues and cached results are isolated by server URL and credential identity. OAuth refresh keeps the same identity; a new setup or API key gets a separate identity. Legacy queue items without an identity remain on disk and are never replayed automatically; resubmit their original transcripts explicitly under the intended login if needed.
 - A sanitized local outbox (`0600`) retries temporary network/API failures on the next run, so completed tasks are not silently lost.

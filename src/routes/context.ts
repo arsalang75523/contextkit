@@ -65,11 +65,10 @@ contextRoutes.post("/context/upload-text", async (c) => {
     throw new HTTPException(422, { message: "Text body is required." });
   }
 
-  const endpoint = parseContextEndpoint(c.req.query("endpoint") ?? "summarize");
-  const mode = parseSummaryMode(c.req.query("mode"));
+  parseContextEndpoint(c.req.query("endpoint") ?? "summarize");
+  parseSummaryMode(c.req.query("mode"));
   return createUploadedContext(c, {
     messages: [{ role: "user", content: text }],
-    precompute: { endpoint, mode },
     ttlSeconds: 3600
   });
 });
@@ -95,29 +94,12 @@ async function createUploadedContext(
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + ttlSeconds * 1000);
   const messages = sanitizeMessages(body.messages);
-  const results: CachedResults = {};
-
-  if (body.precompute) {
-    const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-    const precomputeEndpoint = profileModeEndpoint(body.precompute.endpoint, body.precompute.mode);
-    const precomputeRequest = {
-      messages,
-      metadata: body.metadata,
-      mode: body.precompute.mode
-    } satisfies ResolvedConversationRequest;
-    results[resultCacheKey(precomputeEndpoint, body.precompute.mode)] = await generateEndpointResult(
-      service,
-      precomputeEndpoint,
-      precomputeRequest
-    );
-  }
 
   await new AppKV(c.env?.CONTEXTKIT_KV).set(
     `context:${contextId}`,
     {
       messages,
       metadata: body.metadata,
-      results,
       createdAt: createdAt.toISOString(),
       expiresAt: expiresAt.toISOString()
     } satisfies StoredContext,
@@ -130,10 +112,8 @@ async function createUploadedContext(
       expiresAt: expiresAt.toISOString(),
       messageCount: messages.length,
       inputTokens: estimateTokens(messages),
-      precomputed: body.precompute ? {
-        endpoint: body.precompute.endpoint,
-        mode: body.precompute.mode ?? null
-      } : null
+      precomputed: null,
+      message: "Upload stores input only. Submit contextId to a paid generation endpoint; precompute and endpoint/mode upload hints do not run generation."
     },
     201
   );
@@ -784,10 +764,6 @@ function resultCacheKey(endpoint: ContextEndpoint, mode?: ConversationRequestInp
   return endpoint === "summarize" ? `${endpoint}:${mode ?? "compact"}` : endpoint;
 }
 
-function profileModeEndpoint(endpoint: ContextEndpoint, mode?: ConversationRequestInput["mode"]): ContextEndpoint {
-  return endpoint === "extract-profile" && mode === "memory-enrichment" ? "memory-enrichment" : endpoint;
-}
-
 function cachedResult<T>(request: ResolvedConversationRequest, endpoint: ContextEndpoint): T | undefined {
   return request.cachedResults?.[resultCacheKey(endpoint, request.mode)] as T | undefined;
 }
@@ -815,18 +791,6 @@ function parseSummaryMode(value?: string): ConversationRequestInput["mode"] {
     return value as ConversationRequestInput["mode"];
   }
   throw new HTTPException(422, { message: "Invalid mode query parameter." });
-}
-
-async function generateEndpointResult(
-  service: ContextService,
-  endpoint: ContextEndpoint,
-  request: ResolvedConversationRequest
-) {
-  if (endpoint === "summarize") return service.summarize(request);
-  if (endpoint === "compress-context") return service.compress(request);
-  if (endpoint === "handoff") return service.handoff(request);
-  if (endpoint === "extract-profile") return service.profile(request);
-  return service.memoryEnrichment(request);
 }
 
 async function markHostedPayment(c: Context<AppBindings>, endpoint: keyof typeof endpointPricing, route: string) {

@@ -41,12 +41,12 @@ analyticsRoutes.use("/analytics/*", async (c, next) => {
 
 analyticsRoutes.get("/analytics/overview", async (c) => {
   const ownerId = await resolveOwnerId(c);
-  return c.json(ownerId ? await new AnalyticsService(c.env ?? {}).overviewForOwner(ownerId) : await new AnalyticsService(c.env ?? {}).overview());
+  return c.json(await new AnalyticsService(c.env ?? {}).overviewForOwner(ownerId));
 });
 
 analyticsRoutes.get("/analytics/tokens", async (c) => {
   const ownerId = await resolveOwnerId(c);
-  const overview = ownerId ? await new AnalyticsService(c.env ?? {}).overviewForOwner(ownerId) : await new AnalyticsService(c.env ?? {}).overview();
+  const overview = await new AnalyticsService(c.env ?? {}).overviewForOwner(ownerId);
   return c.json({
     inputTokens: overview.totalInputTokens,
     outputTokens: overview.totalOutputTokens,
@@ -57,8 +57,15 @@ analyticsRoutes.get("/analytics/tokens", async (c) => {
 
 analyticsRoutes.get("/analytics/payments", async (c) => {
   const ownerId = await resolveOwnerId(c);
-  const overview = ownerId ? await new AnalyticsService(c.env ?? {}).overviewForOwner(ownerId) : await new AnalyticsService(c.env ?? {}).overview();
-  const payments = await new PaymentService(c.env ?? {}).listPayments(ownerId);
+  const overview = await new AnalyticsService(c.env ?? {}).overviewForOwner(ownerId);
+  const session = await readDashboardSession(c);
+  const apiKey = c.get("apiKey");
+  const accountId = session?.accountId ?? apiKey?.ownerId;
+  const keys = accountId ? await new ApiKeyService(c.env ?? {}).list(accountId) : [];
+  const keyIds = new Set(accountId ? keys.map((key) => key.id) : apiKey ? [apiKey.id] : []);
+  const payments = (await new PaymentService(c.env ?? {}).listPayments()).filter((payment) =>
+    Boolean(ownerId && (payment.ownerId === ownerId || (!payment.ownerId && keyIds.has(String(payment.apiKeyId)))))
+  );
   return c.json({
     summary: {
       paymentTotal: overview.paymentTotal,
@@ -73,14 +80,15 @@ analyticsRoutes.get("/analytics/usage", async (c) => {
   const service = new AnalyticsService(c.env ?? {});
   const ownerId = await resolveOwnerId(c);
   return c.json({
-    endpoints: ownerId ? await service.endpointUsageForOwner(ownerId) : await service.endpointUsage(),
-    requests: ownerId ? await service.requestsForOwner(ownerId) : await service.requests()
+    endpoints: await service.endpointUsageForOwner(ownerId),
+    requests: await service.requestsForOwner(ownerId)
   });
 });
 
 async function resolveOwnerId(c: Context<AppBindings>) {
   const session = await readDashboardSession(c);
-  return session?.accountId ?? c.get("apiKey")?.ownerId;
+  const apiKey = c.get("apiKey");
+  return session?.accountId ?? apiKey?.ownerId ?? (apiKey ? `api-key:${apiKey.id}` : undefined);
 }
 
 async function readDashboardSession(c: Context<AppBindings>) {

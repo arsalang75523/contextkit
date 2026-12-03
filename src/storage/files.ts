@@ -1,7 +1,7 @@
-const memoryFiles = new Map<string, string>();
+import { AppKV } from "@/storage/app-kv";
 
 export class AppFiles {
-  constructor(private readonly bucket?: R2Bucket) {}
+  constructor(private readonly bucket?: R2Bucket, private readonly kv?: KVNamespace) {}
 
   async writeJson(path: string, value: unknown) {
     const body = JSON.stringify(value, null, 2);
@@ -12,7 +12,7 @@ export class AppFiles {
       return;
     }
 
-    memoryFiles.set(path, body);
+    await new AppKV(this.kv).set(`file:${path}`, value);
   }
 
   async readJson<T>(path: string): Promise<T | null> {
@@ -22,7 +22,6 @@ export class AppFiles {
       return object.json<T>();
     }
 
-    const body = memoryFiles.get(path);
-    return body ? (JSON.parse(body) as T) : null;
+    return new AppKV(this.kv).get<T>(`file:${path}`);
   }
 }

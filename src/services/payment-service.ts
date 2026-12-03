@@ -1,7 +1,7 @@
-import { readEnv } from "@/lib/env";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
-import { createId } from "@/utils/id";
+
+export const directX402DisabledError = "direct_x402_disabled";
 
 export type PaymentVerificationResult = {
   ok: boolean;
@@ -14,59 +14,24 @@ export type PaymentVerificationResult = {
 export class PaymentService {
   private readonly kv: AppKV;
 
-  constructor(private readonly env: AppBindings["Bindings"] = {}) {
+  constructor(env: AppBindings["Bindings"] = {}) {
     this.kv = new AppKV(env.CONTEXTKIT_KV);
   }
 
-  paymentRequirements(resource: string, amountUsd: number) {
-    const env = readEnv({ env: this.env });
-    const payableResource = normalizeResource(resource, env.contextkitBaseUrl);
-    return [
-      {
-        scheme: "exact",
-        network: env.x402Network,
-        maxAmountRequired: amountUsd.toFixed(6),
-        resource: payableResource,
-        payTo: env.x402PayTo,
-        asset: "USDC",
-        mimeType: "application/json"
-      }
-    ];
+  paymentRequirements(resource: string, amountUsd: number): never[] {
+    void resource;
+    void amountUsd;
+    // Do not advertise payable requirements for an endpoint that cannot settle.
+    return [];
   }
 
   async verify(paymentHeader: string, resource: string, amountUsd: number): Promise<PaymentVerificationResult> {
-    const env = readEnv({ env: this.env });
-    if (!paymentHeader) {
-      return { ok: false, error: "missing_payment" };
-    }
-
-    const payload = decodePayment(paymentHeader);
-    const response = await fetch(`${env.x402FacilitatorUrl.replace(/\/$/, "")}/verify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        payment: payload,
-        requirements: this.paymentRequirements(resource, amountUsd)[0]
-      })
-    }).catch((error) => error);
-
-    if (!(response instanceof Response)) {
-      return { ok: false, error: String(response) };
-    }
-
-    const facilitatorResponse = await response.json().catch(() => ({ status: response.status }));
-    const valid = response.ok && Boolean((facilitatorResponse as { valid?: boolean; success?: boolean }).valid ?? (facilitatorResponse as { success?: boolean }).success);
-
-    if (!valid) {
-      return { ok: false, facilitatorResponse, error: "payment_verification_failed" };
-    }
-
-    return {
-      ok: true,
-      paymentId: String((facilitatorResponse as { paymentId?: string; transaction?: string }).paymentId ?? (facilitatorResponse as { transaction?: string }).transaction ?? createId("pay")),
-      payer: String((facilitatorResponse as { payer?: string }).payer ?? "unknown"),
-      facilitatorResponse
-    };
+    void paymentHeader;
+    void resource;
+    void amountUsd;
+    // Verification alone is not settlement. AppKV cannot atomically claim a
+    // payment across workers, so legacy direct acceptance must stay disabled.
+    return { ok: false, error: directX402DisabledError };
   }
 
   async recordPayment(input: {
@@ -100,28 +65,5 @@ export class PaymentService {
       const record = payment as Record<string, unknown>;
       return !ownerId || record.ownerId === ownerId;
     });
-  }
-}
-
-function decodePayment(header: string) {
-  try {
-    return JSON.parse(header);
-  } catch {
-    try {
-      return JSON.parse(atob(header));
-    } catch {
-      return header;
-    }
-  }
-}
-
-function normalizeResource(resource: string, baseUrl: string) {
-  if (!baseUrl) return resource;
-  try {
-    const incoming = new URL(resource);
-    const base = new URL(baseUrl);
-    return `${base.origin}${incoming.pathname}${incoming.search}`;
-  } catch {
-    return resource;
   }
 }

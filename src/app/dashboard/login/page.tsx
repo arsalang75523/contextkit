@@ -1,10 +1,11 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, Sparkles } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { PasswordRecoveryDialog } from "@/components/password-recovery-dialog";
+import { SocialLogin } from "@/components/social-login";
 
 type Mode = "login" | "signup" | "api-key";
 type ResultMode = Mode | "verification";
@@ -23,6 +24,22 @@ export default function DashboardLoginPage() {
   const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+
+  async function perform(action: () => Promise<void>) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    try {
+      await action();
+    } catch {
+      setError("Could not connect to ContextKit. Check your connection and try again.");
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
+  }
 
   function switchMode(nextMode: Mode) {
     setMode(nextMode);
@@ -66,7 +83,10 @@ export default function DashboardLoginPage() {
     window.location.href = authenticationDestination();
   }
 
-  async function resendVerification() {
+  function resendVerification() { return perform(resendVerificationRequest); }
+  function verifyCode() { return perform(verifyCodeRequest); }
+
+  async function resendVerificationRequest() {
     setError("");
     setResult(null);
     const response = await fetch("/api/dashboard/resend-verification", {
@@ -83,7 +103,7 @@ export default function DashboardLoginPage() {
     setResultMode("verification");
   }
 
-  async function verifyCode() {
+  async function verifyCodeRequest() {
     setError("");
     const response = await fetch("/api/dashboard/verify-email", {
       method: "POST",
@@ -157,6 +177,7 @@ export default function DashboardLoginPage() {
             </div>
             <h1 className="mt-5 text-balance text-3xl font-semibold tracking-[-0.04em] text-white sm:text-4xl">{activeCopy.title}</h1>
             <p className="mt-3 max-w-sm leading-7 text-white/58">{activeCopy.description}</p>
+            {mode !== "api-key" ? <SocialLogin /> : null}
 
             <div className="mt-8 grid grid-cols-3 gap-1 rounded-xl border border-line bg-ink/55 p-1">
               {[["signup", "Sign up"], ["login", "Sign in"], ["api-key", "API key"]].map(([key, label]) => (
@@ -166,7 +187,7 @@ export default function DashboardLoginPage() {
               ))}
             </div>
 
-            <form className="mt-7 grid gap-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+            <form className="mt-7 grid gap-4" aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void perform(submit); }}>
               {mode !== "api-key" ? (
                 <>
                   {mode === "signup" ? <div className="grid gap-4 sm:grid-cols-2"><Field label="Your name"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Avery Chen" autoComplete="name" className="auth-input" /></Field><Field label="Company or project"><input value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Agent Lab" autoComplete="organization" className="auth-input" /></Field></div> : null}
@@ -176,7 +197,7 @@ export default function DashboardLoginPage() {
                 </>
               ) : null}
               {mode === "api-key" ? <Field label="ContextKit API key" icon={<KeyRound className="h-4 w-4" />}><input value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="ck_live_..." autoComplete="off" className="auth-input font-mono" /></Field> : null}
-              <button type="submit" className="mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-mint focus:ring-offset-2 focus:ring-offset-carbon">{activeCopy.action}<ArrowRight className="h-4 w-4" /></button>
+              <button type="submit" disabled={pending} className="mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-mint focus:ring-offset-2 focus:ring-offset-carbon disabled:cursor-wait disabled:opacity-60">{pending ? "Please wait…" : activeCopy.action}<ArrowRight className="h-4 w-4" /></button>
             </form>
 
             {mode === "signup" ? <p className="mt-5 text-sm leading-6 text-white/48">Email verification is required before dashboard access or API-key creation.</p> : null}

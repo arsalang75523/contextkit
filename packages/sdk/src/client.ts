@@ -152,12 +152,16 @@ export class ContextKit {
       body: JSON.stringify(body)
     };
 
+    let paymentAttempted = false;
     for (let attempt = 0; attempt <= this.retries; attempt += 1) {
       const response = await this.fetcher(url, init);
-      if (response.status === 402 && this.x402) {
+      if (response.status === 402 && this.x402 && !paymentAttempted) {
+        paymentAttempted = true;
         const challenge = await response.json();
         const payment = await this.x402(challenge, { ...init, url });
         init.headers = { ...(init.headers as Record<string, string>), "X-Payment": payment };
+        // Payment negotiation is not a transient failure and gets its own retry.
+        attempt -= 1;
         continue;
       }
 

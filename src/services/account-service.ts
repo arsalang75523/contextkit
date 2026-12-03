@@ -3,6 +3,7 @@ import type { AppBindings } from "@/types/bindings";
 import type { SignupInput } from "@/types/api";
 import { createId } from "@/utils/id";
 import { randomSecret, sha256 } from "@/utils/crypto";
+import type { ApiKeyRecord } from "@/services/api-key-service";
 
 export type AccountRecord = {
   id: string;
@@ -14,6 +15,8 @@ export type AccountRecord = {
   emailVerifiedAt?: string;
   sessionVersion: number;
   defaultEnvironment: "test" | "live";
+  identity?: { provider: "google" | "wallet"; subject: string };
+  walletAddress?: string;
 };
 
 export class AccountService {
@@ -229,8 +232,36 @@ export class AccountService {
     return account ? publicAccount(account) : null;
   }
 
+  // Identity accounts deliberately have no password or email index. Linking an
+  // existing password account requires a separate, authenticated linking flow.
+  async socialLogin(identity: { provider: "google" | "wallet"; subject: string; email?: string; name?: string }) {
+    const id = `acct_${await sha256(`social-v1:${identity.provider}:${identity.subject}`)}`;
+    const existing = await this.kv.get<AccountRecord>(`account:${id}`);
+    if (existing) {
+      if (existing.identity?.provider !== identity.provider || existing.identity.subject !== identity.subject) {
+        throw new Error("identity_mismatch");
+      }
+      return publicAccount(existing);
+    }
+    const account: AccountRecord = {
+      id,
+      email: identity.email ? normalizeEmail(identity.email) : "",
+      name: identity.name?.trim().slice(0, 120) || (identity.provider === "wallet" ? `Wallet ${identity.subject.slice(0, 8)}` : "Google account"),
+      passwordHash: "!social-only",
+      createdAt: new Date().toISOString(),
+      ...(identity.email ? { emailVerifiedAt: new Date().toISOString() } : {}),
+      sessionVersion: 1,
+      defaultEnvironment: "live",
+      identity: { provider: identity.provider, subject: identity.subject },
+      ...(identity.provider === "wallet" ? { walletAddress: identity.subject } : {})
+    };
+    await this.kv.set(`account:${id}`, account);
+    return publicAccount(account);
+  }
+
   async createSession(accountId: string) {
     const account = await this.kv.get<AccountRecord>(`account:${accountId}`);
+    if (!account) throw new Error("account_not_found");
     const sessionId = createId("sess");
     await this.kv.set(`dashboard-session:${sessionId}`, {
       accountId,
@@ -242,7 +273,14 @@ export class AccountService {
 
   async getSession(sessionId?: string) {
     if (!sessionId) return null;
-    const session = await this.kv.get<{ accountId?: string; apiKeyId?: string; sessionVersion?: number; createdAt: string }>(`dashboard-session:${sessionId}`);
+    const session = await this.kv.get<{ accountId?: string; apiKeyId?: string; scopes?: string[]; sessionVersion?: number; createdAt: string }>(`dashboard-session:${sessionId}`);
+    if (session?.apiKeyId) {
+      const hash = await this.kv.get<string>(`api-key-id:${session.apiKeyId}`);
+      const key = hash ? await this.kv.get<ApiKeyRecord>(`api-key:${hash}`) : null;
+      if (!key || key.revokedAt || key.id !== session.apiKeyId) return null;
+      // Downgrade legacy key sessions too: ownerId is not proof of account login.
+      return { apiKeyId: key.id, accountId: undefined, scopes: key.scopes, createdAt: session.createdAt };
+    }
     if (!session?.accountId) return session;
     const account = await this.kv.get<AccountRecord>(`account:${session.accountId}`);
     if (!account) return null;
@@ -283,7 +321,8 @@ function publicAccount(account: AccountRecord) {
     company: account.company,
     createdAt: account.createdAt,
     emailVerifiedAt: account.emailVerifiedAt,
-    defaultEnvironment: account.defaultEnvironment
+    defaultEnvironment: account.defaultEnvironment,
+    walletAddress: account.walletAddress
   };
 }
 

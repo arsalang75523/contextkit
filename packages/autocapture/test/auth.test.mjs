@@ -36,7 +36,9 @@ test("stores OAuth credentials in a user-only file and resolves them", async () 
     baseUrl: "https://contextkit.example",
     ignoreEnvironment: true
   });
-  assert.deepEqual(resolved, {
+  assert.match(resolved.cacheIdentity, /^[a-f0-9]{64}$/);
+  assert.deepEqual({ ...resolved, cacheIdentity: undefined }, {
+    cacheIdentity: undefined,
     token: "ck_oat_test_access",
     transport: "mcp",
     source: "stored-oauth"
@@ -46,6 +48,8 @@ test("stores OAuth credentials in a user-only file and resolves them", async () 
 test("refreshes an expired OAuth credential and persists the replacement", async () => {
   const directory = await mkdtemp(join(tmpdir(), "contextkit-auth-refresh-"));
   const credentialsPath = join(directory, "credentials.json");
+  await saveAuthorization(authorization(), credentialsPath);
+  const original = await resolveAuthorization({ credentialsPath, ignoreEnvironment: true });
   await saveAuthorization(authorization({ expiresAt: Date.now() - 1 }), credentialsPath);
 
   const requests = [];
@@ -70,12 +74,25 @@ test("refreshes an expired OAuth credential and persists the replacement", async
   assert.equal(requests[0].url, "https://contextkit.example/oauth/token");
   assert.match(String(requests[0].init.body), /grant_type=refresh_token/);
   assert.equal(resolved.token, "ck_oat_refreshed_access");
+  assert.equal(resolved.cacheIdentity, original.cacheIdentity);
   assert.equal((await readAuthorization(credentialsPath)).refreshToken, "ck_ort_refreshed_token");
+});
+
+test("a new OAuth setup gets a different cache identity", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "contextkit-auth-identity-"));
+  const credentialsPath = join(directory, "credentials.json");
+  await saveAuthorization(authorization(), credentialsPath);
+  const first = await resolveAuthorization({ credentialsPath, ignoreEnvironment: true });
+  await saveAuthorization(authorization({ refreshToken: "ck_ort_another_account_grant" }), credentialsPath);
+  const second = await resolveAuthorization({ credentialsPath, ignoreEnvironment: true });
+  assert.notEqual(first.cacheIdentity, second.cacheIdentity);
 });
 
 test("keeps explicit API keys backward compatible", async () => {
   const resolved = await resolveAuthorization({ apiKey: "ck_live_existing_key" });
-  assert.deepEqual(resolved, {
+  assert.match(resolved.cacheIdentity, /^[a-f0-9]{64}$/);
+  assert.deepEqual({ ...resolved, cacheIdentity: undefined }, {
+    cacheIdentity: undefined,
     token: "ck_live_existing_key",
     transport: "api",
     source: "environment"

@@ -39,6 +39,7 @@
     "access": "public"
   },
   "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
     "build": "tsup src/index.ts --format esm,cjs --dts --clean",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build"

@@ -119,8 +119,16 @@ export class AppKV {
 
   async list(prefix: string) {
     if (this.kv) {
-      const result = await this.kv.list({ prefix });
-      return result.keys.map((key: { name: string }) => key.name);
+      const keys: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const result = await this.kv.list({ prefix, ...(cursor ? { cursor } : {}) });
+        keys.push(...result.keys.map((key: { name: string }) => key.name));
+        if (result.list_complete) break;
+        if (!result.cursor || result.cursor === cursor) throw new Error("kv_list_cursor_invalid");
+        cursor = result.cursor;
+      } while (cursor);
+      return keys;
     }
 
     if (hasDatabaseUrl()) {
