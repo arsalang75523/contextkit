@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Activity, Github } from "lucide-react";
+import { Activity } from "lucide-react";
 import "./globals.css";
 import { CookieConsent, CookiePreferencesButton } from "@/components/cookie-consent";
+import { GitHubNavigation } from "@/components/github-navigation";
 import { site } from "@/lib/site";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 
 // Keep a new, stable cache key for social crawlers when the card artwork changes.
 const socialImageUrl = `${site.url}/social-card-v7.jpg?card=verified-skills-v10`;
+const githubUrl = `https://github.com/${site.githubRepository}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -96,7 +98,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         url: site.url,
         logo: `${site.url}/favicon.svg`,
         sameAs: [
-          "https://github.com/arsalang75523/contextkit",
+          githubUrl,
           "https://x.com/contextkitpro",
           "https://farcaster.xyz/arsalang.eth"
         ]
@@ -150,13 +152,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 </Link>
               ))}
             </div>
-            <Link
-              href="https://github.com/arsalang75523/contextkit"
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-mint/25 bg-mint/[0.07] px-3 text-sm text-mint transition hover:border-mint/65 hover:bg-mint/15 hover:text-white"
-            >
-              <Github className="h-4 w-4" />
-              <span className="hidden sm:inline">GitHub</span>
-            </Link>
+            <GitHubNavigation githubUrl={githubUrl} />
           </nav>
         </header>
         {children}
