@@ -82,7 +82,7 @@ export function DashboardShell({
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="ml-auto grid h-8 w-8 place-items-center rounded-md text-white/50 hover:text-white md:hidden"
+            className="ml-auto grid h-8 w-8 place-items-center rounded-md text-muted-ink hover:text-white md:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -90,7 +90,7 @@ export function DashboardShell({
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/30">
+          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-ink">
             Dashboard
           </p>
           <div className="grid gap-1">
@@ -103,7 +103,7 @@ export function DashboardShell({
                   "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all",
                   isActive(item.href)
                     ? "bg-mint/10 text-mint"
-                    : "text-white/50 hover:bg-white/[0.04] hover:text-white/80"
+                    : "text-muted-ink hover:bg-white/[0.04] hover:text-white/80"
                 )}
               >
                 <span
@@ -111,7 +111,7 @@ export function DashboardShell({
                     "flex h-7 w-7 items-center justify-center rounded-md transition",
                     isActive(item.href)
                       ? "bg-mint/15 text-mint"
-                      : "bg-white/[0.04] text-white/40 group-hover:text-white/60"
+                      : "bg-white/[0.04] text-muted-ink group-hover:text-muted-ink"
                   )}
                 >
                   {item.icon}
@@ -123,7 +123,7 @@ export function DashboardShell({
                   </span>
                 )}
                 {isActive(item.href) && (
-                  <ChevronRight className="ml-auto h-3.5 w-3.5 text-mint/50" />
+                  <ChevronRight className="ml-auto h-3.5 w-3.5 text-mint" />
                 )}
               </Link>
             ))}
@@ -140,12 +140,12 @@ export function DashboardShell({
               <p className="truncate text-xs font-medium text-white/80">
                 {account?.email ? String(account.email) : "Not signed in"}
               </p>
-              <p className="text-[10px] text-white/35">Developer account</p>
+              <p className="text-[10px] text-muted-ink">Developer account</p>
             </div>
             <button
               type="button"
               onClick={onLogout}
-              className="grid h-7 w-7 place-items-center rounded-md text-white/30 transition hover:bg-coral/10 hover:text-coral"
+              className="grid h-7 w-7 place-items-center rounded-md text-muted-ink transition hover:bg-coral/10 hover:text-coral"
               title="Logout"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -161,7 +161,7 @@ export function DashboardShell({
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="grid h-8 w-8 place-items-center rounded-md text-white/60 hover:text-white"
+            className="grid h-8 w-8 place-items-center rounded-md text-muted-ink hover:text-white"
           >
             <Menu className="h-4 w-4" />
           </button>

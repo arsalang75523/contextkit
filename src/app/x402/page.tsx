@@ -44,7 +44,7 @@ export default function X402Page() {
           <p className="ck-kicker border-b border-line pb-3 text-aqua">Bankr hosted</p>
           <dl className="divide-y divide-line text-sm">
             {[{ label: "Payment rail", value: "x402" }, { label: "Settlement", value: "Base USDC" }, { label: "Response", value: "Typed JSON" }].map(({ label, value }) => (
-              <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-white/60">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
+              <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-muted-ink">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
             ))}
           </dl>
         </div>

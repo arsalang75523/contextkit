@@ -105,7 +105,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
             <p className="ck-kicker text-mint sm:col-span-2">Registry search</p>
             <label className="relative min-w-0">
               <span className="sr-only">Search verified skills</span>
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-ink" />
               <input
                 type="search"
                 name="q"
@@ -123,7 +123,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
 
         <section className="ck-rail mt-4 flex flex-col gap-3 p-3 xl:flex-row xl:items-start">
           <div className="min-w-0 xl:flex-1">
-            <p id="marketplace-categories" className="mb-1 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">Category</p>
+            <p id="marketplace-categories" className="mb-1 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">Category</p>
             <nav aria-labelledby="marketplace-categories" className="flex items-center gap-1.5 overflow-x-auto overscroll-x-contain p-0.5 pb-1.5 sm:gap-2">
               <FilterLink href={marketplaceHref(params, { category: undefined })} active={!params.category}>All</FilterLink>
               {marketplace.categories.map((category) => (
@@ -132,13 +132,13 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
                   href={marketplaceHref(params, { category: category.name })}
                   active={params.category === category.name}
                 >
-                  {formatCategory(category.name)} <span className="shrink-0 text-white/50">{category.count}</span>
+                  {formatCategory(category.name)} <span className="shrink-0 text-muted-ink">{category.count}</span>
                 </FilterLink>
               ))}
             </nav>
           </div>
           <div className="min-w-0 xl:shrink-0">
-            <p id="marketplace-sort" className="mb-1 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">Sort</p>
+            <p id="marketplace-sort" className="mb-1 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">Sort</p>
             <nav aria-labelledby="marketplace-sort" className="flex flex-wrap gap-1.5 p-0.5 sm:gap-2">
               {(["trending", "latest", "rating", "installs"] as MarketplaceSort[]).map((item) => (
                 <FilterLink key={item} href={marketplaceHref(params, { sort: item })} active={sort === item}>
@@ -159,19 +159,19 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
                 <h2 className="line-clamp-2 text-xl font-bold leading-tight text-white [overflow-wrap:anywhere]">
                   {params.q ? `Results for "${params.q}"` : params.category ? formatCategory(params.category) : "Verified registry"}
                 </h2>
-                <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-white/55">
+                <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-ink">
                   Evidence gated · {marketplace.count} {marketplace.count === 1 ? "match" : "matches"}
                 </p>
               </div>
             </div>
             {(params.q || params.category) ? (
-              <Link href="/marketplace" className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-xs text-white/60 transition hover:text-mint focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mint/60">Clear filters</Link>
+              <Link href="/marketplace" className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-xs text-muted-ink transition hover:text-mint focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mint/60">Clear filters</Link>
             ) : null}
           </div>
 
           {marketplace.results.length ? (
             <>
-              <div className="hidden grid-cols-[minmax(0,1fr)_13rem_10rem_7rem] border-b border-line bg-white/[0.018] px-5 py-2.5 font-mono text-[8px] uppercase tracking-[0.16em] text-white/28 lg:grid">
+              <div className="hidden grid-cols-[minmax(0,1fr)_13rem_10rem_7rem] border-b border-line bg-white/[0.018] px-5 py-2.5 font-mono text-[8px] uppercase tracking-[0.16em] text-muted-ink lg:grid">
                 <span>Skill / repository</span>
                 <span>Evidence</span>
                 <span>Market signal</span>
@@ -184,8 +184,8 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
           ) : (
             <div className="px-4 py-8 text-center sm:p-14">
               <p className="font-mono text-[10px] uppercase tracking-[0.17em] text-mint">No verified match</p>
-              <p className="mt-2 text-sm text-white/48">Try a broader workflow, another ecosystem, or clear the current filters.</p>
-              <Link href="/marketplace" className="mt-5 inline-flex min-h-11 items-center rounded-lg border border-line px-4 text-sm text-white/65 hover:border-mint/40 hover:text-white focus-visible:ring-2 focus-visible:ring-mint/60">Clear filters</Link>
+              <p className="mt-2 text-sm text-muted-ink">Try a broader workflow, another ecosystem, or clear the current filters.</p>
+              <Link href="/marketplace" className="mt-5 inline-flex min-h-11 items-center rounded-lg border border-line px-4 text-sm text-muted-ink hover:border-mint/40 hover:text-white focus-visible:ring-2 focus-visible:ring-mint/60">Clear filters</Link>
             </div>
           )}
         </section>
@@ -204,7 +204,7 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
       className="group grid grid-cols-1 gap-3 px-4 py-4 transition [overflow-wrap:anywhere] hover:bg-white/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mint/60 sm:px-5 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_7rem] lg:items-center lg:gap-0"
     >
       <div className="flex min-w-0 gap-3 lg:pr-7">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-ink/65 font-mono text-[10px] text-white/32 transition group-hover:border-mint/30 group-hover:text-mint">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-ink/65 font-mono text-[10px] text-muted-ink transition group-hover:border-mint/30 group-hover:text-mint">
           {String(skill.rank).padStart(2, "0")}
         </span>
         <div className="min-w-0">
@@ -219,8 +219,8 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
               </span>
             ) : null}
           </div>
-          <p className="mt-1.5 line-clamp-3 max-w-2xl text-sm leading-5 text-white/60 lg:line-clamp-2">{skill.description}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.07em] text-white/55">
+          <p className="mt-1.5 line-clamp-3 max-w-2xl text-sm leading-5 text-muted-ink lg:line-clamp-2">{skill.description}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.07em] text-muted-ink">
             <span>by {skill.seller.name}</span>
             <span>v{skill.version}</span>
             {skill.compatibility.slice(0, 3).map((host) => <span key={host}>{host}</span>)}
@@ -240,7 +240,7 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 lg:block lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 lg:text-right">
-        <span className="font-mono text-[10px] uppercase tracking-[0.13em] text-white/55 lg:block">x402 price</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.13em] text-muted-ink lg:block">x402 price</span>
         <span className="flex min-w-0 items-center gap-2 font-mono text-sm font-semibold text-mint lg:mt-1 lg:justify-end">
           ${skill.priceUsd.toFixed(2)}
           <ArrowRight className="h-3.5 w-3.5 shrink-0 transition group-hover:translate-x-1" />
@@ -265,7 +265,7 @@ function DenseMetric({
     <div className={`grid min-w-0 grid-cols-1 content-start items-start gap-x-1.5 gap-y-1 rounded-lg bg-white/[0.035] px-2 py-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-3 lg:flex lg:flex-wrap lg:items-center lg:bg-transparent lg:p-0 ${tone === "mint" ? "text-mint" : "text-white/75"}`}>
       <span aria-hidden="true" className="mt-0.5 hidden shrink-0 sm:block lg:mt-0">{icon}</span>
       <span className="min-w-0 text-xs font-medium tabular-nums">{value}</span>
-      <span className="font-mono text-[9px] uppercase leading-tight tracking-[0.05em] text-white/55 sm:col-span-2">{label}</span>
+      <span className="font-mono text-[9px] uppercase leading-tight tracking-[0.05em] text-muted-ink sm:col-span-2">{label}</span>
     </div>
   );
 }

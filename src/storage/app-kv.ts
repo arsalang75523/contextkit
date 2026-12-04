@@ -68,6 +68,20 @@ export class AppKV {
     await persistLocalKV();
   }
 
+  async insertIfAbsent(key: string, value: StoredValue) {
+    if (this.kv) throw new Error("kv_atomic_insert_not_supported");
+    if (hasDatabaseUrl()) {
+      const rows = await db().insert(kvStore).values({ key, value })
+        .onConflictDoNothing({ target: kvStore.key }).returning({ key: kvStore.key });
+      return rows.length === 1;
+    }
+    return withIncrementLock(key, async () => {
+      if (await this.get(key) !== null) return false;
+      await this.set(key, value);
+      return true;
+    });
+  }
+
   async increment(key: string, ttlSeconds?: number) {
     if (!this.kv && hasDatabaseUrl()) {
       const expiresAt = ttlSeconds ? new Date(Date.now() + ttlSeconds * 1000) : null;

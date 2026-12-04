@@ -181,17 +181,17 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
                   className="ck-tab min-w-0 flex-col !items-start !gap-0.5 text-left text-sm [overflow-wrap:anywhere]"
                 >
                   <span className="block font-medium">{item.slug}</span>
-                  <span className="mt-1 block font-mono text-[10px] text-white/55">Bankr {bankrEndpointForOperation(item.slug).price}</span>
+                  <span className="mt-1 block font-mono text-[10px] text-muted-ink">Bankr {bankrEndpointForOperation(item.slug).price}</span>
                 </button>
               ))}
             </div>
             <div className="mt-5">
-              <div className="ck-kicker ck-code-toolbar flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-white/65"><label htmlFor="playground-context">Source context</label><span>{input.length.toLocaleString()} characters</span></div>
+              <div className="ck-kicker ck-code-toolbar flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-muted-ink"><label htmlFor="playground-context">Source context</label><span>{input.length.toLocaleString()} characters</span></div>
               <textarea id="playground-context" value={input} onChange={(event) => setInput(event.target.value)} wrap="soft" placeholder="Paste a conversation, project notes, or handoff context." className="ck-field ck-editor block h-64 w-full min-w-0 resize-y overflow-y-auto p-3 font-mono text-base leading-7 [overflow-wrap:anywhere] sm:h-[390px] sm:p-4 lg:text-sm" />
             </div>
             {endpoint === "summarize" ? (
               <div className="ck-heading-frame mt-5 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2"><div><h2 className="font-semibold text-white">Summarize mode</h2><p className="mt-1 max-w-xl text-sm leading-6 text-white/57">Micro is optimized for agents, compact balances detail and cost, extended reads like a handoff.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">selected: {summaryMode}</span></div>
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2"><div><h2 className="font-semibold text-white">Summarize mode</h2><p className="mt-1 max-w-xl text-sm leading-6 text-muted-ink">Micro is optimized for agents, compact balances detail and cost, extended reads like a handoff.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">selected: {summaryMode}</span></div>
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(["micro", "compact", "extended", "debug"] as const).map((mode) => (
                     <ModeButton key={mode} selected={summaryMode === mode} onSelect={() => setSummaryMode(mode)}>{mode}</ModeButton>
@@ -201,7 +201,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
             ) : null}
             {endpoint === "extract-profile" || endpoint === "memory-enrichment" ? (
               <div className="ck-heading-frame mt-5 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2"><div><h2 className="font-semibold text-white">Profile mode</h2><p className="mt-1 text-sm leading-6 text-white/57">Hosted Bankr calls use <code>contextkit-core</code> for both profile and memory extraction.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">{selectedProfileMode}</span></div>
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2"><div><h2 className="font-semibold text-white">Profile mode</h2><p className="mt-1 text-sm leading-6 text-muted-ink">Hosted Bankr calls use <code>contextkit-core</code> for both profile and memory extraction.</p></div><span className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">{selectedProfileMode}</span></div>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   {(["extract-profile", "memory-enrichment"] as const).map((mode) => (
                     <ModeButton key={mode} selected={selectedProfileMode === mode} onSelect={() => setProfileMode(mode)}>{mode}</ModeButton>
@@ -221,12 +221,12 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mint/15 px-3 py-3 sm:px-4"><span className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">02 / Active endpoint</span><span className="rounded-full border border-mint/20 bg-mint/[0.08] px-2 py-1 font-mono text-[10px] text-mint">{activeBankr.price}</span></div>
               <div className="p-3 [overflow-wrap:anywhere] sm:p-4">
                 <p className="font-mono text-sm leading-6 text-mint">{bankrHostedUrl(active.slug)}</p>
-                <p className="mt-3 text-sm leading-6 text-white/60">Bankr lane: <span className="text-mint">{activeBankr.slug}</span> at <span className="text-mint">{activeBankr.price}</span>. Operation selected by payload: <span className="text-aqua">{active.slug}</span>.</p>
+                <p className="mt-3 text-sm leading-6 text-muted-ink">Bankr lane: <span className="text-mint">{activeBankr.slug}</span> at <span className="text-mint">{activeBankr.price}</span>. Operation selected by payload: <span className="text-aqua">{active.slug}</span>.</p>
               </div>
             </div>
-            <div className="rounded-xl border border-line bg-ink/55"><div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3 sm:px-4"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">03 / Live response</p><p className="mt-1 text-sm text-white/58">3 real AI requests per account per day.</p></div><span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-mint" /></div><div className="p-3 sm:p-4"><CodeBlock code={JSON.stringify(runResult ?? { status: "Paste context and run a live request." }, null, 2)} /></div></div>
-            <div className="rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55 sm:px-4"><Terminal className="h-4 w-4 shrink-0 text-aqua" /> 04 / Paid terminal request</div><div className="p-3 sm:p-4"><p className="mb-3 text-sm leading-6 text-white/56">Run this after <code>bankr login</code>. Bankr asks for payment approval, then returns ContextKit JSON.</p>{needsJsonWrappedInput(active.slug) ? <p className="mb-3 rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua">This endpoint wraps your text as a JSON message so extraction receives valid conversation input.</p> : null}<CodeBlock code={command} /></div></div>
-            <div className="rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55 sm:px-4"><Terminal className="h-4 w-4 shrink-0 text-aqua" /> 05 / Long context workflow</div><div className="p-3 sm:p-4"><p className="mb-4 text-sm leading-6 text-white/56">Upload and precompute large content first. Copy the returned <code>contextId</code> into the payment request.</p><div className="space-y-4"><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/55">1. Upload and precompute</p><CodeBlock code={longContextCommands.upload} /></div><div className="rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua [overflow-wrap:anywhere]">Copy the upload response&apos;s <code>contextId</code>, then replace <code>ctx_REPLACE_ME</code> below.</div><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/55">2. Pay and fetch result</p><CodeBlock code={longContextCommands.call} /></div></div></div></div>
+            <div className="rounded-xl border border-line bg-ink/55"><div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3 sm:px-4"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">03 / Live response</p><p className="mt-1 text-sm text-muted-ink">3 real AI requests per account per day.</p></div><span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-mint" /></div><div className="p-3 sm:p-4"><CodeBlock code={JSON.stringify(runResult ?? { status: "Paste context and run a live request." }, null, 2)} /></div></div>
+            <div className="rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink sm:px-4"><Terminal className="h-4 w-4 shrink-0 text-aqua" /> 04 / Paid terminal request</div><div className="p-3 sm:p-4"><p className="mb-3 text-sm leading-6 text-muted-ink">Run this after <code>bankr login</code>. Bankr asks for payment approval, then returns ContextKit JSON.</p>{needsJsonWrappedInput(active.slug) ? <p className="mb-3 rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua">This endpoint wraps your text as a JSON message so extraction receives valid conversation input.</p> : null}<CodeBlock code={command} /></div></div>
+            <div className="rounded-xl border border-line bg-ink/45"><div className="flex items-center gap-2 border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink sm:px-4"><Terminal className="h-4 w-4 shrink-0 text-aqua" /> 05 / Long context workflow</div><div className="p-3 sm:p-4"><p className="mb-4 text-sm leading-6 text-muted-ink">Upload and precompute large content first. Copy the returned <code>contextId</code> into the payment request.</p><div className="space-y-4"><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-ink">1. Upload and precompute</p><CodeBlock code={longContextCommands.upload} /></div><div className="rounded-lg border border-aqua/20 bg-aqua/[0.07] p-3 text-sm leading-6 text-aqua [overflow-wrap:anywhere]">Copy the upload response&apos;s <code>contextId</code>, then replace <code>ctx_REPLACE_ME</code> below.</div><div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-ink">2. Pay and fetch result</p><CodeBlock code={longContextCommands.call} /></div></div></div></div>
           </section>
         </div>
 
@@ -236,7 +236,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               <p className="font-mono text-[10px] uppercase tracking-[0.17em] text-mint">Verified Skill Registry / Bankr x402</p>
               <h2 className="mt-2 max-w-3xl text-2xl font-semibold tracking-[-0.03em] text-white md:text-3xl">Compile proof. Push every file. Clone an immutable skill repository.</h2>
             </div>
-            <p className="max-w-md text-sm leading-6 text-white/52">Repository V1 separates transcript proof from file proof. Validation rejects missing contracts, unsafe paths, secrets, install hooks, identity mismatches, and decoded bundles above 320KB before anything becomes public.</p>
+            <p className="max-w-md text-sm leading-6 text-muted-ink">Repository V1 separates transcript proof from file proof. Validation rejects missing contracts, unsafe paths, secrets, install hooks, identity mismatches, and decoded bundles above 320KB before anything becomes public.</p>
           </div>
           <div className="grid grid-cols-1 gap-px bg-line lg:grid-cols-2 xl:grid-cols-3">
             <RegistryLane
@@ -288,7 +288,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               price="$0.05"
             />
           </div>
-          <div className="border-t border-line bg-mint/[0.035] px-4 py-4 text-sm leading-6 text-white/58 [overflow-wrap:anywhere] sm:px-7">
+          <div className="border-t border-line bg-mint/[0.035] px-4 py-4 text-sm leading-6 text-muted-ink [overflow-wrap:anywhere] sm:px-7">
             Exact flow: <code>compile → skill-validate → skill-push → skill-repository-publish → skill-search/inspect → skill-clone</code>. Bankr-hosted writes reuse the compile response&apos;s one-draft <code>publishToken</code>. Legacy SKILL.md purchases remain available, while repository-backed clones return <code>contextkit-skill-repository/v1</code> with every file and checksum.
           </div>
         </section>
@@ -323,7 +323,7 @@ function RegistryLane({ icon, step, title, text, code, price }: { icon: ReactNod
         <span className="rounded-full border border-aqua/20 bg-aqua/[0.07] px-2.5 py-1 font-mono text-[10px] text-aqua">{price}</span>
       </div>
       <h3 className="mt-4 text-lg font-semibold text-white">{title}</h3>
-      <p className="mt-2 text-sm leading-6 text-white/54 lg:min-h-[4.5rem]">{text}</p>
+      <p className="mt-2 text-sm leading-6 text-muted-ink lg:min-h-[4.5rem]">{text}</p>
       <div className="mt-5"><CodeBlock code={code} /></div>
     </article>
   );

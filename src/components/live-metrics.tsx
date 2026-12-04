@@ -32,7 +32,7 @@ export function LiveMetrics() {
     <dl className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
       {items.map(([label, value]) => (
         <div key={label} className="flex min-w-0 flex-col justify-between gap-2 rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
-          <dt className="text-sm text-white/48">{label}</dt>
+          <dt className="text-sm text-muted-ink">{label}</dt>
           <dd className="text-2xl font-semibold leading-tight tabular-nums text-white [overflow-wrap:anywhere] sm:text-3xl">{value}</dd>
         </div>
       ))}

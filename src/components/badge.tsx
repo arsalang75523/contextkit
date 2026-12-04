@@ -7,7 +7,7 @@ const variantStyles: Record<BadgeVariant, string> = {
   warning: "border-amber/20 bg-amber/10 text-amber",
   error: "border-coral/20 bg-coral/10 text-coral",
   info: "border-aqua/20 bg-aqua/10 text-aqua",
-  neutral: "border-white/10 bg-white/[0.05] text-white/50",
+  neutral: "border-white/10 bg-white/[0.05] text-muted-ink",
   mint: "border-mint/20 bg-mint/10 text-mint",
   aqua: "border-aqua/20 bg-aqua/10 text-aqua",
 };

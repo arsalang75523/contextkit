@@ -4,9 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { privateKeyToAccount } from "viem/accounts";
+import postgres from "postgres";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { parseSiweMessage } from "viem/siwe";
-import { SocialAuthService, safeDashboardReturnTo, verifyGoogleIdToken } from "./social-auth-service";
+import { SocialAuthService, verifyGoogleIdToken } from "./social-auth-service";
 import { AccountService } from "./account-service";
 import { ApiKeyService } from "./api-key-service";
 import { AppKV } from "@/storage/app-kv";
@@ -46,14 +47,6 @@ test("provider readiness fails closed for Google credentials, origin, and non-at
   await assert.rejects(new SocialAuthService({ CONTEXTKIT_BASE_URL: origin }).startGoogle(origin), /google_not_configured/);
 });
 
-test("returnTo permits only local dashboard and exact MCP authorization routes", () => {
-  for (const value of ["https://evil.example", "//evil.example", "/\\evil.example", "/dashboard/../../evil", "/oauth/authorize/evil", "/api/dashboard/logout"]) {
-    assert.equal(safeDashboardReturnTo(value, origin), "/dashboard");
-  }
-  assert.equal(safeDashboardReturnTo("/oauth/authorize?client_id=test", origin), "/oauth/authorize?client_id=test");
-  assert.equal(safeDashboardReturnTo("/dashboard/settings?tab=keys", origin), "/dashboard/settings?tab=keys");
-});
-
 test("the HTTPS proxy can reach wallet login using the configured public Host", async () => {
   const providerUrl = "https://127.0.0.1:3038/api/dashboard/auth/providers";
   const host = new URL(origin).host;
@@ -82,7 +75,7 @@ test("the HTTPS proxy can reach wallet login using the configured public Host", 
 
 test("SIWE is domain/expiry/Base-bound, rejects wrong browser, wrong signer and replay including concurrent replay", async () => {
   const service = new SocialAuthService(env);
-  const challenge = await service.walletChallenge(origin, wallet.address);
+  const challenge = await service.walletChallenge(origin, wallet.address, undefined, "signup");
   const parsed = parseSiweMessage(challenge.message);
   assert.equal(parsed.chainId, 8453);
   assert.equal(parsed.domain, "auth.example.com");
@@ -117,7 +110,7 @@ test("wallet routes enforce Origin and HttpOnly cookie binding, create session, 
   assert.equal((await post("auth/wallet/verify", { challengeId: challenge.challengeId, signature })).status, 401);
   const verified = await post("auth/wallet/verify", { challengeId: challenge.challengeId, signature }, cookie);
   assert.equal(verified.status, 200);
-  assert.deepEqual(Object.keys(await verified.json() as object).sort(), ["account", "ok"]);
+  assert.deepEqual(Object.keys(await verified.json() as object).sort(), ["account", "ok", "returnTo"]);
   const sessionHeader = verified.headers.get("set-cookie") ?? "";
   const session = sessionHeader.match(/ck_session=[^; ,]+/)?.[0];
   assert.ok(session);
@@ -129,17 +122,18 @@ test("wallet routes enforce Origin and HttpOnly cookie binding, create session, 
 test("wallet intent is bound to verified SIWE; login never creates, signup returns the profile destination", async () => {
   const signer = privateKeyToAccount(`0x${"56".repeat(32)}`);
   const accounts = new AccountService();
-  const original = await accounts.socialLogin({ provider: "wallet", subject: wallet.address.toLowerCase() });
+  const original = await accounts.socialLogin({ provider: "wallet", subject: wallet.address.toLowerCase() }, "login");
   const originalSession = await accounts.createSession(original.id);
   const previousCookie = `ck_session=${originalSession}`;
-  const start = async (intent: "login" | "signup") => {
-    const response = await post("auth/wallet/challenge", { address: signer.address, intent });
+  const start = async (intent?: "login" | "signup", returnTo?: string) => {
+    const response = await post("auth/wallet/challenge", { address: signer.address, intent, returnTo });
     assert.equal(response.status, 200);
     const { challengeId, message } = await response.json() as { challengeId: string; message: string };
     return { challengeId, message, cookie: `${response.headers.get("set-cookie")!.split(";")[0]}; ${previousCookie}` };
   };
   assert.equal((await post("auth/wallet/challenge", { address: signer.address, intent: "register" })).status, 400);
-  const login = await start("login");
+  const login = await start();
+  assert.match(login.message, /Sign in to ContextKit/);
   const body = { challengeId: login.challengeId, signature: await signer.signMessage({ message: login.message }) };
   assert.equal((await post("auth/wallet/verify", { ...body, intent: "signup" }, login.cookie)).status, 400);
   const badSignature = await post("auth/wallet/verify", { ...body, signature: await other.signMessage({ message: login.message }) }, login.cookie);
@@ -155,26 +149,57 @@ test("wallet intent is bound to verified SIWE; login never creates, signup retur
   }, repeated.cookie);
   assert.equal((await stillMissing.json() as { error: { code: string } }).error.code, "social_account_not_found");
 
-  const authenticate = async (intent: "login" | "signup") => {
-    const challenge = await start(intent);
-    const response = await post("auth/wallet/verify", {
+  const complete = async (intent: "login" | "signup", returnTo?: string) => {
+    const challenge = await start(intent, returnTo);
+    assert.match(challenge.message, intent === "signup" ? /Create a ContextKit account/ : /Sign in to ContextKit/);
+    return post("auth/wallet/verify", {
       challengeId: challenge.challengeId, signature: await signer.signMessage({ message: challenge.message })
     }, challenge.cookie);
+  };
+  const authenticate = async (intent: "login" | "signup", returnTo?: string) => {
+    const response = await complete(intent, returnTo);
     assert.equal(response.status, 200);
     assert.match(response.headers.get("set-cookie") ?? "", /ck_session=.+HttpOnly; Secure; SameSite=Strict/);
     return response.json() as Promise<{ account: { id: string; authProvider: string; walletAddress: string }; returnTo: string }>;
   };
-  const signedUp = await authenticate("signup");
+  const signedUp = await authenticate("signup", "//untrusted.example");
   assert.equal(signedUp.returnTo, "/dashboard/profile");
   assert.equal(signedUp.account.authProvider, "wallet");
   assert.equal(signedUp.account.walletAddress, signer.address.toLowerCase());
-  assert.equal((await authenticate("signup")).account.id, signedUp.account.id);
-  const loggedIn = await authenticate("login");
-  assert.equal(loggedIn.returnTo, "/dashboard");
+  const duplicate = await complete("signup");
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json() as { error: { code: string } }).error.code, "social_account_exists");
+  assert.doesNotMatch(duplicate.headers.get("set-cookie") ?? "", /ck_session=/);
+  const mcp = "/oauth/authorize?client_id=test";
+  const loggedIn = await authenticate("login", mcp);
+  assert.equal(loggedIn.returnTo, mcp);
   assert.equal(loggedIn.account.id, signedUp.account.id);
   const replay = await post("auth/wallet/verify", body, login.cookie);
   assert.equal((await replay.json() as { error: { code: string } }).error.code, "challenge_used");
   assert.equal((await accounts.getSession(originalSession))?.accountId, undefined);
+});
+
+test("wallet validation returns a stable error and replacement failure does not revoke the active session", async (t) => {
+  const accounts = new AccountService();
+  const account = await accounts.socialLogin({ provider: "wallet", subject: wallet.address.toLowerCase() }, "login");
+  const priorSession = await accounts.createSession(account.id);
+  const malformed = await request("auth/wallet/challenge", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: "{"
+  });
+  for (const response of [malformed, await post("auth/wallet/challenge", { address: wallet.address, intent: "unexpected" })]) {
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { error: { code: string } }).error.code, "invalid_auth_input");
+  }
+  const init = await post("auth/wallet/challenge", { address: wallet.address, intent: "login" });
+  const { challengeId, message } = await init.json() as { challengeId: string; message: string };
+  const authCookie = init.headers.get("set-cookie")!.split(";")[0];
+  t.mock.method(AccountService.prototype, "createSession", async () => { throw new Error("session storage unavailable"); });
+  const verification = await post("auth/wallet/verify", {
+    challengeId, signature: await wallet.signMessage({ message })
+  }, `${authCookie}; ck_session=${priorSession}`);
+  assert.equal(verification.status, 503);
+  assert.doesNotMatch(verification.headers.get("set-cookie") ?? "", /ck_session=/);
+  assert.equal((await accounts.getSession(priorSession))?.accountId, account.id);
 });
 
 async function mockGoogle(t: TestContext) {
@@ -201,15 +226,17 @@ async function mockGoogle(t: TestContext) {
 
 test("Google flow uses state, PKCE and nonce; verifies signature and every identity claim before issuing session", async (t) => {
   const google = await mockGoogle(t);
-  const response = await request("auth/google?returnTo=" + encodeURIComponent("/oauth/authorize?client_id=test"));
+  const response = await request("auth/google?intent=signup&returnTo=" + encodeURIComponent("/oauth/authorize?client_id=test"));
   assert.equal(response.status, 302);
   const url = new URL(response.headers.get("location")!);
   const state = url.searchParams.get("state")!;
   const nonce = url.searchParams.get("nonce")!;
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.equal(url.searchParams.get("scope"), "openid email profile");
+  assert.equal(url.searchParams.get("prompt"), "select_account consent");
   assert.match(response.headers.get("set-cookie") ?? "", /HttpOnly; Secure; SameSite=Lax/);
   const cookie = response.headers.get("set-cookie")!.split(";")[0];
+  assert.ok(cookie.startsWith(`ck_google_auth_${state}=`));
   const now = Math.floor(Date.now() / 1000);
   const claims = { iss: "https://accounts.google.com", aud: "test-client", sub: "google-test-subject", exp: now + 600, iat: now, nonce, email: "test@gmail.com", email_verified: true };
   google.setClaims(claims);
@@ -218,10 +245,12 @@ test("Google flow uses state, PKCE and nonce; verifies signature and every ident
   const completed = await request(`auth/google/callback?state=${state}&code=test`, { headers: { Cookie: cookie } });
   assert.equal(completed.status, 302);
   assert.equal(completed.headers.get("location"), "/oauth/authorize?client_id=test");
-  assert.match(completed.headers.get("set-cookie") ?? "", /ck_session=/);
+  assert.match(completed.headers.get("set-cookie") ?? "", /ck_session=.+HttpOnly; Secure; SameSite=Lax/);
   const digest = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(google.verifier))).toString("base64url");
   assert.equal(digest, url.searchParams.get("code_challenge"));
-  assert.equal((await request(`auth/google/callback?state=${state}&code=test`, { headers: { Cookie: cookie } })).status, 401);
+  const replay = await request(`auth/google/callback?state=${state}&code=test`, { headers: { Cookie: cookie } });
+  assert.equal(replay.status, 302);
+  assert.match(replay.headers.get("location") ?? "", /authError=invalid_challenge/);
   for (const override of [{ iss: "https://evil.example" }, { aud: "evil-client" }, { exp: now - 1 }, { nonce: "wrong" }, { email_verified: false }, { sub: "" }, { iat: now + 3600 }, { aud: ["test-client", "other"], azp: "other" }]) {
     await assert.rejects(verifyGoogleIdToken(await google.sign({ ...claims, ...override }), "test-client", nonce), /invalid_google_token/);
   }
@@ -250,6 +279,7 @@ test("explicit Google intent controls account creation and same-origin callback 
     const url = new URL(response.headers.get("location")!);
     assert.equal(url.origin, "https://accounts.google.com");
     assert.equal(url.searchParams.has("intent"), false);
+    assert.equal(url.searchParams.get("prompt"), intent === "signup" ? "select_account consent" : "select_account");
     google.setClaims({ iss: "accounts.google.com", aud: "test-client", sub: "explicit-google-subject", exp: now + 600,
       iat: now, nonce: url.searchParams.get("nonce"), email, email_verified: true, ...overrides });
     return { state: url.searchParams.get("state")!, cookie: response.headers.get("set-cookie")!.split(";")[0] };
@@ -258,12 +288,13 @@ test("explicit Google intent controls account creation and same-origin callback 
     request(`auth/google/callback?state=${challenge.state}&${params}`, { headers: { Cookie: challenge.cookie } });
   const assertError = (res: Response, page: "login" | "signup", code: string, returnTo?: string) => {
     assert.equal(res.status, 302);
-    const params = new URLSearchParams({ authError: code });
+    const params = new URLSearchParams();
     if (returnTo) params.set("returnTo", returnTo);
+    params.set("authError", code);
     assert.equal(res.headers.get("location"), `/dashboard/${page}?${params}`);
     assert.equal(res.headers.get("cache-control"), "no-store");
     assert.equal(res.headers.get("referrer-policy"), "no-referrer");
-    assert.match(res.headers.get("set-cookie") ?? "", /ck_google_auth=;.+Max-Age=0/);
+    assert.match(res.headers.get("set-cookie") ?? "", /ck_google_auth_[A-Za-z0-9_-]{43}=;.+Max-Age=0/);
     assert.doesNotMatch(res.headers.get("set-cookie") ?? "", /ck_session=/);
   };
   const assertAccount = async (response: Response, destination: string) => {
@@ -280,12 +311,19 @@ test("explicit Google intent controls account creation and same-origin callback 
   const invalidIntent = await request("auth/google?intent=register");
   assert.equal(invalidIntent.status, 400);
   const login = await start("login", "https://evil.example/");
+  const parallel = await request("auth/google?intent=login");
+  const parallelCookie = parallel.headers.get("set-cookie")!.split(";")[0];
+  assert.notEqual(parallelCookie.split("=")[0], login.cookie.split("=")[0]);
   const unbound = await finish({ state: login.state, cookie: "" }, "error=access_denied&intent=signup");
   assert.equal(unbound.status, 401);
   assert.equal(unbound.headers.get("location"), null);
+  const differentAttempt = await finish({ state: login.state, cookie: parallelCookie });
+  assert.equal(differentAttempt.status, 401);
+  assert.equal(differentAttempt.headers.get("set-cookie"), null);
   assertError(await finish(login, "code=test&intent=signup&returnTo=https://evil.example"), "login", "social_account_not_found");
   assertError(await finish(login), "login", "invalid_challenge");
   assertError(await finish(await start("login")), "login", "social_account_not_found");
+  assertError(await finish(await start()), "login", "social_account_not_found");
 
   const mcp = "/oauth/authorize?client_id=test&state=client-state";
   assertError(await finish(await start("signup", mcp), "error=unknown&error_description=untrusted"), "signup", "google_authorization_denied", mcp);
@@ -297,15 +335,27 @@ test("explicit Google intent controls account creation and same-origin callback 
   const created = await assertAccount(await finish(await start("signup", "//evil.example")), "/dashboard/profile");
   assert.deepEqual({ provider: created.authProvider, email: created.email }, { provider: "google", email });
   assert.notEqual(created.id, passwordAccount.id);
-  assert.equal((await assertAccount(await finish(await start("signup", mcp)), mcp)).id, created.id);
+  assertError(await finish(await start("signup", mcp)), "signup", "social_account_exists", mcp);
+  assert.equal((await assertAccount(await finish(await start("login", mcp)), mcp)).id, created.id);
   assert.equal((await assertAccount(await finish(await start("login")), "/dashboard")).id, created.id);
-  const legacy = await assertAccount(await finish(await start(undefined, undefined, { sub: "legacy-google-subject" })), "/dashboard");
-  assert.notEqual(legacy.id, created.id);
+  assert.equal((await assertAccount(await finish(await start()), "/dashboard")).id, created.id);
+});
+
+test("signup with a Gmail address through the email form does not open a session before verification", async () => {
+  const input = { email: "contextkit-email-test@gmail.com", name: "Email only", password: "testing-email-password-42" };
+  const signup = await post("signup", input);
+  assert.equal(signup.status, 201);
+  assert.equal((await signup.json() as { emailVerificationRequired: boolean }).emailVerificationRequired, true);
+  assert.equal(signup.headers.get("set-cookie"), null);
+  const login = await post("login", { email: input.email, password: input.password });
+  assert.equal(login.status, 403);
+  assert.equal((await login.json() as { error: { code: string } }).error.code, "email_not_verified");
+  assert.equal(login.headers.get("set-cookie"), null);
 });
 
 test("API-key sessions cannot mint keys or inherit owner privilege and track source revocation, including legacy sessions", async () => {
   const accounts = new AccountService();
-  const account = await accounts.socialLogin({ provider: "wallet", subject: other.address.toLowerCase() });
+  const account = await accounts.socialLogin({ provider: "wallet", subject: other.address.toLowerCase() }, "signup");
   const keys = new ApiKeyService();
   const key = await keys.create({ name: "restricted", environment: "test", scopes: ["analytics:read"] }, account.id);
   const login = await post("session", { apiKey: key.key });
@@ -328,8 +378,8 @@ test("API-key sessions cannot mint keys or inherit owner privilege and track sou
 
 test("owner sessions can edit only their own profile name and company", async () => {
   const accounts = new AccountService();
-  const account = await accounts.socialLogin({ provider: "wallet", subject: `0x${"78".repeat(20)}` });
-  const otherAccount = await accounts.socialLogin({ provider: "google", subject: "other-profile-owner", name: "Another owner", email: "other-profile@example.com" });
+  const account = await accounts.socialLogin({ provider: "wallet", subject: `0x${"78".repeat(20)}` }, "signup");
+  const otherAccount = await accounts.socialLogin({ provider: "google", subject: "other-profile-owner", name: "Another owner", email: "other-profile@example.com" }, "signup");
   const cookie = `ck_session=${await accounts.createSession(account.id)}`;
   const patch = (body: unknown, headers: Record<string, string> = {}) => request("profile", {
     method: "PATCH", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json", ...headers }, body: JSON.stringify(body)
@@ -370,4 +420,50 @@ test("social signup is stable by provider subject, never merges by email, and se
   await accounts.revokeSession(session);
   assert.equal((await accounts.getSession(session))?.accountId, undefined);
   assert.equal(await accounts.login(email, "!social-only"), null);
+});
+
+test("concurrent first-time signup creates one social account and never overwrites its identity record", async () => {
+  const accounts = new AccountService();
+  const identity = { provider: "google", subject: "concurrent-google-subject", email: "parallel@example.com" } as const;
+  const results = await Promise.allSettled(["First", "Second"].map((name) => accounts.socialLogin({ ...identity, name }, "signup")));
+  const created = results.filter((result) => result.status === "fulfilled");
+  assert.equal(created.length, 1);
+  const conflicts = results.filter((result) => result.status === "rejected");
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].reason.message, "social_account_exists");
+  assert.deepEqual(await accounts.socialLogin(identity, "login"), created[0].value);
+});
+
+test("Postgres creates one account from two independently authorized wallet signups", { skip: !process.env.SOCIAL_TEST_DATABASE_URL }, async () => {
+  const url = process.env.SOCIAL_TEST_DATABASE_URL!;
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname), "Use a disposable LOCAL database only");
+  const previous = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = url;
+  const sql = postgres(url, { max: 1 });
+  try {
+    await sql`CREATE TABLE IF NOT EXISTS kv_store (
+      key text PRIMARY KEY, value jsonb NOT NULL, expires_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+    )`;
+    const signer = privateKeyToAccount(generatePrivateKey());
+    const service = new SocialAuthService(env);
+    const signups = await Promise.all([1, 2].map(async () => {
+      const challenge = await service.walletChallenge(origin, signer.address, undefined, "signup");
+      return { ...challenge, signature: await signer.signMessage({ message: challenge.message }) };
+    }));
+    const results = await Promise.allSettled(signups.map(
+      ({ challengeId, signature, browser }) => service.verifyWallet(origin, challengeId, signature, browser)
+    ));
+    const winners = results.filter((result) => result.status === "fulfilled");
+    assert.equal(winners.length, 1);
+    assert.deepEqual(results.filter((result) => result.status === "rejected").map((result) => result.reason.code), ["social_account_exists"]);
+    const account = winners[0].value.account;
+    const [stored] = await sql`SELECT value FROM kv_store WHERE key = ${`account:${account.id}`}`;
+    assert.equal(stored.value.createdAt, account.createdAt);
+    assert.equal(stored.value.identity.subject, signer.address.toLowerCase());
+  } finally {
+    await sql.end();
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+  }
 });

@@ -62,9 +62,9 @@ export function CookieConsent() {
             <span className="cookie-indicator relative h-1.5 w-1.5 rounded-full bg-mint">
               <span className="absolute inset-0 animate-ping rounded-full bg-mint opacity-50" />
             </span>
-            <p className="font-mono text-[8px] uppercase tracking-[0.24em] text-white/46">Privacy protocol / CK-01</p>
+            <p className="font-mono text-[8px] uppercase tracking-[0.24em] text-muted-ink">Privacy protocol / CK-01</p>
           </div>
-          <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-mint/70">Essential only</p>
+          <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-mint">Essential only</p>
         </div>
 
         <div className="relative grid sm:grid-cols-[112px_minmax(0,1fr)] lg:grid-cols-[132px_minmax(0,1fr)_252px]">
@@ -75,7 +75,7 @@ export function CookieConsent() {
               <span className="cookie-signal-core absolute inset-[21px] rounded-full border border-mint/30 bg-mint/[0.06]" />
               <Fingerprint className="relative h-6 w-6 text-mint" />
             </div>
-            <div className="absolute bottom-4 font-mono text-[7px] uppercase tracking-[0.2em] text-white/30">No tracking ID</div>
+            <div className="absolute bottom-4 font-mono text-[7px] uppercase tracking-[0.2em] text-muted-ink">No tracking ID</div>
           </div>
 
           <div className="flex min-w-0 gap-3 p-3.5 sm:gap-4 sm:p-6">
@@ -87,10 +87,10 @@ export function CookieConsent() {
               <h2 id="cookie-consent-title" className="max-w-xl text-lg font-semibold leading-tight tracking-[-0.035em] text-white sm:mt-2 sm:text-[1.65rem]">
                 Essential cookies
               </h2>
-              <p className="mt-1.5 max-w-xl text-sm leading-snug text-white/65 sm:mt-3 sm:leading-relaxed">
+              <p className="mt-1.5 max-w-xl text-sm leading-snug text-muted-ink sm:mt-3 sm:leading-relaxed">
                 A secure cookie keeps you signed in. We use no advertising or cross-site tracking cookies.
               </p>
-              <div className="mt-4 hidden flex-wrap gap-x-5 gap-y-2 font-mono text-[8px] uppercase tracking-[0.15em] text-white/45 sm:flex">
+              <div className="mt-4 hidden flex-wrap gap-x-5 gap-y-2 font-mono text-[8px] uppercase tracking-[0.15em] text-muted-ink sm:flex">
                 <span className="inline-flex items-center gap-1.5"><Check className="h-3 w-3 text-mint" /> Secure session</span>
                 <span className="inline-flex items-center gap-1.5"><X className="h-3 w-3 text-coral" /> Ad profiles</span>
                 <span className="inline-flex items-center gap-1.5"><X className="h-3 w-3 text-coral" /> Cross-site pixels</span>
@@ -102,7 +102,7 @@ export function CookieConsent() {
             <button
               type="button"
               onClick={saveEssentialPreference}
-              className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-mint px-2 py-2 text-center text-sm font-semibold text-ink transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:justify-between sm:px-4"
+              className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-mint px-2 py-2 text-center text-sm font-semibold text-on-accent transition hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:justify-between sm:px-4"
             >
               Continue securely
               <span className="hidden h-6 w-6 place-items-center border border-ink/15 bg-ink/[0.07] transition group-hover:translate-x-0.5 sm:grid">
@@ -119,7 +119,7 @@ export function CookieConsent() {
               {showDetails ? "Close details" : "Details"}
               <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-aqua transition-transform duration-300 ${showDetails ? "rotate-180" : ""}`} />
             </button>
-            <p className="mt-1 hidden font-mono text-[7px] uppercase leading-4 tracking-[0.14em] text-white/22 lg:block">
+            <p className="mt-1 hidden font-mono text-[7px] uppercase leading-4 tracking-[0.14em] text-muted-ink lg:block">
               Preference stored locally on this device
             </p>
           </div>
@@ -167,7 +167,7 @@ export function CookiePreferencesButton() {
     <button
       type="button"
       onClick={openPreferences}
-      className="inline-flex min-h-11 items-center rounded-md font-mono text-xs uppercase tracking-[0.12em] text-white/65 transition hover:text-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint"
+      className="inline-flex min-h-11 items-center rounded-md font-mono text-xs uppercase tracking-[0.12em] text-muted-ink transition hover:text-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint"
     >
       Cookie settings
     </button>
@@ -186,12 +186,12 @@ function CookieDetail({ icon, index, label, status, text, tone }: { icon: ReactN
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className={`grid h-8 w-8 place-items-center border ${tones[tone]}`}>{icon}</span>
-          <span className="font-mono text-[8px] tracking-[0.18em] text-white/24">{index}</span>
+          <span className="font-mono text-[8px] tracking-[0.18em] text-muted-ink">{index}</span>
         </div>
         <span className={`border px-2.5 py-1 font-mono text-[7px] uppercase tracking-[0.16em] ${tones[tone]}`}>{status}</span>
       </div>
       <h3 className="mt-4 text-sm font-semibold text-white">{label}</h3>
-      <p className="mt-1.5 text-xs leading-5 text-white/48">{text}</p>
+      <p className="mt-1.5 text-xs leading-5 text-muted-ink">{text}</p>
       <span className={`absolute inset-x-0 bottom-0 h-px origin-left scale-x-0 bg-current transition-transform duration-300 group-hover:scale-x-100 ${tones[tone].split(" ").at(-1)}`} />
     </article>
   );

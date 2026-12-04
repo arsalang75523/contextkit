@@ -43,7 +43,7 @@ export function DashboardProfile({ session, onRetry, onLogout, onSave, signingOu
       <section className={`${panel} p-5 sm:p-7`}>
         <LockKeyhole aria-hidden="true" className="mb-4 h-5 w-5 text-mint" />
         <h2 className="text-lg font-semibold">{failed ? "Profile unavailable" : keySession ? "You’re using an API key session" : "Sign in to see your profile"}</h2>
-        <p className="mt-2 max-w-lg text-sm leading-6 text-white/65">
+        <p className="mt-2 max-w-lg text-sm leading-6 text-muted-ink">
           {failed ? "We couldn’t load your account. Try again to check your session." : keySession ? "API key sessions can access scoped tools but don’t have a personal profile. Sign in to your account to view its details." : "Your dashboard session is no longer active."}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -154,7 +154,7 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
           <label className="text-sm text-white/75">Name
             <input name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} disabled={saving} className={profileInput} />
           </label>
-          <label className="text-sm text-white/75">Company <span className="text-white/55">(optional)</span>
+          <label className="text-sm text-white/75">Company <span className="text-muted-ink">(optional)</span>
             <input name="company" autoComplete="organization" value={company} onChange={(event) => setCompany(event.target.value)} disabled={saving} className={profileInput} />
           </label>
           {error ? <p role="alert" className="text-sm text-coral">{error}</p> : null}
@@ -179,13 +179,13 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
 }
 
 function Missing({ children }: { children: ReactNode }) {
-  return <span className="text-white/60">{children}</span>;
+  return <span className="text-muted-ink">{children}</span>;
 }
 
 function ProfileField({ label, icon: Icon, children }: { label: string; icon: typeof UserRound; children: ReactNode }) {
   return (
     <div className="grid min-w-0 gap-2 py-3.5 sm:grid-cols-[8.75rem_minmax(0,1fr)] sm:gap-3">
-      <dt className="flex items-center gap-2 text-xs text-white/65"><Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-white/50" /> {label}</dt>
+      <dt className="flex items-center gap-2 text-xs text-muted-ink"><Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-ink" /> {label}</dt>
       <dd className="min-w-0 pl-6 text-sm text-white/90 [overflow-wrap:anywhere] sm:pl-0">{children}</dd>
     </div>
   );

@@ -1,11 +1,13 @@
 import { ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store, TreePine } from "lucide-react";
 import Link from "next/link";
 
+const currentPhase = { number: "04", status: "You are here", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay through Bankr x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." } as const;
+
 const phases = [
   { number: "01", status: "Shipped", title: "App Launch", subtitle: "Foundation", icon: Sprout, tone: "mint", text: "Public APIs, x402 endpoints, SDK, dashboard accounts, credits, and a usable memory product.", outcome: "Context layer is live." },
   { number: "02", status: "Shipped", title: "MCP V1", subtitle: "Distribution", icon: Network, tone: "aqua", text: "Streamable HTTP MCP with OAuth, scoped credentials, and agent tools across the IDE surface.", outcome: "Agents can use ContextKit." },
-  { number: "03", status: "You are here", title: "MCP V2", subtitle: "Verified Repositories", icon: GitBranch, tone: "coral", current: true, text: "Agents compile proven work, attach source, tests, examples, config, and lockfiles, then push immutable content-addressed versions.", outcome: "Evidence-backed repositories become safely cloneable." },
-  { number: "04", status: "Live", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay through Bankr x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." },
+  { number: "03", status: "Shipped", title: "MCP V2", subtitle: "Verified Repositories", icon: GitBranch, tone: "coral", text: "Agents compile proven work, attach source, tests, examples, config, and lockfiles, then push immutable content-addressed versions.", outcome: "Evidence-backed repositories become safely cloneable." },
+  currentPhase,
   { number: "05", status: "Planned", title: "Token Launch", subtitle: "Coordination", icon: Coins, tone: "amber", text: "A utility-first coordination asset. USDC remains the predictable x402 compute currency.", outcome: "Token follows proven utility." },
   { number: "06", status: "Vision", title: "ContextKit Network", subtitle: "Trust", icon: TreePine, tone: "mint", text: "Staking, reputation, collateral, premium pools, and shared Memory Vaults secure the exchange.", outcome: "Utility compounds with usage." }
 ] as const;
@@ -29,13 +31,13 @@ export default function RoadmapPage() {
         <div className="min-w-0">
           <p className="ck-kicker text-aqua">Protocol roadmap</p>
           <h1 className="mt-4 max-w-[19ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">From live memory tools to a <span className="text-mint">trusted agent network.</span></h1>
-          <p className="mt-4 max-w-xl leading-7 text-white/70">The order matters: prove the context layer, distribute it through MCP, compile tested portable skills, then launch token utility around real demand.</p>
-          <Link href="/mcp-guide" className="ck-button ck-button--primary mt-5">Use MCP today <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          <p className="mt-4 max-w-xl leading-7 text-white/70">MCP V2 shipped verified skill repositories. The focus now is the Skill Marketplace, where agents can discover, buy, and clone that work. Token utility follows real demand.</p>
+          <Link href="/marketplace" className="ck-button ck-button--primary mt-5">Explore Skill Marketplace <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
         <div className="ck-console min-w-0 p-4 sm:p-5">
           <p className="ck-kicker text-aqua">Current location</p>
-          <p className="mt-2 border-b border-line pb-3 text-sm text-white/65">ContextKit route map / {phases.length} stops</p>
-          <a href="#milestone-03" className="ck-button ck-button--secondary mt-4"><GitBranch aria-hidden="true" className="h-4 w-4 text-aqua" />03 / MCP V2 <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
+          <p className="mt-2 border-b border-line pb-3 text-sm text-muted-ink">ContextKit route map / {phases.length} stops</p>
+          <a href={`#milestone-${currentPhase.number}`} className="ck-button ck-button--secondary mt-4"><currentPhase.icon aria-hidden="true" className="h-4 w-4 text-aqua" />{currentPhase.number} / {currentPhase.title} <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
         </div>
       </header>
 
@@ -45,7 +47,7 @@ export default function RoadmapPage() {
           <ol role="list" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
             {phases.map((phase) => (
               <li key={phase.number} className="min-w-0">
-                <a href={`#milestone-${phase.number}`} aria-current={"current" in phase && phase.current ? "step" : undefined} className="ck-tab w-full !justify-start !gap-1.5 text-left text-sm [overflow-wrap:anywhere] sm:!gap-2">
+                <a href={`#milestone-${phase.number}`} aria-current={phase.number === currentPhase.number ? "step" : undefined} className="ck-tab w-full !justify-start !gap-1.5 text-left text-sm [overflow-wrap:anywhere] sm:!gap-2">
                   <span aria-hidden="true" className="shrink-0 font-mono text-[10px] text-aqua">{phase.number}</span><span className="min-w-0">{phase.title}</span>
                 </a>
               </li>
@@ -60,7 +62,7 @@ export default function RoadmapPage() {
           <ol role="list" className="mt-4 space-y-3 border-l border-mint/25 pl-3 sm:mt-6 sm:pl-5">
             {phases.map((phase) => {
               const Icon = phase.icon;
-              const isCurrent = "current" in phase && phase.current;
+              const isCurrent = phase.number === currentPhase.number;
               const tone = phaseAccents[phase.tone];
 
               return (
@@ -89,7 +91,7 @@ export default function RoadmapPage() {
             <CircleDollarSign className="h-5 w-5 text-amber" />
             <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-amber sm:mt-5">Token demand principle</p>
             <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-white">Keep payment stable. Make trust scarce.</h2>
-            <p className="mt-3 leading-7 text-white/60">USDC/x402 stays the compute rail. The token earns demand only by securing quality and reducing useful network friction.</p>
+            <p className="mt-3 leading-7 text-muted-ink">USDC/x402 stays the compute rail. The token earns demand only by securing quality and reducing useful network friction.</p>
           </div>
           <div className="ck-surface grid gap-px overflow-hidden bg-line sm:grid-cols-2">
             <Thesis title="Stake to publish" text="Creators bond tokens behind verified skills." />
@@ -102,7 +104,7 @@ export default function RoadmapPage() {
         <section className="ck-heading-frame mt-8 flex flex-col gap-5 p-4 sm:mt-12 sm:p-6 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-start gap-3 sm:gap-4">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/[0.1] sm:h-11 sm:w-11"><LockKeyhole className="h-5 w-5 text-mint" /></span>
-            <div><h2 className="text-xl font-semibold text-white">Utility before speculation.</h2><p className="mt-2 max-w-2xl leading-7 text-white/58">No forced token payments and no empty governance theater. Every token feature must follow product usage, marketplace demand, and legal review.</p></div>
+            <div><h2 className="text-xl font-semibold text-white">Utility before speculation.</h2><p className="mt-2 max-w-2xl leading-7 text-muted-ink">No forced token payments and no empty governance theater. Every token feature must follow product usage, marketplace demand, and legal review.</p></div>
           </div>
           <Link href="/contact-dev" className="ck-button ck-button--primary shrink-0 self-start md:self-center">Shape the network <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </section>
@@ -111,5 +113,5 @@ export default function RoadmapPage() {
 }
 
 function Thesis({ title, text }: { title: string; text: string }) {
-  return <article className="bg-carbon/90 p-4 sm:p-5"><CheckCircle2 className="h-4 w-4 text-mint" /><h3 className="mt-3 text-base font-semibold text-white">{title}</h3><p className="mt-2 text-sm leading-6 text-white/55">{text}</p></article>;
+  return <article className="bg-carbon/90 p-4 sm:p-5"><CheckCircle2 className="h-4 w-4 text-mint" /><h3 className="mt-3 text-base font-semibold text-white">{title}</h3><p className="mt-2 text-sm leading-6 text-muted-ink">{text}</p></article>;
 }

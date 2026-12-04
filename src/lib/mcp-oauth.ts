@@ -1,5 +1,6 @@
 import { AccountService } from "@/services/account-service";
 import { ApiKeyService } from "@/services/api-key-service";
+import { brandColorScheme, brandCssDeclarations } from "@/lib/brand-palette";
 import { AppKV } from "@/storage/app-kv";
 import { base64Url, randomSecret, sha256 } from "@/utils/crypto";
 
@@ -311,10 +312,10 @@ export function authorizationFormHtml(authorization: AuthorizationRequest, accou
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="${brandColorScheme}">
   <title>Connect ${clientName} | ContextKit</title>
   <style>
-    :root{--ink:#fbf3e6;--muted:#c9bdac;--line:#51463a;--line-strong:rgb(241 188 115/.34);--panel:#211e1a;--raised:#2b261f;--accent:241 188 115;--sage:177 211 190;--bg:#151413;--action:#ffdb9f;--on-action:#26180b}
+    :root{${brandCssDeclarations};--ink:rgb(var(--ck-foreground));--muted:rgb(var(--ck-muted));--line:rgb(var(--ck-border));--line-strong:rgb(var(--ck-accent)/.34);--panel:rgb(var(--ck-surface));--raised:rgb(var(--ck-raised));--accent:var(--ck-accent);--sage:var(--ck-secondary);--bg:rgb(var(--ck-background));--action:rgb(var(--ck-accent));--on-action:rgb(var(--ck-on-accent))}
     *{box-sizing:border-box}
     html{min-height:100%;background:var(--bg)}
     body{min-height:100vh;margin:0;overflow-x:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -354,7 +355,7 @@ export function authorizationFormHtml(authorization: AuthorizationRequest, accou
     button{min-height:50px;border-radius:12px;padding:0 18px;font:750 14px ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease}
     button:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:3px}
     button:hover{transform:translateY(-1px)}
-    .allow{border:1px solid var(--action);background:var(--action);color:var(--on-action)}.allow:hover{background:#ffe7bd}
+    .allow{border:1px solid var(--action);background:var(--action);color:var(--on-action)}.allow:hover{background:rgb(var(--ck-accent-hover))}
     .deny{border:1px solid var(--line);background:var(--bg);color:var(--muted)}.deny:hover{border-color:var(--line-strong);color:var(--ink)}
     .card-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 24px;border-top:1px solid var(--line);color:var(--muted);font:9px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase}
     @keyframes pulse{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}

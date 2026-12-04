@@ -106,7 +106,7 @@ export function WalletCreditCheckout({
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Direct Base checkout</p>
               <h2 className="mt-2 text-xl font-semibold text-white">Connect wallet. Pay USDC. Credits activate automatically.</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60">Your wallet signs one exact USDC transfer on Base. ContextKit verifies the confirmed receipt before updating your account balance.</p>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-ink">Your wallet signs one exact USDC transfer on Base. ContextKit verifies the confirmed receipt before updating your account balance.</p>
             </div>
           </div>
           <div className="flex shrink-0">
@@ -114,7 +114,7 @@ export function WalletCreditCheckout({
               type="button"
               disabled={isConnecting || !walletConnector}
               onClick={() => walletConnector && void connectAsync({ connector: walletConnector }).catch(() => undefined)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-mint px-4 py-2 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:px-5"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-mint px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:px-5"
             >
               {isConnecting ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Wallet className="h-4 w-4 shrink-0" />}
               Connect wallet
@@ -135,7 +135,7 @@ export function WalletCreditCheckout({
             <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-carbon bg-mint" />
           </span>
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">Connected wallet</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Connected wallet</p>
             <p className="mt-1 font-mono text-sm text-white">{shortAddress(address)}</p>
           </div>
         </div>
@@ -143,7 +143,7 @@ export function WalletCreditCheckout({
           <span className={`rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${onBase ? "border-mint/25 bg-mint/10 text-mint" : "border-amber-400/25 bg-amber-400/10 text-amber-300"}`}>
             {onBase ? "Base / ready" : "Wrong network"}
           </span>
-          <button type="button" onClick={() => disconnect()} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line text-white/65 transition hover:border-coral/40 hover:text-coral" aria-label="Disconnect wallet">
+          <button type="button" onClick={() => disconnect()} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line text-muted-ink transition hover:border-coral/40 hover:text-coral" aria-label="Disconnect wallet">
             <LogOut className="h-4 w-4" />
           </button>
         </div>
@@ -155,34 +155,34 @@ export function WalletCreditCheckout({
             <legend className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">Choose credit amount</legend>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[5, 10, 25, 50].map((value) => (
-                <button key={value} type="button" aria-pressed={numericAmount === value} disabled={busy} onClick={() => onAmountChange(String(value))} className={`min-h-11 rounded-lg border font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${numericAmount === value ? "border-mint/50 bg-mint/10 text-mint" : "border-line bg-ink/50 text-white/65 hover:border-white/20 hover:text-white"}`}>
+                <button key={value} type="button" aria-pressed={numericAmount === value} disabled={busy} onClick={() => onAmountChange(String(value))} className={`min-h-11 rounded-lg border font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${numericAmount === value ? "border-mint/50 bg-mint/10 text-mint" : "border-line bg-ink/50 text-muted-ink hover:border-white/20 hover:text-white"}`}>
                   ${value}
                 </button>
               ))}
             </div>
           </fieldset>
           <label className="mt-4 block">
-            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">Custom amount / USDC</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Custom amount / USDC</span>
             <span className="mt-2 flex h-12 items-center rounded-xl border border-line bg-ink/70 px-3 focus-within:border-mint/50 sm:px-4">
               <span aria-hidden="true" className="shrink-0 font-mono text-sm text-mint">$</span>
               <input type="number" min="1" step="0.01" inputMode="decimal" disabled={busy} value={amount} onChange={(event) => onAmountChange(event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-2 text-lg font-semibold text-white outline-none disabled:opacity-50" />
-              <span aria-hidden="true" className="shrink-0 font-mono text-xs text-white/60">USDC</span>
+              <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-ink">USDC</span>
             </span>
           </label>
-          <button type="button" disabled={busy || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-ink transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
+          <button type="button" disabled={busy || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
             {busy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Zap className="h-4 w-4 shrink-0" />}
             <span>{paymentLabel(payment, numericAmount, onBase)}</span>
           </button>
         </div>
 
         <div className="rounded-xl border border-line bg-ink/55 p-4">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">Settlement path</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Settlement path</p>
           <div className="mt-4 space-y-3">
             <CheckoutStep done={isConnected} label="Wallet connected" />
             <CheckoutStep done={onBase} label="Base network selected" />
             <CheckoutStep done={payment.phase === "complete"} active={["signing", "confirming", "verifying"].includes(payment.phase)} label="USDC verified onchain" />
           </div>
-          <div className="mt-5 rounded-lg border border-aqua/20 bg-aqua/[0.06] p-3 text-xs leading-5 text-white/65">
+          <div className="mt-5 rounded-lg border border-aqua/20 bg-aqua/[0.06] p-3 text-xs leading-5 text-muted-ink">
             <span className="inline-flex items-center gap-1.5 font-semibold text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Non-custodial</span>
             <p className="mt-1">ContextKit never receives your wallet key and grants credits only after the Base USDC Transfer event is confirmed.</p>
           </div>
@@ -210,10 +210,10 @@ export function WalletCreditCheckout({
 function CheckoutStep({ done, active = false, label }: { done: boolean; active?: boolean; label: string }) {
   return (
     <div className="flex items-center gap-3 text-sm">
-      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border ${done ? "border-mint/35 bg-mint/10 text-mint" : active ? "border-aqua/35 bg-aqua/10 text-aqua" : "border-line text-white/25"}`}>
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border ${done ? "border-mint/35 bg-mint/10 text-mint" : active ? "border-aqua/35 bg-aqua/10 text-aqua" : "border-line text-muted-ink"}`}>
         {done ? <Check className="h-3.5 w-3.5" /> : active ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       </span>
-      <span className={done ? "text-white/75" : active ? "text-aqua" : "text-white/55"}>{label}</span>
+      <span className={done ? "text-white/75" : active ? "text-aqua" : "text-muted-ink"}>{label}</span>
     </div>
   );
 }

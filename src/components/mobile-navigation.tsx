@@ -3,8 +3,8 @@
 import { ArrowUpRight, Github, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { dashboardLink, navigationGroups, navigationState } from "@/lib/site";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { contactDevLink, dashboardLink, navigationGroups, navigationState } from "@/lib/site";
 
 export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: string; githubStarCount?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -65,7 +65,7 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
         id="mobile-navigation"
         ref={dialog}
         aria-labelledby="mobile-navigation-title"
-        className="site-menu ck-surface fixed inset-x-3 bottom-auto top-3 m-0 ml-auto max-h-[calc(100dvh-1.5rem)] w-auto max-w-md overflow-y-auto overscroll-contain p-0 text-white backdrop:bg-ink/80 sm:inset-x-5 sm:top-5 sm:max-h-[calc(100dvh-2.5rem)]"
+        className="site-menu ck-surface fixed inset-x-3 bottom-auto top-3 m-0 ml-auto max-h-[calc(100dvh-1.5rem)] w-auto max-w-md overflow-y-auto overscroll-contain p-0 text-white backdrop:bg-scrim/55 sm:inset-x-5 sm:top-5 sm:max-h-[calc(100dvh-2.5rem)]"
         onClose={() => setOpen(false)}
         onClick={(event) => { if (event.target === event.currentTarget) closeMenu(); }}
       >
@@ -78,8 +78,15 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
           </div>
           <nav aria-label="Mobile site navigation" className="space-y-3">
             {navigationGroups.map(({ title, links }) => (
-              <div key={title}>
-                <h3 className="ck-kicker mb-1.5 text-white/65">{title}</h3>
+              <Fragment key={title}>
+              {links.some(({ href }) => href === contactDevLink.href) ? (
+                <a href={githubUrl} onClick={closeMenu} className="ck-button ck-button--secondary w-full !justify-start">
+                  <Github className="h-4 w-4" aria-hidden="true" /> GitHub {githubStarCount}
+                  <ArrowUpRight className="ml-auto h-4 w-4" aria-hidden="true" />
+                </a>
+              ) : null}
+              <div>
+                <h3 className="ck-kicker mb-1.5 text-muted-ink">{title}</h3>
                 <div className={`ck-rail grid gap-1 p-1 ${links.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
                   {links.map(({ href, label }) => (
                     <Link
@@ -94,12 +101,9 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
                   ))}
                 </div>
               </div>
+              </Fragment>
             ))}
           </nav>
-          <a href={githubUrl} onClick={closeMenu} className="ck-button ck-button--secondary mt-4 w-full !justify-start">
-            <Github className="h-4 w-4" aria-hidden="true" /> GitHub {githubStarCount}
-            <ArrowUpRight className="ml-auto h-4 w-4" aria-hidden="true" />
-          </a>
         </div>
       </dialog>
     </div>

@@ -47,7 +47,7 @@ export default function SharePage() {
         <div className="relative z-10">
           <p className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-mint sm:mb-4 sm:text-sm">ContextKit</p>
           <h1 className="text-balance text-[clamp(2.125rem,8vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.045em] text-white">{site.tagline}</h1>
-          <p className="mt-4 max-w-xl text-base leading-7 text-white/[0.68] sm:mt-6 sm:text-lg sm:leading-8">{site.description}</p>
+          <p className="mt-4 max-w-xl text-base leading-7 text-muted-ink sm:mt-6 sm:text-lg sm:leading-8">{site.description}</p>
           <Button href="/" className="mt-6 w-full sm:mt-8 sm:w-auto">
             Open ContextKit <ArrowRight className="h-4 w-4 shrink-0" />
           </Button>

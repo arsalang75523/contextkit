@@ -35,7 +35,7 @@ export default function IntegrationsPage() {
           <p className="ck-kicker text-aqua">Bring your own host</p>
           <dl className="mt-2 divide-y divide-line text-sm">
             {[{ label: "Agent hosts", value: guides.length }, { label: "Remote protocol", value: "MCP" }, { label: "Typed client", value: "TypeScript SDK" }].map(({ label, value }) => (
-              <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-white/60">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
+              <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-muted-ink">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
             ))}
           </dl>
         </div>
@@ -45,7 +45,7 @@ export default function IntegrationsPage() {
           <p className="ck-kicker mb-2 border-b border-line px-2 pb-3 pt-1 text-aqua">Host index</p>
           <ul role="list" className="grid grid-cols-2 gap-1 lg:grid-cols-1">
             {guides.map(({ id, name }, index) => (
-              <li key={id} className="min-w-0"><a href={`#${id}`} className="ck-button ck-button--quiet ck-button--compact w-full !justify-start !border-transparent !text-left sm:!gap-2"><span aria-hidden="true" className="hidden font-mono text-[10px] text-aqua/75 sm:inline">{String(index + 1).padStart(2, "0")}</span>{name}</a></li>
+              <li key={id} className="min-w-0"><a href={`#${id}`} className="ck-button ck-button--quiet ck-button--compact w-full !justify-start !border-transparent !text-left sm:!gap-2"><span aria-hidden="true" className="hidden font-mono text-[10px] text-aqua sm:inline">{String(index + 1).padStart(2, "0")}</span>{name}</a></li>
             ))}
           </ul>
         </nav>

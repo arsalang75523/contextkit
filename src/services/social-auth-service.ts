@@ -3,19 +3,20 @@ import { createSiweMessage } from "viem/siwe";
 import { db, hasDatabaseUrl } from "@/db/client";
 import { kvStore } from "@/db/schema";
 import { readEnv } from "@/lib/env";
-import { AccountService, SocialAccountNotFoundError, type SocialAuthIntent, type SocialIdentity } from "@/services/account-service";
+import { AccountService, SocialAccountExistsError, SocialAccountNotFoundError, type SocialAuthIntent, type SocialIdentity } from "@/services/account-service";
+import { accountDestination } from "@/lib/account-access";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { randomSecret, sha256 } from "@/utils/crypto";
 
 const ttl = 600;
 const callbackPath = "/api/dashboard/auth/google/callback";
-type Challenge = { origin: string; browserHash: string; expiresAt: number; intent?: SocialAuthIntent };
-type GoogleChallenge = Challenge & { verifier: string; nonce: string; returnTo: string };
+type Challenge = { origin: string; browserHash: string; expiresAt: number; intent: SocialAuthIntent; returnTo: string };
+type GoogleChallenge = Challenge & { verifier: string; nonce: string };
 type WalletChallenge = Challenge & { address: Hex; message: string };
 
 export class SocialAuthError extends Error {
-  constructor(public readonly code: string, public readonly status: 400 | 401 | 403 | 503 = 401) {
+  constructor(public readonly code: string, public readonly status: 400 | 401 | 403 | 409 | 503 = 401) {
     super(code);
   }
 }
@@ -68,7 +69,7 @@ export class SocialAuthService {
   private requireAtomicStorage() {
     // AppKV's Cloudflare KV increment is not atomic across isolates. Production
     // consumption uses a unique PostgreSQL key, never a read-then-delete in KV.
-    if (!hasDatabaseUrl() && (process.env.NODE_ENV === "production" || this.env.CONTEXTKIT_KV)) {
+    if (this.env.CONTEXTKIT_KV || (!hasDatabaseUrl() && process.env.NODE_ENV === "production")) {
       throw new SocialAuthError("auth_storage_not_configured", 503);
     }
   }
@@ -94,28 +95,26 @@ export class SocialAuthService {
     return challenge;
   }
 
-  async startGoogle(requestUrl: string, returnTo = "/dashboard", intent?: SocialAuthIntent) {
+  async startGoogle(requestUrl: string, returnTo?: string, intent: SocialAuthIntent = "login") {
     this.requireAtomicStorage();
     const origin = this.origin(requestUrl);
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
-    const approvedReturnTo = safeDashboardReturnTo(returnTo, origin);
-    const safeReturnTo = intent === "signup" && !isMcpReturnTo(approvedReturnTo)
-      ? defaultDashboardReturnTo(intent) : approvedReturnTo;
     const state = randomSecret(32);
     const browser = randomSecret(32);
     const verifier = randomSecret(48);
     const nonce = randomSecret(32);
     await this.kv.set(`social-google:${await sha256(state)}`, {
-      origin, browserHash: await sha256(browser), verifier, nonce, returnTo: safeReturnTo, intent,
+      origin, browserHash: await sha256(browser), verifier, nonce, returnTo: accountDestination(intent, returnTo), intent,
       expiresAt: Date.now() + ttl * 1000
     } satisfies GoogleChallenge, ttl);
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
       client_id: this.config.googleClientId, redirect_uri: origin + callbackPath,
       response_type: "code", scope: "openid email profile", state, nonce,
+      prompt: intent === "signup" ? "select_account consent" : "select_account",
       code_challenge_method: "S256", code_challenge: await pkceChallenge(verifier)
     }).toString();
-    return { url: url.toString(), browser };
+    return { url: url.toString(), state, browser };
   }
 
   async finishGoogle(requestUrl: string, state: string, code: string, browser: string, authorizationDenied = false) {
@@ -127,20 +126,20 @@ export class SocialAuthService {
       if (denial && error instanceof SocialAuthError && error.code === "invalid_challenge") throw denial;
       throw error;
     });
-    if (denial && !challenge.intent) throw denial;
+    const intent = challenge.intent ?? "login";
+    const returnTo = accountDestination(intent, challenge.returnTo);
     try {
       if (!denial && (!code || code.length > 4096)) throw new SocialAuthError("invalid_challenge");
       await this.consume("google", state);
       if (denial) throw denial;
-      const account = await this.exchangeGoogleCode(challenge, code);
-      return { account, returnTo: challenge.returnTo, intent: challenge.intent };
+      const account = await this.exchangeGoogleCode(challenge, code, intent);
+      return { account, returnTo, intent };
     } catch (error) {
-      if (challenge.intent) throw new GoogleCallbackError(challenge.intent, challenge.returnTo, error);
-      throw error;
+      throw new GoogleCallbackError(intent, returnTo, error);
     }
   }
 
-  private async exchangeGoogleCode(challenge: GoogleChallenge, code: string) {
+  private async exchangeGoogleCode(challenge: GoogleChallenge, code: string, intent: SocialAuthIntent) {
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", signal: AbortSignal.timeout(10000),
@@ -157,10 +156,10 @@ export class SocialAuthService {
     const claims = await verifyGoogleIdToken(tokens.id_token, this.config.googleClientId, challenge.nonce);
     return this.authenticateIdentity({
       provider: "google", subject: claims.sub, email: claims.email, name: claims.name
-    }, challenge.intent);
+    }, intent);
   }
 
-  async walletChallenge(requestUrl: string, addressInput: string, browser?: string, intent?: SocialAuthIntent) {
+  async walletChallenge(requestUrl: string, addressInput: string, browser?: string, intent: SocialAuthIntent = "login", returnTo?: string) {
     this.requireAtomicStorage();
     const origin = this.origin(requestUrl);
     let address: Hex;
@@ -171,11 +170,13 @@ export class SocialAuthService {
     const message = createSiweMessage({
       address, chainId: 8453, domain: new URL(origin).host, uri: origin,
       version: "1", nonce: randomSecret(24).replace(/[^a-zA-Z0-9]/g, "0"),
-      statement: "Sign in to ContextKit. This does not authorize any transaction.",
+      statement: intent === "signup"
+        ? "Create a ContextKit account. This does not authorize any transaction."
+        : "Sign in to ContextKit. This does not authorize any transaction.",
       issuedAt: new Date(), expirationTime: new Date(expiresAt)
     });
     await this.kv.set(`social-wallet:${await sha256(challengeId)}`, {
-      origin, browserHash: await sha256(browserSecret), expiresAt, address, message, intent
+      origin, browserHash: await sha256(browserSecret), expiresAt, address, message, intent, returnTo: accountDestination(intent, returnTo)
     } satisfies WalletChallenge, ttl);
     return { challengeId, message, browser: browserSecret };
   }
@@ -191,36 +192,20 @@ export class SocialAuthService {
     const valid = await verifyMessage({ address: challenge.address, message: challenge.message, signature: signature as Hex }).catch(() => false);
     if (!valid) throw new SocialAuthError("invalid_wallet_signature");
     await this.consume("wallet", challengeId);
-    const account = await this.authenticateIdentity({ provider: "wallet", subject: challenge.address.toLowerCase() }, challenge.intent);
-    return { account, returnTo: challenge.intent && defaultDashboardReturnTo(challenge.intent) };
+    const intent = challenge.intent ?? "login";
+    const account = await this.authenticateIdentity({ provider: "wallet", subject: challenge.address.toLowerCase() }, intent);
+    return { account, returnTo: accountDestination(intent, challenge.returnTo) };
   }
 
-  private async authenticateIdentity(identity: SocialIdentity, intent?: SocialAuthIntent) {
+  private async authenticateIdentity(identity: SocialIdentity, intent: SocialAuthIntent) {
     try {
       return await new AccountService(this.env).socialLogin(identity, intent);
     } catch (error) {
       if (error instanceof SocialAccountNotFoundError) throw new SocialAuthError("social_account_not_found");
+      if (error instanceof SocialAccountExistsError) throw new SocialAuthError("social_account_exists", 409);
       throw error;
     }
   }
-}
-
-function defaultDashboardReturnTo(intent: SocialAuthIntent) {
-  return intent === "signup" ? "/dashboard/profile" : "/dashboard";
-}
-
-export function isMcpReturnTo(value: string) {
-  return value.startsWith("/oauth/authorize?");
-}
-
-export function safeDashboardReturnTo(value: string, origin: string) {
-  const fallback = "/dashboard";
-  if (!value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x20\x7f]/.test(value)) return fallback;
-  try {
-    const url = new URL(value, origin);
-    if (url.origin !== origin || !(url.pathname === "/dashboard" || url.pathname.startsWith("/dashboard/") || url.pathname === "/oauth/authorize")) return fallback;
-    return url.pathname + url.search + url.hash;
-  } catch { return fallback; }
 }
 
 async function pkceChallenge(verifier: string) {

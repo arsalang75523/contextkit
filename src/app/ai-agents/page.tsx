@@ -56,7 +56,7 @@ export default function AiAgentsPage() {
 
           <div className="mt-5 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-8">
             <div className="min-w-0">
-              <p className="max-w-xl text-base leading-7 text-white/[0.68] sm:text-lg sm:leading-8">
+              <p className="max-w-xl text-base leading-7 text-muted-ink sm:text-lg sm:leading-8">
                 ContextKit gives agents two durable layers: continuation memory for long-running work, and a verified skill registry for reusable methods that passed source-grounded execution checks.
               </p>
               <div className="mt-5 grid gap-2 min-[375px]:grid-cols-2 sm:mt-8 sm:flex sm:flex-wrap sm:gap-3">
@@ -75,7 +75,7 @@ export default function AiAgentsPage() {
                   <Icon className="mt-0.5 h-5 w-5 text-mint sm:mt-0 sm:h-6 sm:w-6" />
                   <div className="min-w-0">
                     <h2 className="text-lg font-semibold leading-snug text-white sm:mt-4">{title}</h2>
-                    <p className="mt-1.5 text-sm leading-6 text-white/60 sm:mt-3">{body}</p>
+                    <p className="mt-1.5 text-sm leading-6 text-muted-ink sm:mt-3">{body}</p>
                   </div>
                 </article>
               ))}

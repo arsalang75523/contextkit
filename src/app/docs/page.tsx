@@ -308,7 +308,7 @@ export default function DocsPage() {
             <p className="ck-kicker text-aqua">Developer reference</p>
             <dl className="mt-2 divide-y divide-line text-sm">
               {[{ label: "Public calls", value: "Bankr x402" }, { label: "Scoped access", value: "SDK + credits" }, { label: "Agent hosts", value: "Remote MCP" }].map(({ label, value }) => (
-                <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-white/60">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
+                <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-muted-ink">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
               ))}
             </dl>
           </div>
@@ -317,11 +317,11 @@ export default function DocsPage() {
 
         <div className="mt-8 grid grid-cols-1 gap-8 sm:mt-12 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-10">
           <aside className="ck-rail sticky top-24 hidden h-fit p-3 text-sm text-white/70 xl:block">
-            <div className="border-b border-line px-2 pb-3 pt-1"><p className="ck-kicker text-aqua">On this page</p><p className="mt-1 text-xs text-white/60">{navItems.length} integration topics</p></div>
+            <div className="border-b border-line px-2 pb-3 pt-1"><p className="ck-kicker text-aqua">On this page</p><p className="mt-1 text-xs text-muted-ink">{navItems.length} integration topics</p></div>
             <nav aria-label="On this page" className="mt-2 grid max-h-[calc(100dvh-12rem)] overflow-y-auto pr-1">
               {navItems.map(({ label, href }, index) => (
                 <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact mb-0.5 !justify-start !border-transparent !text-left">
-                  <span aria-hidden="true" className="font-mono text-[10px] text-aqua/75">{String(index + 1).padStart(2, "0")}</span><span>{label}</span>
+                  <span aria-hidden="true" className="font-mono text-[10px] text-aqua">{String(index + 1).padStart(2, "0")}</span><span>{label}</span>
                 </a>
               ))}
             </nav>
@@ -370,7 +370,7 @@ export default function DocsPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-4 rounded-md border border-aqua/20 bg-aqua/10 p-4 text-sm leading-6 text-white/65">
+              <div className="mt-4 rounded-md border border-aqua/20 bg-aqua/10 p-4 text-sm leading-6 text-muted-ink">
                 For large contexts, upload the message payload first and call Bankr-hosted x402 with the returned <code>contextId</code>. This keeps the paid x402 request small while ContextKit loads the full context server-side.
               </div>
             </DocSection>
@@ -389,7 +389,7 @@ export default function DocsPage() {
                   <CodeBlock code={dashboardLogin} />
                 </div>
               </div>
-              <div className="mt-4 rounded-md border border-aqua/20 bg-aqua/10 p-4 text-sm leading-6 text-white/65">
+              <div className="mt-4 rounded-md border border-aqua/20 bg-aqua/10 p-4 text-sm leading-6 text-muted-ink">
                 Create and revoke API keys in <code>/dashboard/keys</code>. Use API keys with <code>Authorization: Bearer &lt;CONTEXTKIT_API_KEY&gt;</code>.
               </div>
             </DocSection>
@@ -412,13 +412,13 @@ export default function DocsPage() {
                   <h3 className="mb-2 font-semibold text-white">Optional seller closed beta</h3>
                   <CodeBlock code={sellerBetaConfig} />
                 </div>
-                <div className="rounded-md border border-amber/25 bg-amber/[0.07] p-5 text-sm leading-6 text-white/65">
+                <div className="rounded-md border border-amber/25 bg-amber/[0.07] p-5 text-sm leading-6 text-muted-ink">
                   <h3 className="font-semibold text-white">Marketplace safety contract</h3>
                   <p className="mt-3">Sellers can delist, relist, or irreversibly archive their own listing. Administrators can suspend or restore discovery. Prior buyers keep permanent payment-free access through <code>/api/skills/access</code>.</p>
                   <p className="mt-3">Seller payouts require a signed wallet challenge, a minimum 1 USDC balance, admin review, and a confirmed one-time Base USDC transfer before the ledger becomes paid.</p>
                 </div>
               </div>
-              <div className="mt-4 rounded-md border border-mint/20 bg-mint/[0.07] p-4 text-sm leading-6 text-white/65">
+              <div className="mt-4 rounded-md border border-mint/20 bg-mint/[0.07] p-4 text-sm leading-6 text-muted-ink">
                 The Readiness tab in Dashboard shows every public gate, whether seller beta mode is active, which utility is live, and which future utility concepts remain locked.
               </div>
             </DocSection>
@@ -432,7 +432,7 @@ export default function DocsPage() {
                 <InfoCard title="2. Add credits" body="Paid MCP tools spend the same account credits as direct API and SDK requests. Top up from Dashboard before long-running agent use." />
                 <InfoCard title="3. CLI or backend" body="Use a dedicated API key with context:write in the Authorization header when your MCP host does not offer OAuth Connect." />
               </div>
-              <div className="mt-4 rounded-md border border-amber/25 bg-amber/[0.08] p-4 text-sm leading-6 text-white/68">
+              <div className="mt-4 rounded-md border border-amber/25 bg-amber/[0.08] p-4 text-sm leading-6 text-muted-ink">
                 <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-amber">MCP V2 auto-capture</p>
                 <p className="mt-2">
                   Connected agents can read <code>contextkit://instructions</code> or call <code>contextkit_get_agent_instructions</code>. The policy tells them to call <code>contextkit_skill_compile</code> only after completed, non-trivial work with reusable cross-project value in any legitimate domain. Bankr or crypto relevance is optional. Generic notes, plans, placeholders, project diaries, and plain claims are rejected. A private write requires a complete reusable workflow and at least one executed PASS backed by verbatim command output, test log, HTTP response, or artifact evidence. Public publishing requires three independent grounded PASS results, score 75+, safety checks, and user approval. Every proof is rendered into the skill&apos;s <code>Source evidence</code> and <code>Test evidence</code> sections. For enforced lifecycle capture, use the native adapters or VS Code-compatible runner in the <Link href="/mcp-guide" className="text-mint underline decoration-mint/30 underline-offset-4">MCP Guide</Link>.
@@ -443,9 +443,9 @@ export default function DocsPage() {
                   <h3 className="mb-2 font-semibold text-white">Connection configuration</h3>
                   <CodeBlock code={mcpConfig} />
                 </div>
-                <div className="rounded-md border border-line bg-white/[0.035] p-5 text-sm leading-6 text-white/65">
+                <div className="rounded-md border border-line bg-white/[0.035] p-5 text-sm leading-6 text-muted-ink">
                   <h3 className="font-semibold text-white">Available tools</h3>
-                  <ul className="mt-3 space-y-2 font-mono text-xs text-white/65">
+                  <ul className="mt-3 space-y-2 font-mono text-xs text-muted-ink">
                     <li>contextkit_get_agent_instructions</li>
                     <li>contextkit_summarize</li>
                     <li>contextkit_compress_context</li>
@@ -463,7 +463,7 @@ export default function DocsPage() {
                   </ul>
                 </div>
               </div>
-              <div className="mt-4 rounded-md border border-mint/20 bg-mint/10 p-4 text-sm leading-6 text-white/65">
+              <div className="mt-4 rounded-md border border-mint/20 bg-mint/10 p-4 text-sm leading-6 text-muted-ink">
                 MCP accepts only scoped API keys and exposes no admin, internal-forwarder, payment-wallet, key-management, or webhook-write operation. Requests are stateless, rate limited, non-cacheable, and use ContextKit&apos;s existing API-key, credit, analytics, and 402 safeguards.
               </div>
             </DocSection>
@@ -487,7 +487,7 @@ export default function DocsPage() {
               </div>
               <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
                 <div><h3 className="mb-2 font-semibold text-white">Repository CLI</h3><CodeBlock code={repositoryCli} /></div>
-                <div className="rounded-md border border-aqua/20 bg-aqua/[0.06] p-5 text-sm leading-6 text-white/65">
+                <div className="rounded-md border border-aqua/20 bg-aqua/[0.06] p-5 text-sm leading-6 text-muted-ink">
                   <h3 className="font-semibold text-white">Git-like, but paid and verified</h3>
                   <p className="mt-3">The CLI collects safe files, rejects symlinks and local secrets, preserves Git-style <code>0644/0755</code> modes, and verifies every checksum before clone writes anything. Direct CLI calls use dashboard API-key credits; the equivalent Bankr commands below settle each lane through x402.</p>
                 </div>
@@ -500,7 +500,7 @@ export default function DocsPage() {
                 <div><h3 className="mb-2 font-semibold text-white">5. Search then inspect manifest</h3><CodeBlock code={`${skillSearch}\n\n${skillInspect}`} /></div>
                 <div><h3 className="mb-2 font-semibold text-white">6. Pay and clone every file</h3><CodeBlock code={skillClone} /></div>
               </div>
-              <div className="mt-4 rounded-md border border-amber/25 bg-amber/[0.08] p-4 text-sm leading-6 text-white/68">
+              <div className="mt-4 rounded-md border border-amber/25 bg-amber/[0.08] p-4 text-sm leading-6 text-muted-ink">
                 Bankr-hosted drafts use the one-draft <code>publishToken</code> returned by compile for validate, push, and publish. Direct API/MCP owners use their authenticated account ownership. <code>skill-validate</code> never stores files; <code>skill-push</code> stores the immutable content-addressed version; only <code>skill-repository-publish</code> lists it. Write-lane operations cost <code>$0.01</code>; search/inspect cost <code>$0.01</code>; paid clone costs <code>$0.05</code>.
               </div>
             </DocSection>
@@ -528,14 +528,14 @@ export default function DocsPage() {
                 {longContextExamples.map((item) => (
                   <div key={item.title} className="rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
                     <h3 className="font-semibold text-white">{item.title}</h3>
-                    {item.note ? <p className="mt-2 text-sm text-white/55">{item.note}</p> : null}
+                    {item.note ? <p className="mt-2 text-sm text-muted-ink">{item.note}</p> : null}
                     <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                       <div>
-                        <p className="mb-2 text-xs uppercase tracking-[0.18em] text-white/35">Upload context</p>
+                        <p className="mb-2 text-xs uppercase tracking-[0.18em] text-muted-ink">Upload context</p>
                         <CodeBlock code={item.upload} />
                       </div>
                       <div>
-                        <p className="mb-2 text-xs uppercase tracking-[0.18em] text-white/35">Call with contextId</p>
+                        <p className="mb-2 text-xs uppercase tracking-[0.18em] text-muted-ink">Call with contextId</p>
                         <CodeBlock code={item.call} />
                       </div>
                     </div>
@@ -554,7 +554,7 @@ export default function DocsPage() {
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {["Connects through Wagmi without custody", "Verifies the Base USDC Transfer event", "Requires recipient and amount to match the invoice", "Blocks reused transaction hashes"].map((item) => (
-                  <div key={item} className="rounded-md border border-line bg-white/[0.035] p-3 text-sm text-white/65">
+                  <div key={item} className="rounded-md border border-line bg-white/[0.035] p-3 text-sm text-muted-ink">
                     {item}
                   </div>
                 ))}
@@ -613,18 +613,18 @@ export default function DocsPage() {
                         <span className="font-mono text-sm text-white">{endpoint.path}</span>
                         <span className="rounded bg-aqua/10 px-2 py-1 text-xs text-aqua">{endpoint.price}</span>
                       </div>
-                      <p className="mt-3 text-sm text-white/60">{endpoint.description}</p>
+                      <p className="mt-3 text-sm text-muted-ink">{endpoint.description}</p>
                       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>
-                          <h3 className="mb-2 text-xs uppercase tracking-[0.18em] text-white/40">Bankr hosted</h3>
+                          <h3 className="mb-2 text-xs uppercase tracking-[0.18em] text-muted-ink">Bankr hosted</h3>
                           <CodeBlock code={bankrX402Command(endpoint.slug, payload)} />
                         </div>
                         <div>
-                          <h3 className="mb-2 text-xs uppercase tracking-[0.18em] text-white/40">Direct API key curl</h3>
+                          <h3 className="mb-2 text-xs uppercase tracking-[0.18em] text-muted-ink">Direct API key curl</h3>
                           <CodeBlock code={directApiCurl(endpoint.path, payload)} />
                         </div>
                       </div>
-                      <p className="mt-3 text-xs uppercase tracking-[0.2em] text-white/35">Webhook: {endpoint.event}</p>
+                      <p className="mt-3 text-xs uppercase tracking-[0.2em] text-muted-ink">Webhook: {endpoint.event}</p>
                     </div>
                   );
                 })}
@@ -689,7 +689,7 @@ curl https://contextkit.pro/api/public/metrics`} />
                   "Keep decoded repository bundles below 320KB and verify every SHA-256 before materializing a paid clone.",
                   "Never commit .env, real API keys, Bankr keys, or GitHub tokens."
                 ].map((item) => (
-                  <div key={item} className="rounded-md border border-line bg-white/[0.035] p-3 text-sm text-white/65">
+                  <div key={item} className="rounded-md border border-line bg-white/[0.035] p-3 text-sm text-muted-ink">
                     {item}
                   </div>
                 ))}
@@ -764,7 +764,7 @@ function InfoCard({ title, body }: { title: string; body: string }) {
   return (
     <div className="ck-surface min-w-0 border-t-2 border-t-mint/40 p-4 sm:p-5">
       <h3 className="text-lg font-semibold text-white">{title}</h3>
-      <p className="mt-2 text-sm leading-6 text-white/60">{body}</p>
+      <p className="mt-2 text-sm leading-6 text-muted-ink">{body}</p>
     </div>
   );
 }
@@ -773,7 +773,7 @@ function ErrorRow({ code, text }: { code: string; text: string }) {
   return (
     <div className="ck-console grid min-w-0 gap-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:gap-4">
       <p className="font-mono text-sm text-aqua">{code}</p>
-      <p className="text-sm leading-6 text-white/65">{text}</p>
+      <p className="text-sm leading-6 text-muted-ink">{text}</p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dashboardLink, navigationGroups, navigationState, site } from "./site";
+import { contactDevLink, dashboardLink, navigationGroups, navigationState, site } from "./site";
 
 test("mobile groups expose each desktop route once, excluding the standalone dashboard shortcut", () => {
   const grouped = navigationGroups.flatMap(({ links }) => links.map(({ href }) => href));
@@ -12,6 +12,8 @@ test("mobile groups expose each desktop route once, excluding the standalone das
     "/marketplace", "/mcp-guide", "/playground", "/pricing", "/roadmap"
   ]);
   assert.deepEqual([...desktop].sort(), [...grouped, dashboardLink.href].sort());
+  assert.equal(desktop.at(-1), contactDevLink.href);
+  assert.equal(grouped.at(-1), contactDevLink.href);
 });
 
 test("navigation distinguishes the exact page, an active parent, and a shared prefix", () => {

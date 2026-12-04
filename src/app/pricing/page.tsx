@@ -54,7 +54,7 @@ export default function PricingPage() {
                   <p className="text-sm leading-6 text-white/70">{endpoint.description}</p>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {endpoint.modes.map((mode) => (
-                      <span key={mode} className="ck-console min-w-0 px-2 py-1 font-mono text-[11px] text-white/65">{mode}</span>
+                      <span key={mode} className="ck-console min-w-0 px-2 py-1 font-mono text-[11px] text-muted-ink">{mode}</span>
                     ))}
                   </div>
                   <PricingEndpointStats endpoint={endpoint.slug} />
@@ -81,5 +81,5 @@ export default function PricingPage() {
 }
 
 function PricingNote({ title, text }: { title: string; text: string }) {
-  return <div className="flex gap-3 bg-carbon/95 p-4 sm:p-5"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-mint" /><div><p className="text-sm font-medium text-white">{title}</p><p className="mt-1 text-sm leading-6 text-white/60">{text}</p></div></div>;
+  return <div className="flex gap-3 bg-carbon/95 p-4 sm:p-5"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-mint" /><div><p className="text-sm font-medium text-white">{title}</p><p className="mt-1 text-sm leading-6 text-muted-ink">{text}</p></div></div>;
 }

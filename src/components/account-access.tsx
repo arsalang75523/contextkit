@@ -10,7 +10,7 @@ import { accountAccessHref, accountDestination, type AccessMode } from "@/lib/ac
 
 const copy = {
   login: { number: "01", label: "Returning member", title: "Sign in to ContextKit", description: "Manage your workspace and keys.", submit: "Sign in" },
-  signup: { number: "02", label: "New workspace", title: "Create your account", description: "Verify your email to open your profile.", submit: "Sign up with email" },
+  signup: { number: "02", label: "New workspace", title: "Create your account", description: "Choose Google, wallet, or verified email.", submit: "Sign up with email" },
   "api-key": { number: "03", label: "Developer access", title: "Sign in with an API key", description: "Open a scoped session with an existing ContextKit key.", submit: "Continue with key" }
 } as const;
 
@@ -141,7 +141,7 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
         await submitAccount("login", { email: email.trim(), password });
         enterDashboard();
       } catch {
-        const retryHref = accountAccessHref("login", returnTo ?? "/dashboard/profile");
+        const retryHref = accountAccessHref("login", destination);
         window.location.replace(retryHref + "&verified=1");
       }
     });
@@ -151,7 +151,7 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
     <main className="ck-account-screen relative isolate grid items-center px-3 sm:px-6">
       <div className="ck-account-card ck-surface mx-auto grid w-full max-w-xl overflow-hidden lg:max-w-4xl lg:grid-cols-[0.8fr_1.2fr]">
         <aside className="ck-access-aside relative hidden min-w-0 flex-col overflow-hidden border-r border-line p-6 lg:flex">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-white/60">
+          <div className="flex items-center justify-between border-b border-white/10 pb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-ink">
             <span>ContextKit / Access</span>
             <span className="text-mint">{content.number}</span>
           </div>
@@ -163,9 +163,9 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
             </div>
             <p className="ck-kicker text-amber">Identity & access</p>
             <h2 className="mt-3 text-balance text-[clamp(2.25rem,3.8vw,3.3rem)] font-bold leading-[0.94] tracking-[-0.045em] text-white">Your workspace starts here.</h2>
-            <p className="mt-3 max-w-[29ch] text-sm leading-5 text-white/65">Manage your agent keys, verified skills, and usage from one account.</p>
+            <p className="mt-3 max-w-[29ch] text-sm leading-5 text-muted-ink">Manage your agent keys, verified skills, and usage from one account.</p>
           </div>
-          <div className="flex items-center gap-2 border-t border-white/10 pt-3 text-sm text-white/65"><ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> Wallet sign-in never requests a payment.</div>
+          <div className="flex items-center gap-2 border-t border-white/10 pt-3 text-sm text-muted-ink"><ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> Wallet sign-in never requests a payment.</div>
         </aside>
 
         <section className="ck-account-form min-w-0" aria-labelledby="account-access-heading">
@@ -203,13 +203,13 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
               <form onSubmit={(event) => void sendForm(event)} aria-busy={pending} className="ck-account-fields grid gap-2.5">
                 {isSignup ? <div className="grid grid-cols-2 gap-2.5">
                   <Field id="account-name" label="Full name"><input id="account-name" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required className={inputStyle} placeholder="Avery Chen" /></Field>
-                  <Field id="account-company" label={<>Company <span className="text-[10px] font-normal text-white/65">(optional)</span></>}><input id="account-company" name="company" autoComplete="organization" value={company} onChange={(event) => setCompany(event.target.value)} maxLength={120} className={inputStyle} placeholder="Agent Lab" /></Field>
+                  <Field id="account-company" label={<>Company <span className="text-[10px] font-normal text-muted-ink">(optional)</span></>}><input id="account-company" name="company" autoComplete="organization" value={company} onChange={(event) => setCompany(event.target.value)} maxLength={120} className={inputStyle} placeholder="Agent Lab" /></Field>
                 </div> : null}
                 {!isKey ? <Field id="account-email" label="Email address"><input id="account-email" name="email" type="email" autoComplete={isSignup ? "email" : "username"} autoCapitalize="none" value={email} onChange={(event) => setEmail(event.target.value)} required className={inputStyle} placeholder="you@example.com" /></Field> : null}
                 <Field id="account-secret" label={isKey ? "ContextKit API key" : "Password"} action={!isKey && !isSignup ? <button type="button" onClick={() => setRecoveryOpen(true)} className={textLinkStyle}>Forgot password?</button> : undefined}>
                   <div className="relative">
                     <input id="account-secret" name={isKey ? "apiKey" : "password"} type={revealed ? "text" : "password"} autoComplete={isKey ? "off" : isSignup ? "new-password" : "current-password"} autoCapitalize="none" spellCheck={false} value={isKey ? apiKey : password} onChange={(event) => (isKey ? setApiKey : setPassword)(event.target.value)} minLength={isSignup ? 12 : undefined} maxLength={isKey ? undefined : 128} required className={`${inputStyle} pr-[3.5rem] ${isKey ? "font-mono" : ""}`} placeholder={isKey ? "ck_live_..." : isSignup ? "At least 12 characters" : "Your password"} />
-                    <button type="button" className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-lg text-white/60 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint" onClick={() => setRevealed(!revealed)} aria-label={`${revealed ? "Hide" : "Show"} ${isKey ? "API key" : "password"}`}>{revealed ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}</button>
+                    <button type="button" className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-lg text-muted-ink hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint" onClick={() => setRevealed(!revealed)} aria-label={`${revealed ? "Hide" : "Show"} ${isKey ? "API key" : "password"}`}>{revealed ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}</button>
                   </div>
                 </Field>
                 <button type="submit" className={primaryStyle} disabled={pending}>{pending ? <><LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> Please wait</> : <>{content.submit} <ArrowRight className="h-4 w-4" aria-hidden="true" /></>}</button>
@@ -221,7 +221,7 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
               {error ? <p role="alert" className="rounded-lg border border-coral/30 bg-coral/10 p-3 text-sm leading-6 text-coral">{error}</p> : null}
             </div> : null}
           </div>
-          <p className="text-center text-xs leading-4 text-white/60">An essential cookie keeps you signed in.</p>
+          <p className="text-center text-xs leading-4 text-muted-ink">An essential cookie keeps you signed in.</p>
         </section>
       </div>
       <PasswordRecoveryDialog open={recoveryOpen} initialEmail={email} onClose={() => setRecoveryOpen(false)} />

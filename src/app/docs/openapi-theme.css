@@ -4,7 +4,7 @@
   .opblock-section-header h4, .parameter__name, .parameter__type, .response-col_status,
   .response-col_description, .response-col_links, table thead tr th, .model-title,
   .model, .prop-type, .tab li, .servers-title, .btn, .dialog-ux .modal-ux-content p) {
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
 }
 
 .openapi-swagger .swagger-ui :is(.info a, .markdown a, .opblock-summary-path a, .prop-name) {
@@ -13,42 +13,38 @@
 
 .openapi-swagger .swagger-ui :is(.scheme-container, .opblock-section-header, section.models,
   .model-box, .dialog-ux .modal-ux, input, textarea, select) {
-  background: rgb(var(--ck-alloy));
+  background: rgb(var(--ck-raised));
   box-shadow: none;
 }
 
 .openapi-swagger .swagger-ui :is(.dialog-ux .modal-ux-header, .dialog-ux .modal-ux-header h3,
   .dialog-ux .modal-ux-content h4, section.models h4, input, textarea, select) {
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
   border-color: rgb(var(--ck-line) / 0.24);
 }
 
 .openapi-swagger .swagger-ui :is(.opblock-tag svg, .expand-operation svg, .expand-methods svg,
   .authorization__btn svg, .model-toggle::after, .dialog-ux .close-modal) {
-  fill: rgb(var(--ck-white));
-}
-
-.openapi-swagger .swagger-ui .model-toggle::after {
-  filter: invert(1);
+  fill: rgb(var(--ck-foreground));
 }
 
 .openapi-swagger .swagger-ui .opblock .opblock-summary-method,
 .openapi-swagger .swagger-ui .btn.execute {
-  color: rgb(var(--ck-ink));
+  color: rgb(var(--ck-on-accent));
   background-color: rgb(var(--ck-accent));
   border-color: rgb(var(--ck-accent));
 }
 
 .openapi-swagger .swagger-ui .opblock.opblock-post .opblock-summary-method {
-  background-color: rgb(var(--ck-sage));
+  background-color: rgb(var(--ck-secondary));
 }
 
 .openapi-swagger .swagger-ui .opblock.opblock-delete .opblock-summary-method {
-  background-color: rgb(var(--ck-coral));
+  background-color: rgb(var(--ck-error));
 }
 
 .openapi-swagger .swagger-ui .opblock:is(.opblock-patch, .opblock-put) .opblock-summary-method {
-  background-color: rgb(var(--ck-amber));
+  background-color: rgb(var(--ck-warm));
 }
 
 .openapi-swagger .swagger-ui :is(.opblock.opblock-get, .opblock.opblock-post, .opblock.opblock-delete,

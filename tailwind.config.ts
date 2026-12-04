@@ -6,15 +6,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "rgb(var(--ck-ink) / <alpha-value>)",
-        carbon: "rgb(var(--ck-carbon) / <alpha-value>)",
-        alloy: "rgb(var(--ck-alloy) / <alpha-value>)",
+        ink: "rgb(var(--ck-background) / <alpha-value>)",
+        carbon: "rgb(var(--ck-surface) / <alpha-value>)",
+        alloy: "rgb(var(--ck-raised) / <alpha-value>)",
         mint: "rgb(var(--ck-accent) / <alpha-value>)",
-        aqua: "rgb(var(--ck-sage) / <alpha-value>)",
-        amber: "rgb(var(--ck-amber) / <alpha-value>)",
-        coral: "rgb(var(--ck-coral) / <alpha-value>)",
-        white: "rgb(var(--ck-white) / <alpha-value>)",
-        line: "rgb(var(--ck-line) / 0.2)"
+        aqua: "rgb(var(--ck-secondary) / <alpha-value>)",
+        amber: "rgb(var(--ck-warm) / <alpha-value>)",
+        coral: "rgb(var(--ck-error) / <alpha-value>)",
+        white: "rgb(var(--ck-foreground) / <alpha-value>)",
+        "muted-ink": "rgb(var(--ck-muted) / <alpha-value>)",
+        "on-accent": "rgb(var(--ck-on-accent) / <alpha-value>)",
+        "accent-hover": "rgb(var(--ck-accent-hover) / <alpha-value>)",
+        scrim: "rgb(var(--ck-shadow) / <alpha-value>)",
+        line: "rgb(var(--ck-border) / <alpha-value>)"
       },
       fontFamily: {
         display: ["var(--font-display)", "Georgia", "serif"],

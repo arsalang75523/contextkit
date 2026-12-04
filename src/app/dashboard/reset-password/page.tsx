@@ -47,7 +47,7 @@ function ResetPasswordForm() {
       <section className="ck-heading-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
         <p className="ck-kicker text-amber">Password Reset</p>
         <h1 className="mt-4 text-balance text-2xl font-semibold leading-tight text-white sm:text-3xl">Set a new ContextKit password.</h1>
-        <p className="mt-3 text-sm leading-6 text-white/55">
+        <p className="mt-3 text-sm leading-6 text-muted-ink">
           This link expires in 15 minutes. If it is expired, request a new reset email from the login page.
         </p>
         <form className="mt-6 grid gap-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>

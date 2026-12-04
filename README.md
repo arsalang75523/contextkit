@@ -302,13 +302,17 @@ bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd82
 ## Dashboard
 
 Dashboard authentication supports email/password, Google OpenID Connect, and
-Ethereum-compatible wallet message signatures. Google authentication requests
+standard wallet accounts on Base. Smart-contract wallet signatures are not
+supported. Google authentication requests
 only `openid email profile`, never access to Gmail messages.
 
 Use `/dashboard/signup` to register and `/dashboard/login` to sign in to an
 existing account. The signup flow opens `/dashboard/profile` once the user
-authenticates. Email signup still requires email verification. A signed-in
-account can update its display name and company from Profile. Its email,
+authenticates. Google signup explicitly asks for account selection and consent;
+Google sign-in asks for account selection. Sign-in never creates an account,
+and repeat social signups direct users to sign-in. Email signup still requires
+email verification. A signed-in account can update its display name and company
+from Profile. Its email,
 wallet and sign-in method are displayed when available and cannot be
 changed from that form. Google, wallet and email accounts are not linked
 automatically.
@@ -317,8 +321,9 @@ Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the canonical
 `CONTEXTKIT_BASE_URL`. Register the exact Google redirect URI:
 `https://contextkit.pro/api/dashboard/auth/google/callback` (replace the origin
 for your deployment). Without credentials, the Google button stays disabled.
-Production social login requires PostgreSQL via `DATABASE_URL` for atomic
-one-time challenge consumption; Cloudflare KV alone is not sufficient.
+Production social authentication uses PostgreSQL via `DATABASE_URL` for
+atomic challenge consumption and account creation. For this deployment,
+leave the optional `CONTEXTKIT_KV` binding unset for the dashboard API.
 Wallet login signs a browser-bound, expiring SIWE message and requests no
 transaction or payment. Provider availability is exposed without secrets at
 `GET /api/dashboard/auth/providers`.

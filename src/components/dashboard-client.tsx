@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, CheckCircle2, ChevronDown, CircleGauge, Eye, EyeOff, KeyRound, LockKeyhole, PackageCheck, Star, Store, Zap } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { accountIdentity, dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
@@ -12,36 +13,71 @@ import { SellerPayoutPanel } from "@/components/seller-payout-panel";
 import { WalletCreditCheckout, type CreditInvoicePayload } from "@/components/wallet-credit-checkout";
 import { WalletProvider } from "@/components/wallet-provider";
 import { dashboardSummaryFacts, dashboardSummaryLabels } from "@/lib/dashboard-summary";
+import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
 
 type View = DashboardViewName;
-type ApiData = Record<string, unknown>;
+type ApiData = DashboardData;
 type WebhookView = "deliveries" | "endpoints";
-type DataState = { data: ApiData | null; loading: boolean; principal?: string; error?: string; status?: number };
 type Feedback = { message: string; error?: boolean; secret?: string };
 
-const endpoints: Record<Exclude<View, "profile">, string> = {
+const endpoints = {
   overview: "/api/analytics/overview",
   skills: "/api/dashboard/skills",
   readiness: "/api/public/launch-readiness",
   keys: "/api/auth/my-keys",
   usage: "/api/analytics/usage",
-  webhooks: "/api/webhooks/deliveries",
+  "webhook-deliveries": "/api/webhooks/deliveries",
+  "webhook-endpoints": "/api/webhooks/endpoints",
   payments: "/api/analytics/payments",
   credits: "/api/auth/credits"
-};
+} as const;
+
+type ResourceKey = keyof typeof endpoints;
+type Access = { scope: string; key: string; cache: DashboardDataCache<ResourceKey> };
+const publicResources: ResourceKey[] = ["readiness"];
+const scopedResources: ResourceKey[] = ["overview", "usage", "payments", "credits", "webhook-deliveries", "webhook-endpoints"];
+const ownerResources: ResourceKey[] = ["overview", "usage", "keys", "skills", "credits", "payments"];
+const readPendingData = () => pendingDashboardData;
+const subscribeToNothing = () => () => {};
+
+function viewResource(view: Exclude<View, "profile">, webhookView: WebhookView = "deliveries"): ResourceKey {
+  return view === "webhooks" ? `webhook-${webhookView}` : view;
+}
+
+function createAccess(scope: string, key: string): Access {
+  return {
+    scope, key, cache: new DashboardDataCache<ResourceKey>(async (resource, signal) => {
+      if (!key && resource.startsWith("webhook-")) return { status: 401, error: "Apply a scoped API key to see webhook records." };
+      const response = await fetch(endpoints[resource], {
+        headers: key && scopedResources.includes(resource) ? { Authorization: `Bearer ${key}` } : undefined,
+        cache: "no-store",
+        signal
+      });
+      const payload = await response.json().catch(() => null) as ApiData | null;
+      if (!response.ok || !payload || typeof payload !== "object" || Array.isArray(payload) || payload.error) {
+        return { status: response.status, error: apiErrorMessage(payload ?? {}, "ContextKit couldn’t load this data.") };
+      }
+      return { data: payload };
+    })
+  };
+}
 
 const allScopes = ["context:write", "analytics:read", "webhooks:write", "keys:read"] as const;
 const dashboardInput = "ck-field block w-full min-w-0 px-3 text-base sm:text-sm";
 const browserKeyStorage = "contextkit_api_key";
 
 export function DashboardClient({ view }: { view: View }) {
+  const router = useRouter();
   const [session, setSession] = useState<DashboardSession>({ status: "loading" });
+  const [accessState, setAccess] = useState<Access | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const sessionRequest = useRef<AbortController | null>(null);
   const principal = dashboardPrincipal(session);
+  const scope = principal || session.status;
+  const access = accessState?.scope === scope ? accessState : null;
 
   const loadMe = useCallback(async (background = false) => {
     sessionRequest.current?.abort();
@@ -52,10 +88,19 @@ export function DashboardClient({ view }: { view: View }) {
       const next = response.status === 401 ? { status: "signed-out" } as const
         : response.ok ? parseDashboardSession(await response.json()) : { status: "error" } as const;
       if (request.signal.aborted) return;
-      if (!background || next.status !== "error") setSession(next);
+      if (!background || next.status !== "error") {
+        const nextPrincipal = dashboardPrincipal(next);
+        const nextScope = nextPrincipal || next.status;
+        const key = readStoredKey(nextPrincipal);
+        setAccess((current) => current?.scope === nextScope ? current : createAccess(nextScope, key));
+        setSession(next);
+      }
       return next;
     } catch {
-      if (!request.signal.aborted && !background) setSession({ status: "error" });
+      if (!request.signal.aborted && !background) {
+        setAccess((current) => current?.scope === "error" ? current : createAccess("error", ""));
+        setSession({ status: "error" });
+      }
     }
   }, []);
 
@@ -71,6 +116,35 @@ export function DashboardClient({ view }: { view: View }) {
     };
   }, [loadMe]);
 
+  useEffect(() => () => access?.cache.clear(), [access]);
+
+  useEffect(() => {
+    for (const tab of Object.keys(dashboardSections) as View[]) router.prefetch(dashboardHref(tab));
+  }, [router]);
+
+  useEffect(() => {
+    if (!access) return;
+    const { cache, key } = access;
+    const current = view === "profile" ? undefined : viewResource(view);
+    const eligible = new Set<ResourceKey>();
+    if (session.status === "account") for (const resource of ownerResources) eligible.add(resource);
+    if (key) for (const resource of scopedResources) eligible.add(resource);
+    for (const resource of publicResources) eligible.add(resource);
+    if (current) eligible.delete(current);
+
+    let cancelled = false;
+    async function preload() {
+      if (current) await cache.load(current);
+      const queue = [...eligible];
+      while (!cancelled && queue.length) {
+        await Promise.all(queue.splice(0, 2).filter((resource) => cache.get(resource) === pendingDashboardData)
+          .map((resource) => cache.load(resource, { background: true })));
+      }
+    }
+    void preload();
+    return () => { cancelled = true; };
+  }, [access, session.status, view]);
+
   async function refresh() {
     const next = await loadMe(true);
     if (next && next.status !== "error" && dashboardPrincipal(next) === principal) {
@@ -85,6 +159,7 @@ export function DashboardClient({ view }: { view: View }) {
       const response = await fetch("/api/dashboard/logout", { method: "POST" });
       if (!response.ok) throw new Error();
       storeKey("", "");
+      access?.cache.clear();
       window.location.replace("/dashboard/login");
     } catch {
       setLogoutError(true);
@@ -113,23 +188,30 @@ export function DashboardClient({ view }: { view: View }) {
       {(heading) => view === "profile" ? (
         <ProfileView heading={heading} session={session} onRetry={() => loadMe()} onLogout={logout} onSave={saveProfile} signingOut={signingOut} logoutError={logoutError} />
       ) : (
-        <DashboardPanel key={`${view}:${principal || session.status}`} heading={heading} view={view} session={session} onRefresh={refresh} refreshVersion={refreshVersion} onLoading={setRefreshing} />
+        <DashboardPanel key={`${view}:${scope}`} heading={heading} view={view} session={session} access={access} onRefresh={refresh} refreshVersion={refreshVersion} onLoading={setRefreshing}
+          onCredential={(key) => {
+            if (principal) storeKey(key, principal);
+            if (access?.key === key) return access;
+            const updated = createAccess(scope, key);
+            setAccess(updated);
+            return updated;
+          }} />
       )}
     </DashboardWorkspace>
   );
 }
 
-function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onLoading }: {
+function DashboardPanel({ heading, view, session, access, onRefresh, refreshVersion, onLoading, onCredential }: {
   heading: ReactNode;
   view: Exclude<View, "profile">;
   session: DashboardSession;
+  access: Access | null;
   onRefresh: () => Promise<void>;
   refreshVersion: number;
   onLoading: (loading: boolean) => void;
+  onCredential: (key: string) => Access;
 }) {
-  const [credential, setCredential] = useState<DashboardBrowserKey | null>(null);
   const [keyDraft, setKeyDraft] = useState("");
-  const [resource, setResource] = useState<DataState>({ data: null, loading: true });
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [actionPending, setActionPending] = useState(false);
   const [newKey, setNewKey] = useState<Record<string, unknown> | null>(null);
@@ -141,71 +223,36 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
   const [replayEventId, setReplayEventId] = useState("");
   const [webhookView, setWebhookView] = useState<WebhookView>("deliveries");
   const [topUpAmount, setTopUpAmount] = useState("10");
-  const dataRequest = useRef<AbortController | null>(null);
   const lastRefresh = useRef(refreshVersion);
   const owner = session.status === "account";
-  const principal = dashboardPrincipal(session);
-  const apiKey = credential?.principal === principal ? credential.key : "";
-  const sessionPending = session.status === "loading";
-  const acceptsApiKey = view === "webhooks" || view === "overview" || view === "usage" || view === "payments" || view === "credits";
-
-  const requestData = useCallback(async (key: string, webhookTarget: WebhookView, reset = false) => {
-    dataRequest.current?.abort();
-    const request = new AbortController();
-    dataRequest.current = request;
-    const endpoint = view === "webhooks" ? `/api/webhooks/${webhookTarget}` : endpoints[view];
-    setResource((current) => ({ data: reset || current.principal !== principal ? null : current.data, loading: true, principal }));
-    try {
-      const response = await fetch(endpoint, {
-        headers: acceptsApiKey && key ? { Authorization: `Bearer ${key}` } : undefined,
-        cache: "no-store",
-        signal: request.signal
-      });
-      const payload = await response.json().catch(() => null) as ApiData | null;
-      if (request.signal.aborted) return;
-      if (!response.ok || !payload || typeof payload !== "object" || payload.error) {
-        setResource({ data: null, loading: false, principal, status: response.status, error: apiErrorMessage(payload ?? {}, "ContextKit couldn’t load this data.") });
-        return;
-      }
-      setResource({ data: payload, loading: false, principal });
-    } catch {
-      if (!request.signal.aborted) setResource({ data: null, loading: false, principal, error: "The request failed. Check your connection and try again." });
-    }
-  }, [acceptsApiKey, principal, view]);
+  const apiKey = access?.key ?? "";
+  const resourceKey = viewResource(view, webhookView);
+  const { data, loading, error, status } = useSyncExternalStore(
+    access?.cache.subscribe ?? subscribeToNothing,
+    () => access?.cache.get(resourceKey) ?? pendingDashboardData,
+    readPendingData
+  );
 
   useEffect(() => {
-    if (sessionPending) return;
-    const stored = readStoredKey(principal);
-    setCredential(stored ? { principal, key: stored } : null);
-    setKeyDraft("");
-    setNewKey(null);
-    setFeedback(null);
-    setWebhookView("deliveries");
-    void requestData(stored, "deliveries", true);
-    return () => dataRequest.current?.abort();
-  }, [principal, requestData, sessionPending, view]);
+    void access?.cache.load(resourceKey);
+  }, [access, resourceKey]);
 
   useEffect(() => {
     if (lastRefresh.current === refreshVersion) return;
     lastRefresh.current = refreshVersion;
-    void requestData(apiKey, webhookView);
-  }, [apiKey, refreshVersion, requestData, webhookView]);
+    void access?.cache.load(resourceKey, { force: true });
+  }, [access, refreshVersion, resourceKey]);
 
   useEffect(() => {
-    onLoading(resource.loading);
-  }, [onLoading, resource.loading]);
-
-  function rememberKey(key: string) {
-    setCredential(key ? { principal, key } : null);
-    if (principal) storeKey(key, principal);
-  }
+    onLoading(loading);
+  }, [onLoading, loading]);
 
   function applyKey(key: string) {
     const value = key.trim();
-    rememberKey(value);
+    const updated = onCredential(value);
     setKeyDraft("");
     setFeedback(null);
-    void requestData(value, webhookView, true);
+    void updated.cache.load(resourceKey, { force: true });
   }
 
   async function runAction(fallback: string, action: () => Promise<void>) {
@@ -237,8 +284,7 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
       const payload = await post("/api/dashboard/create-key", { name: keyName, environment, scopes }, fail);
       if (typeof payload.key !== "string") throw new Error(fail);
       setNewKey(payload);
-      rememberKey(payload.key);
-      await requestData(payload.key, webhookView);
+      await onCredential(payload.key).cache.load(resourceKey, { force: true });
     });
   }
 
@@ -249,7 +295,8 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
       if (!payload.revoked) throw new Error(fail);
       setFeedback({ message: "API key revoked." });
       setNewKey(null);
-      await requestData(apiKey, webhookView);
+      access?.cache.remove(...scopedResources);
+      await access?.cache.load(resourceKey, { force: true });
     });
   }
 
@@ -262,13 +309,13 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
       }, fail, apiKey);
       setFeedback({ message: "Webhook endpoint registered.", secret: typeof payload.secret === "string" ? payload.secret : undefined });
       setWebhookUrl("");
-      await changeWebhookView("endpoints");
+      await changeWebhookView("endpoints", true);
     });
   }
 
-  async function changeWebhookView(next: WebhookView) {
+  async function changeWebhookView(next: WebhookView, refresh = false) {
     setWebhookView(next);
-    await requestData(apiKey, next, next !== webhookView);
+    await access?.cache.load(viewResource("webhooks", next), { force: refresh });
   }
 
   async function replayWebhook() {
@@ -277,7 +324,7 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
       const payload = await post("/api/webhooks/replay", { eventId: replayEventId.trim() }, fail, apiKey);
       if (!payload.replayed) throw new Error(fail);
       setFeedback({ message: "Webhook replay completed." });
-      await changeWebhookView("deliveries");
+      await changeWebhookView("deliveries", true);
     });
   }
 
@@ -292,11 +339,10 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
 
   async function verifyTopUpInvoice(invoiceId: string, txHash: string) {
     await post("/api/dashboard/credits/verify", { invoiceId, txHash }, "Credit top-up verification failed.");
-    await requestData(apiKey, webhookView);
+    access?.cache.remove("overview");
+    await access?.cache.load(resourceKey, { force: true });
   }
 
-  const dataMatchesSession = !sessionPending && resource.principal === principal;
-  const { data, loading, error, status } = dataMatchesSession ? resource : { data: null, loading: true };
   const credentialRejected = status === 401 || status === 403;
   const scopedAccess = (
     <ScopedAccess
@@ -339,9 +385,10 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
           </>
         ) : null}
 
+        {data && error ? <p role="status" className="rounded-xl border border-line p-3 text-sm text-white/70">Couldn’t refresh this view. Showing the last loaded data.</p> : null}
         {loading && !data ? (
-          <div role="status" className="rounded-2xl border border-line bg-carbon/80 p-5 text-sm text-white/65">Loading {dashboardSections[view].label.toLowerCase()}…</div>
-        ) : error && !(view === "webhooks" && !apiKey && credentialRejected) ? (
+          <div role="status" className="rounded-2xl border border-line bg-carbon/80 p-5 text-sm text-muted-ink">Loading {dashboardSections[view].label.toLowerCase()}…</div>
+        ) : !data && error && !(view === "webhooks" && !apiKey && credentialRejected) ? (
           <section className="rounded-2xl border border-line bg-carbon/80 p-5" aria-labelledby="dashboard-data-error">
             <h2 id="dashboard-data-error" className="font-semibold text-white">{credentialRejected ? "Access required" : "Couldn’t load this view"}</h2>
             <p role="alert" className="mt-2 text-sm text-white/70">{error}</p>
@@ -360,13 +407,13 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
             setTopUpAmount={setTopUpAmount}
             onCreateTopUpInvoice={createTopUpInvoice}
             onVerifyTopUpInvoice={verifyTopUpInvoice}
-            onRefresh={() => requestData(apiKey, webhookView)}
+            onRefresh={async () => { await access?.cache.load(resourceKey, { force: true }); }}
           />
         ) : null}
 
         {view === "overview" ? <OverviewLinks /> : null}
 
-        {dataMatchesSession && feedback ? (
+        {access && feedback ? (
           <div className={`rounded-xl border p-4 text-sm ${feedback.error ? "border-coral/30 bg-coral/[0.05] text-coral" : "border-mint/25 bg-mint/[0.06] text-mint"}`}>
             <p role={feedback.error ? "alert" : "status"}>{feedback.message}</p>
             {feedback.secret ? (
@@ -382,7 +429,7 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
         {view === "keys" && (owner || data) ? (
           <section className="rounded-2xl border border-line bg-white/[0.035] p-4 sm:p-6">
             <h2 className="text-xl font-semibold text-white">Create scoped API key</h2>
-            {dataMatchesSession && newKey ? (
+            {access && newKey ? (
               <div className="mt-4 rounded-md border border-mint/30 bg-mint/10 p-3 sm:p-4">
                 <p className="text-sm font-semibold text-mint">New API key created. Copy it now; it will not be shown again.</p>
                 <div className="mt-3">
@@ -408,7 +455,7 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
               <legend className="text-sm text-white/70">Scopes</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {allScopes.map((scope) => (
-                  <button key={scope} type="button" aria-pressed={scopes.includes(scope)} onClick={() => setScopes((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope])} className={`min-h-11 rounded-md border px-3 py-2 text-sm ${scopes.includes(scope) ? "border-mint bg-mint/10 text-mint" : "border-line text-white/65"}`}>
+                  <button key={scope} type="button" aria-pressed={scopes.includes(scope)} onClick={() => setScopes((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope])} className={`min-h-11 rounded-md border px-3 py-2 text-sm ${scopes.includes(scope) ? "border-mint bg-mint/10 text-mint" : "border-line text-muted-ink"}`}>
                     {scope}
                   </button>
                 ))}
@@ -445,7 +492,7 @@ function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onL
           </section>
         ) : null}
 
-        {acceptsApiKey && view !== "webhooks" ? scopedAccess : null}
+        {view !== "webhooks" && scopedResources.includes(resourceKey) ? scopedAccess : null}
 
         {data ? (
           <details className="group rounded-2xl border border-line bg-carbon/75">
@@ -516,7 +563,7 @@ function ScopedAccess({ apiKey, draft, onDraft, onApply, required, expanded, dis
     <details open={expanded || undefined} className="group min-w-0 rounded-2xl border border-line bg-carbon/75">
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2.5 gap-y-1 rounded-2xl px-4 py-2.5 text-sm text-white/80 hover:text-white [&::-webkit-details-marker]:hidden">
         <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> {required ? "Webhook access" : "Scoped API key access"}
-        <span className="ml-auto font-mono text-[11px] text-white/65">{keyLabel ?? (required ? "Key required" : "Optional")}</span>
+        <span className="ml-auto font-mono text-[11px] text-muted-ink">{keyLabel ?? (required ? "Key required" : "Optional")}</span>
         <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open:rotate-180" />
       </summary>
       <form onSubmit={(event) => { event.preventDefault(); onApply(draft); }} className="border-t border-line p-4 sm:p-5">
@@ -533,7 +580,7 @@ function ScopedAccess({ apiKey, draft, onDraft, onApply, required, expanded, dis
             {apiKey ? <button type="button" disabled={disabled} onClick={() => onApply("")} className={quietButton}>Remove key</button> : <Link href="/dashboard/keys" scroll={false} className={quietButton}>Go to API keys</Link>}
           </div>
         </div>
-        <p className="mt-3 text-xs text-white/60">Saved keys are only reused for the same account or API key session.</p>
+        <p className="mt-3 text-xs text-muted-ink">Saved keys are only reused for the same account or API key session.</p>
       </form>
     </details>
   );
@@ -601,7 +648,7 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
               ) : null}
             </div>
             <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-white sm:text-3xl">Turn verified work into a revenue stream.</h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/52">Public reputation is earned from real installs, reproducible evidence, and buyer feedback. This is a ledger view, not a simulated payout.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-ink">Public reputation is earned from real installs, reproducible evidence, and buyer feedback. This is a ledger view, not a simulated payout.</p>
           </div>
           <Link href="/marketplace" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-mint/30 px-4 text-sm text-mint transition hover:bg-mint/10 hover:text-white sm:self-start lg:self-auto">Open marketplace <ArrowRight className="h-4 w-4" /></Link>
         </div>
@@ -618,13 +665,13 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)]">
         <div className="ck-surface overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
-            <div><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/38">Per-skill performance</p><h3 className="mt-1 text-xl font-semibold text-white">Listings</h3></div>
+            <div><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-ink">Per-skill performance</p><h3 className="mt-1 text-xl font-semibold text-white">Listings</h3></div>
             <PackageCheck className="h-4 w-4 shrink-0 text-mint" />
           </div>
           <div className="divide-y divide-line">
             {listings.length ? listings.map((listing) => (
               <ListingControl key={String(listing.id)} listing={listing} onRefresh={onRefresh} />
-            )) : <p className="p-6 text-sm text-white/45">No compiled skill records yet. Run the skill compiler after a completed, tested agent workflow.</p>}
+            )) : <p className="p-6 text-sm text-muted-ink">No compiled skill records yet. Run the skill compiler after a completed, tested agent workflow.</p>}
           </div>
         </div>
 
@@ -632,15 +679,15 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
       </div>
 
       <div className="ck-surface p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">Recent sales</p><h3 className="mt-1 text-lg font-semibold text-white">Latest install ledger entries</h3></div><Banknote className="h-4 w-4 shrink-0 text-mint" /></div>
+        <div className="flex items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Recent sales</p><h3 className="mt-1 text-lg font-semibold text-white">Latest install ledger entries</h3></div><Banknote className="h-4 w-4 shrink-0 text-mint" /></div>
         <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
           {recentSales.length ? recentSales.slice(0, 8).map((sale) => (
             <div key={String(sale.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-lg border border-line bg-ink/60 p-3 text-xs">
               <span className="col-span-2 font-mono text-white/75 [overflow-wrap:anywhere]">{String(sale.skillId)}</span>
-              <span className="text-white/55">{new Date(String(sale.createdAt)).toLocaleDateString()}</span>
+              <span className="text-muted-ink">{new Date(String(sale.createdAt)).toLocaleDateString()}</span>
               <span className="font-mono tabular-nums text-mint">${Number(sale.amountUsd ?? 0).toFixed(3)}</span>
             </div>
-          )) : <p className="text-sm text-white/42">No sale event recorded yet.</p>}
+          )) : <p className="text-sm text-muted-ink">No sale event recorded yet.</p>}
         </div>
       </div>
     </section>
@@ -700,16 +747,16 @@ function ListingControl({
             <Link href={`/marketplace/${id}`} className="inline-flex min-h-11 min-w-0 items-center font-medium text-white transition hover:text-mint">
               {String(listing.name)}
             </Link>
-            <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${publicListing ? "border-mint/20 bg-mint/[0.06] text-mint" : archived ? "border-coral/20 bg-coral/[0.05] text-coral" : "border-line text-white/55"}`}>
+            <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${publicListing ? "border-mint/20 bg-mint/[0.06] text-mint" : archived ? "border-coral/20 bg-coral/[0.05] text-coral" : "border-line text-muted-ink"}`}>
               {visibility}
             </span>
           </div>
-          <p className="mt-1 text-xs text-white/55">v{String(listing.version)} · {String(listing.reviewCount ?? 0)} reviews · validation {String(listing.validationScore ?? 0)}/100</p>
+          <p className="mt-1 text-xs text-muted-ink">v{String(listing.version)} · {String(listing.reviewCount ?? 0)} reviews · validation {String(listing.validationScore ?? 0)}/100</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
-            <span className="text-white/60"><span className="text-white">{String(listing.sales ?? 0)}</span> installs</span>
+            <span className="text-muted-ink"><span className="text-white">{String(listing.sales ?? 0)}</span> installs</span>
             <span className="flex items-center gap-1 text-amber"><Star className="h-3.5 w-3.5 shrink-0 fill-amber" /> {Number(listing.rating ?? 0) ? String(listing.rating) : "new"}</span>
             <span className="font-mono text-mint">${Number(listing.earnedUsd ?? 0).toFixed(3)}</span>
           </div>
@@ -719,7 +766,7 @@ function ListingControl({
                 type="button"
                 disabled={pendingAction !== null}
                 onClick={() => void updateLifecycle(publicListing ? "delist" : "relist")}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs text-white/65 transition hover:border-mint/35 hover:text-mint disabled:opacity-45"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs text-muted-ink transition hover:border-mint/35 hover:text-mint disabled:opacity-45"
               >
                 {publicListing ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                 {pendingAction === (publicListing ? "delist" : "relist") ? "Working..." : publicListing ? "Delist" : "Relist"}
@@ -730,13 +777,13 @@ function ListingControl({
                 type="button"
                 disabled={pendingAction !== null}
                 onClick={() => void updateLifecycle("archive")}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-coral/20 px-2.5 text-xs text-white/65 transition hover:border-coral/45 hover:text-coral disabled:opacity-45"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-coral/20 px-2.5 text-xs text-muted-ink transition hover:border-coral/45 hover:text-coral disabled:opacity-45"
               >
                 <Archive className="h-3.5 w-3.5" />
                 {pendingAction === "archive" ? "Archiving..." : "Archive"}
               </button>
             ) : null}
-            <Link href={`/marketplace/${id}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line px-2.5 text-xs text-white/65 transition hover:text-white">
+            <Link href={`/marketplace/${id}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line px-2.5 text-xs text-muted-ink transition hover:text-white">
               View <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>
@@ -763,17 +810,17 @@ function ReadinessData({ data }: { data: ApiData }) {
               <CircleGauge className="h-3.5 w-3.5" /> Closed-beta launch gates
             </p>
             <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-white sm:text-3xl">Usage first. Utility later.</h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/52">This board measures marketplace demand, quality, retention, and real USDC settlement. No token contract, sale, airdrop, or launch is active.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-ink">This board measures marketplace demand, quality, retention, and real USDC settlement. No token contract, sale, airdrop, or launch is active.</p>
           </div>
           <div className="min-w-0 rounded-xl border border-aqua/20 bg-ink/65 p-4 [overflow-wrap:anywhere] lg:min-w-[220px]">
             <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/38">Gate completion</span>
+              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-ink">Gate completion</span>
               <span className="font-mono text-2xl text-aqua">{progress}%</span>
             </div>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
               <div className="h-full rounded-full bg-aqua transition-[width]" style={{ width: `${progress}%` }} />
             </div>
-            <p className="mt-3 text-xs text-white/40">{String(summary.passed ?? 0)} of {String(summary.total ?? gates.length)} gates passed · token launch {String(data.tokenLaunch ?? "not-started")}</p>
+            <p className="mt-3 text-xs text-muted-ink">{String(summary.passed ?? 0)} of {String(summary.total ?? gates.length)} gates passed · token launch {String(data.tokenLaunch ?? "not-started")}</p>
           </div>
         </div>
       </div>
@@ -786,10 +833,10 @@ function ReadinessData({ data }: { data: ApiData }) {
             <div key={String(gate.key)} className={`rounded-xl border p-4 ${passed ? "border-mint/20 bg-mint/[0.045]" : "border-line bg-white/[0.025]"}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 [overflow-wrap:anywhere]">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.13em] text-white/35">{formatGateLabel(String(gate.key))}</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{String(gate.value ?? 0)} <span className="text-sm font-normal text-white/30">/ {String(gate.target ?? 0)}</span></p>
+                  <p className="font-mono text-[9px] uppercase tracking-[0.13em] text-muted-ink">{formatGateLabel(String(gate.key))}</p>
+                  <p className="mt-2 text-xl font-semibold text-white">{String(gate.value ?? 0)} <span className="text-sm font-normal text-muted-ink">/ {String(gate.target ?? 0)}</span></p>
                 </div>
-                {passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-mint" /> : <LockKeyhole className="h-4 w-4 shrink-0 text-white/25" />}
+                {passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-mint" /> : <LockKeyhole className="h-4 w-4 shrink-0 text-muted-ink" />}
               </div>
               <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/[0.07]">
                 <div className={`h-full rounded-full ${passed ? "bg-mint" : "bg-aqua/55"}`} style={{ width: `${gateProgress}%` }} />
@@ -802,7 +849,7 @@ function ReadinessData({ data }: { data: ApiData }) {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.86fr)]">
         <div className="overflow-hidden rounded-[1.25rem] border border-line bg-white/[0.025]">
           <div className="border-b border-line px-4 py-4 sm:px-5">
-            <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-white/35">Utility boundary</p>
+            <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-ink">Utility boundary</p>
             <h3 className="mt-1 text-xl font-semibold text-white">Live settlement vs locked design</h3>
           </div>
           <div className="divide-y divide-line">
@@ -811,12 +858,12 @@ function ReadinessData({ data }: { data: ApiData }) {
               return (
                 <div key={String(item.utility)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 [overflow-wrap:anywhere] sm:px-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${live ? "border-mint/25 bg-mint/10 text-mint" : "border-line bg-ink/50 text-white/28"}`}>
+                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${live ? "border-mint/25 bg-mint/10 text-mint" : "border-line bg-ink/50 text-muted-ink"}`}>
                       {live ? <CheckCircle2 className="h-3.5 w-3.5" /> : <LockKeyhole className="h-3.5 w-3.5" />}
                     </span>
-                    <span className={live ? "text-white" : "text-white/48"}>{String(item.utility)}</span>
+                    <span className={live ? "text-white" : "text-muted-ink"}>{String(item.utility)}</span>
                   </div>
-                  <span className={`rounded-full border px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.12em] ${live ? "border-mint/25 text-mint" : "border-line text-white/30"}`}>{String(item.status)}</span>
+                  <span className={`rounded-full border px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.12em] ${live ? "border-mint/25 text-mint" : "border-line text-muted-ink"}`}>{String(item.status)}</span>
                 </div>
               );
             })}
@@ -826,13 +873,13 @@ function ReadinessData({ data }: { data: ApiData }) {
         <div className="rounded-[1.25rem] border border-amber/20 bg-amber/[0.035] p-4 [overflow-wrap:anywhere] sm:p-5">
           <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-amber">Launch policy</p>
           <h3 className="mt-2 text-xl font-semibold text-white">Evidence before speculation.</h3>
-          <p className="mt-4 text-sm leading-6 text-white/52">{String(policy.launchRule ?? "No token launch until every launch gate passes.")}</p>
+          <p className="mt-4 text-sm leading-6 text-muted-ink">{String(policy.launchRule ?? "No token launch until every launch gate passes.")}</p>
           <div className="mt-5 grid gap-3">
             <ReadinessPolicy label="Current phase" value={String(data.status ?? "closed-beta")} />
             <ReadinessPolicy label="Settlement" value={String(policy.settlementAsset ?? "USDC on Base")} />
             <ReadinessPolicy label="Beta policy" value={String(policy.beta ?? "Monitored seller onboarding")} />
           </div>
-          <p className="mt-5 border-t border-amber/10 pt-4 font-mono text-[9px] uppercase tracking-[0.11em] text-white/27">
+          <p className="mt-5 border-t border-amber/10 pt-4 font-mono text-[9px] uppercase tracking-[0.11em] text-muted-ink">
             Updated {data.generatedAt ? new Date(String(data.generatedAt)).toLocaleString() : "from live telemetry"}
           </p>
         </div>
@@ -844,8 +891,8 @@ function ReadinessData({ data }: { data: ApiData }) {
 function ReadinessPolicy({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-amber/10 bg-ink/55 p-3">
-      <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-white/30">{label}</p>
-      <p className="mt-1 text-sm leading-5 text-white/65">{value}</p>
+      <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted-ink">{label}</p>
+      <p className="mt-1 text-sm leading-5 text-muted-ink">{value}</p>
     </div>
   );
 }
@@ -875,7 +922,7 @@ function OverviewData({ data }: { data: ApiData }) {
       {requests === 0 ? (
         <div className="mt-4 flex gap-3 rounded-xl border border-dashed border-line p-3.5 sm:p-4">
           <Activity aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-mint" />
-          <div><p className="text-sm font-medium text-white">No requests recorded yet</p><p className="mt-1 text-sm leading-6 text-white/65">Connect an integration with a scoped key. Once it makes its first API call, activity will appear here.</p></div>
+          <div><p className="text-sm font-medium text-white">No requests recorded yet</p><p className="mt-1 text-sm leading-6 text-muted-ink">Connect an integration with a scoped key. Once it makes its first API call, activity will appear here.</p></div>
         </div>
       ) : null}
     </section>
@@ -898,10 +945,10 @@ function OverviewLinks() {
             <Link key={view} href={dashboardHref(view)} scroll={false} className="group min-w-0 rounded-2xl border border-line bg-carbon/80 p-4 transition hover:border-mint/40 hover:bg-mint/[0.05]">
               <div className="flex items-center justify-between gap-3">
                 <span className="grid h-9 w-9 place-items-center rounded-lg border border-mint/20 bg-mint/[0.08] text-mint"><Icon aria-hidden="true" className="h-4 w-4" /></span>
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-white/50 group-hover:text-mint" />
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-muted-ink group-hover:text-mint" />
               </div>
               <h3 className="mt-3 text-sm font-semibold text-white">{label}</h3>
-              <p className="mt-1 text-sm leading-6 text-white/65">{description}</p>
+              <p className="mt-1 text-sm leading-6 text-muted-ink">{description}</p>
             </Link>
           );
         })}
@@ -923,7 +970,7 @@ function UsageData({ data }: { data: ApiData }) {
               <span className="min-w-0 text-white/75">{String(item.endpoint)}</span>
               <span className="font-semibold tabular-nums text-mint">{String(item.requests ?? 0)}</span>
             </div>
-          )) : <p className="text-sm text-white/45">No requests recorded for this account/key yet.</p>}
+          )) : <p className="text-sm text-muted-ink">No requests recorded for this account/key yet.</p>}
         </div>
       </div>
       <div className="rounded-md border border-line bg-white/[0.035] p-4 sm:p-5">
@@ -933,12 +980,12 @@ function UsageData({ data }: { data: ApiData }) {
             <div key={String(item.requestId)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
               <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
                 <span className="min-w-0 font-mono text-aqua">{String(item.route)}</span>
-                <span className="text-white/55">{String(item.completedAt ?? "")}</span>
+                <span className="text-muted-ink">{String(item.completedAt ?? "")}</span>
               </div>
-              <p className="mt-2 text-white/55">tokens {String(item.inputTokens ?? 0)} → {String(item.outputTokens ?? 0)} · latency {String(item.latencyMs ?? 0)}ms · status {String(item.status ?? "unknown")}</p>
+              <p className="mt-2 text-muted-ink">tokens {String(item.inputTokens ?? 0)} → {String(item.outputTokens ?? 0)} · latency {String(item.latencyMs ?? 0)}ms · status {String(item.status ?? "unknown")}</p>
             </div>
           ))}
-          {!requests.length ? <p className="text-sm text-white/45">No request logs recorded yet.</p> : null}
+          {!requests.length ? <p className="text-sm text-muted-ink">No request logs recorded yet.</p> : null}
         </div>
       </div>
     </section>
@@ -959,10 +1006,10 @@ function PaymentsData({ data }: { data: ApiData }) {
         {payments.slice(0, 10).map((payment) => (
           <div key={String(payment.id ?? payment.paymentId)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
             <p className="font-mono text-mint">{String(payment.route ?? payment.endpoint ?? "unknown")}</p>
-            <p className="mt-2 text-white/55">${String(payment.amountUsd ?? payment.amount ?? 0)} · {String(payment.status ?? "recorded")} · {String(payment.createdAt ?? "")}</p>
+            <p className="mt-2 text-muted-ink">${String(payment.amountUsd ?? payment.amount ?? 0)} · {String(payment.status ?? "recorded")} · {String(payment.createdAt ?? "")}</p>
           </div>
         ))}
-        {!payments.length ? <p className="text-sm text-white/45">No ContextKit-tracked payment events yet. Bankr historical earnings remain visible in `bankr x402 list`.</p> : null}
+        {!payments.length ? <p className="text-sm text-muted-ink">No ContextKit-tracked payment events yet. Bankr historical earnings remain visible in `bankr x402 list`.</p> : null}
       </div>
     </section>
   );
@@ -991,7 +1038,7 @@ function CreditsData({
         <Metric label="Owner" value={String(data.ownerId ?? "unknown")} />
         <Metric label="SDK mode" value="API key credits" />
       </div>
-      <div className="mt-5 rounded-md border border-aqua/25 bg-aqua/10 p-4 text-sm leading-6 text-white/65">
+      <div className="mt-5 rounded-md border border-aqua/25 bg-aqua/10 p-4 text-sm leading-6 text-muted-ink">
         SDK and MCP users can run core memory tools plus the $0.01 evidence-gated skill compiler when this balance covers the endpoint price. Public skill listing still requires explicit approval; buyers use the $0.05 install lane. Insufficient balance returns the normal x402 payment challenge.
       </div>
       {owner ? (
@@ -1006,14 +1053,14 @@ function CreditsData({
           <div key={String(event.id)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
               <span className="font-mono text-mint">{String(event.type ?? "credit")}</span>
-              <span className="text-white/45">{String(event.createdAt ?? "")}</span>
+              <span className="text-muted-ink">{String(event.createdAt ?? "")}</span>
             </div>
-            <p className="mt-2 text-white/55">
+            <p className="mt-2 text-muted-ink">
               amount ${String(event.amountUsd ?? 0)} · balance ${String(event.balanceAfterUsd ?? 0)} · {String(event.route ?? event.note ?? "")}
             </p>
           </div>
         ))}
-        {!events.length ? <p className="text-sm text-white/65">No credit events yet.{owner ? " Connect a wallet above to fund SDK and MCP calls with Base USDC." : ""}</p> : null}
+        {!events.length ? <p className="text-sm text-muted-ink">No credit events yet.{owner ? " Connect a wallet above to fund SDK and MCP calls with Base USDC." : ""}</p> : null}
       </div>
     </section>
   );
@@ -1028,10 +1075,10 @@ function WebhookData({ data, view }: { data: ApiData; view: WebhookView }) {
         {rows.slice(0, 10).map((row, index) => (
           <div key={String(row.id ?? index)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
             <p className="font-mono text-aqua">{String(row.url ?? row.eventId ?? row.id ?? "webhook")}</p>
-            <p className="mt-2 text-white/55">status {String(row.status ?? "active")} · attempts {String(row.attempts ?? 0)} · {String(row.createdAt ?? row.deliveredAt ?? "")}</p>
+            <p className="mt-2 text-muted-ink">status {String(row.status ?? "active")} · attempts {String(row.attempts ?? 0)} · {String(row.createdAt ?? row.deliveredAt ?? "")}</p>
           </div>
         ))}
-        {!rows.length ? <p className="text-sm text-white/65">{view === "deliveries" ? "No webhook deliveries recorded yet. Delivery attempts will appear here after a subscribed event fires." : "No webhook endpoints registered yet."}</p> : null}
+        {!rows.length ? <p className="text-sm text-muted-ink">{view === "deliveries" ? "No webhook deliveries recorded yet. Delivery attempts will appear here after a subscribed event fires." : "No webhook endpoints registered yet."}</p> : null}
       </div>
     </section>
   );
@@ -1040,7 +1087,7 @@ function WebhookData({ data, view }: { data: ApiData; view: WebhookView }) {
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="ck-console ck-metric flex min-w-0 flex-col justify-between px-3 py-3 [overflow-wrap:anywhere] sm:px-4">
-      <p className="ck-kicker text-white/65">{label}</p>
+      <p className="ck-kicker text-muted-ink">{label}</p>
       <p className="mt-2 font-display text-lg font-bold leading-tight tabular-nums tracking-[-0.025em] text-white sm:text-2xl">{value}</p>
     </div>
   );
@@ -1056,13 +1103,13 @@ function KeyList({ data, onRevoke, busy }: { data: ApiData; onRevoke: (keyId: st
   return (
     <section className="ck-surface grid gap-3 p-4 sm:p-6" aria-labelledby="key-list-title">
       <h2 id="key-list-title" className="text-xl font-semibold text-white">Your API keys</h2>
-      {!keys.length ? <p className="text-sm text-white/65">No keys created yet. Create a scoped key above to connect an integration.</p> : null}
+      {!keys.length ? <p className="text-sm text-muted-ink">No keys created yet. Create a scoped key above to connect an integration.</p> : null}
       {keys.map((key) => (
         <div key={key.id} className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-ink/70 p-3 sm:flex-row sm:items-center sm:p-4">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="font-semibold text-white">{key.name}</p>
-            <p className="mt-1 font-mono text-xs text-white/65">{[key.maskedKey, key.environment, key.revokedAt ? "revoked" : null].filter(Boolean).join(" · ")}</p>
-            {key.scopes?.length ? <p className="mt-1 text-xs text-white/60">{key.scopes.join(", ")}</p> : null}
+            <p className="mt-1 font-mono text-xs text-muted-ink">{[key.maskedKey, key.environment, key.revokedAt ? "revoked" : null].filter(Boolean).join(" · ")}</p>
+            {key.scopes?.length ? <p className="mt-1 text-xs text-muted-ink">{key.scopes.join(", ")}</p> : null}
           </div>
           {!key.revokedAt ? <button type="button" disabled={busy} onClick={() => onRevoke(key.id)} aria-label={`Revoke ${key.name}`} className="min-h-11 shrink-0 self-start rounded-md border border-coral/40 px-4 text-sm text-coral disabled:opacity-50 sm:self-auto">Revoke</button> : null}
         </div>

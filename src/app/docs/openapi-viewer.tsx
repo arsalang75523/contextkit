@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import { brandPalette } from "@/lib/brand-palette";
 import "./openapi-theme.css";
 
 const specUrl = "/openapi.json";
@@ -93,10 +94,10 @@ export function OpenApiViewer({ viewer }: { viewer: Viewer }) {
           theme: {
             breakpoints: { small: "64rem", medium: "85rem" },
             spacing: { sectionHorizontal: 20 },
-            colors: { primary: { main: "#f1bc73" }, text: { primary: "#fbf3e6", secondary: "#c9bdac" } },
-            sidebar: { backgroundColor: "#211e1a", textColor: "#c9bdac", activeTextColor: "#f1bc73" },
-            rightPanel: { backgroundColor: "#151413", textColor: "#fbf3e6" },
-            codeBlock: { backgroundColor: "#2b261f" }
+            colors: { primary: { main: brandPalette.accent }, text: { primary: brandPalette.foreground, secondary: brandPalette.muted } },
+            sidebar: { backgroundColor: brandPalette.raised, textColor: brandPalette.muted, activeTextColor: brandPalette.accent },
+            rightPanel: { backgroundColor: brandPalette.surface, textColor: brandPalette.foreground },
+            codeBlock: { backgroundColor: brandPalette.raised }
           }
         }, container, (error) => complete(error ? "failed" : "ready"));
         return;

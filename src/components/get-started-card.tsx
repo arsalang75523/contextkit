@@ -25,10 +25,10 @@ export function GetStartedCard() {
           <Package className="h-5 w-5 text-mint" />
         </div>
         <h3 className="mt-4 text-xl font-semibold text-white sm:mt-6 sm:text-2xl">Three ways to use ContextKit.</h3>
-        <p className="mt-3 leading-7 text-white/62 sm:mt-4">
+        <p className="mt-3 leading-7 text-muted-ink sm:mt-4">
           Bankr-hosted x402 is the public pay-per-call path. API keys are for dashboard operations and credit-backed SDK calls. The SDK can run paid endpoints without Bankr when the account has credits.
         </p>
-        <ol role="list" className="mt-5 grid min-w-0 gap-2.5 text-sm leading-6 text-white/65 sm:mt-6 sm:gap-3">
+        <ol role="list" className="mt-5 grid min-w-0 gap-2.5 text-sm leading-6 text-muted-ink sm:mt-6 sm:gap-3">
           <li className="flex gap-2 rounded border border-line bg-ink/65 p-3 sm:p-4">
             <span aria-hidden="true" className="shrink-0 font-mono text-mint">1.</span><span>Simple users and agents: run the Bankr-hosted x402 command. No ContextKit API key, npm package, or SDK is required.</span>
           </li>

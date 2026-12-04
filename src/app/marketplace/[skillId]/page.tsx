@@ -128,14 +128,14 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
 
       <div className="relative mx-auto max-w-6xl [overflow-wrap:anywhere]">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-sm text-white/60">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-sm text-muted-ink">
           <Link href="/" className="inline-flex min-h-11 shrink-0 items-center rounded transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">ContextKit</Link>
           <span aria-hidden="true">/</span>
           <Link href="/marketplace" className="inline-flex min-h-11 shrink-0 items-center rounded transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">Marketplace</Link>
           <span aria-hidden="true">/</span>
           <span aria-current="page" className="line-clamp-2 min-w-0 flex-1 text-white/75">{seo.name}</span>
         </nav>
-        <Link href="/marketplace" className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-white/60 transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">
+        <Link href="/marketplace" className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-muted-ink transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">
           <ArrowLeft className="h-4 w-4" /> Back to marketplace
         </Link>
 
@@ -146,24 +146,24 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
                 <span className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.08] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-mint">
                   <BadgeCheck className="h-3.5 w-3.5" /> Verified repository
                 </span>
-                <span className="rounded-full border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-white/42">{formatCategory(listing.category)}</span>
-                <span className="rounded-full border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-white/42">v{listing.version}</span>
+                <span className="rounded-full border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted-ink">{formatCategory(listing.category)}</span>
+                <span className="rounded-full border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted-ink">v{listing.version}</span>
               </div>
               <h1 className="mt-5 text-4xl font-bold leading-[0.92] tracking-[-0.045em] text-white sm:mt-7 sm:text-6xl">{listing.name}</h1>
-              <p className="mt-4 max-w-3xl text-base leading-7 text-white/65 sm:mt-5 sm:text-lg sm:leading-8">{listing.description}</p>
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/60 sm:mt-7 sm:gap-x-5 sm:gap-y-3">
+              <p className="mt-4 max-w-3xl text-base leading-7 text-muted-ink sm:mt-5 sm:text-lg sm:leading-8">{listing.description}</p>
+              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-ink sm:mt-7 sm:gap-x-5 sm:gap-y-3">
                 <span className="inline-flex min-w-0 items-center gap-2"><Users className="h-4 w-4 shrink-0 text-aqua" /> {listing.installCount} paid installs</span>
                 <span className="inline-flex min-w-0 items-center gap-2"><Star className="h-4 w-4 shrink-0 fill-amber text-amber" /> {listing.rating ? `${listing.rating} from ${listing.reviewCount}` : "No reviews yet"}</span>
                 <span className="inline-flex min-w-0 items-center gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-mint" /> {listing.validationScore}/100 validation</span>
               </div>
             </div>
             <div className="min-w-0 border-t border-line bg-ink/55 p-4 sm:p-8 lg:border-t-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.17em] text-white/55">x402 repository access</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.17em] text-muted-ink">x402 repository access</p>
               <div className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:mt-5">
                 <span className="font-display text-5xl font-extrabold tracking-[-0.04em] text-white">${listing.priceUsd.toFixed(2)}</span>
-                <span className="text-sm text-white/60">USDC / clone</span>
+                <span className="text-sm text-muted-ink">USDC / clone</span>
               </div>
-              <div className="mt-6 space-y-3 text-sm text-white/55">
+              <div className="mt-6 space-y-3 text-sm text-muted-ink">
                 <TrustLine icon={<PackageCheck className="h-4 w-4" />} text={`${listing.repositoryFiles} verified repository files`} />
                 <TrustLine icon={<CheckCircle2 className="h-4 w-4" />} text={`${listing.testCount} evidence-backed tests`} />
                 <TrustLine icon={<GitBranch className="h-4 w-4" />} text={`Immutable version ${listing.version}`} />
@@ -172,7 +172,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
               <a href="#install" className="ck-button ck-button--primary mt-6 w-full">
                 Buy + clone <Terminal className="h-4 w-4" />
               </a>
-              <p className="mt-3 text-center text-xs text-white/55">Paid files remain private until purchase.</p>
+              <p className="mt-3 text-center text-xs text-muted-ink">Paid files remain private until purchase.</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-px border-t border-line bg-line lg:grid-cols-4">
@@ -188,7 +188,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
             <div className="ck-surface p-4 sm:p-7">
               <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-mint">Execution preview</p>
               <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-white">Know when to load it.</h2>
-              <p className="mt-5 leading-7 text-white/56">{listing.skill.trigger}</p>
+              <p className="mt-5 leading-7 text-muted-ink">{listing.skill.trigger}</p>
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
                 <PreviewList title="Prerequisites" items={listing.skill.prerequisites} />
                 <PreviewList title="Expected outputs" items={listing.skill.outputs} />
@@ -203,7 +203,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
                   <h2 className="mt-2 text-2xl font-semibold text-white">Buy and materialize the repository.</h2>
                 </div>
               </div>
-              <p className="mt-4 text-sm leading-6 text-white/48">The CLI verifies the manifest, SHA-256 digest, file checksums, and safe paths before writing anything locally.</p>
+              <p className="mt-4 text-sm leading-6 text-muted-ink">The CLI verifies the manifest, SHA-256 digest, file checksums, and safe paths before writing anything locally.</p>
               <div className="mt-5"><CodeBlock code={cloneCommand} /></div>
             </div>
 
@@ -215,7 +215,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
                   <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-amber">Public reputation</p>
                   <h2 className="mt-2 text-2xl font-semibold text-white">Buyer reviews</h2>
                 </div>
-                <span className="text-sm text-white/38">{listing.reviewCount} total</span>
+                <span className="text-sm text-muted-ink">{listing.reviewCount} total</span>
               </div>
               {listing.reviews.length ? (
                 <div className="mt-6 divide-y divide-line">
@@ -230,16 +230,16 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
                           {review.title ? <h3 className="mt-2 text-sm font-medium text-white/78">{review.title}</h3> : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-1" aria-label={`${review.rating} out of 5 stars`}>
-                          {[1, 2, 3, 4, 5].map((star) => <Star key={star} className={`h-3.5 w-3.5 ${star <= review.rating ? "fill-amber text-amber" : "text-white/15"}`} />)}
+                          {[1, 2, 3, 4, 5].map((star) => <Star key={star} className={`h-3.5 w-3.5 ${star <= review.rating ? "fill-amber text-amber" : "text-line"}`} />)}
                         </div>
                       </div>
-                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-white/65">{review.body}</p>
-                      <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-white/25">{formatDate(review.updatedAt)}</p>
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-ink">{review.body}</p>
+                      <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-ink">{formatDate(review.updatedAt)}</p>
                     </article>
                   ))}
                 </div>
               ) : (
-                <div className="mt-6 rounded-xl border border-dashed border-line p-4 text-center text-sm text-white/60 sm:p-7">No buyer review yet. Be the first to report a real installation outcome.</div>
+                <div className="mt-6 rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted-ink sm:p-7">No buyer review yet. Be the first to report a real installation outcome.</div>
               )}
             </div>
           </div>
@@ -258,12 +258,12 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
             <div className="ck-console p-5">
               <div className="flex items-center gap-2 text-aqua"><Box className="h-4 w-4" /><p className="font-mono text-[9px] uppercase tracking-[0.16em]">Works with</p></div>
               <div className="mt-4 flex flex-wrap gap-2">
-                {listing.compatibility.map((host) => <span key={host} className="rounded-lg border border-line bg-ink/50 px-2.5 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-white/48">{host}</span>)}
+                {listing.compatibility.map((host) => <span key={host} className="rounded-lg border border-line bg-ink/50 px-2.5 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-ink">{host}</span>)}
               </div>
             </div>
             <div className="rounded-[1.25rem] border border-amber/20 bg-amber/[0.035] p-5">
               <div className="flex items-center gap-2 text-amber"><CircleDollarSign className="h-4 w-4" /><p className="font-mono text-[9px] uppercase tracking-[0.16em]">Creator economy</p></div>
-              <p className="mt-4 text-sm leading-6 text-white/52">Each paid clone increments public installs and the seller&apos;s USDC revenue ledger.</p>
+              <p className="mt-4 text-sm leading-6 text-muted-ink">Each paid clone increments public installs and the seller&apos;s USDC revenue ledger.</p>
               <Link href="/dashboard/skills" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded text-sm text-amber transition hover:text-white focus-visible:ring-2 focus-visible:ring-amber/60">Open seller dashboard <ArrowLeft className="h-3.5 w-3.5 shrink-0 rotate-180" /></Link>
             </div>
           </aside>
@@ -276,14 +276,14 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
                 <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-mint">Continue discovery</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-white">More {formatCategory(listing.category)} skills</h2>
               </div>
-              <Link href={`/marketplace?category=${encodeURIComponent(listing.category)}`} className="inline-flex min-h-11 items-center rounded text-sm text-white/60 transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">View category</Link>
+              <Link href={`/marketplace?category=${encodeURIComponent(listing.category)}`} className="inline-flex min-h-11 items-center rounded text-sm text-muted-ink transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">View category</Link>
             </div>
             <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
               {related.map((item) => (
                 <Link key={item.id} href={`/marketplace/${item.id}`} className="min-w-0 rounded-xl border border-line bg-white/[0.025] p-4 transition hover:border-mint/35 hover:bg-mint/[0.04] focus-visible:ring-2 focus-visible:ring-mint/60">
                   <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-mint">{item.testCount} tests · {item.validationScore}/100</p>
                   <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-white">{item.name}</h3>
-                  <p className="mt-2 line-clamp-3 text-xs leading-5 text-white/42">{item.description}</p>
+                  <p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-ink">{item.description}</p>
                 </Link>
               ))}
             </div>
@@ -299,22 +299,22 @@ function TrustLine({ icon, text }: { icon: React.ReactNode; text: string }) {
 }
 
 function ListingStat({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0 bg-carbon/95 p-3 sm:p-5"><p className="font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">{label}</p><p className="mt-1.5 text-sm text-white/75">{value}</p></div>;
+  return <div className="min-w-0 bg-carbon/95 p-3 sm:p-5"><p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-ink">{label}</p><p className="mt-1.5 text-sm text-white/75">{value}</p></div>;
 }
 
 function PreviewList({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-white/32">{title}</p>
+      <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-ink">{title}</p>
       <ul className="mt-3 space-y-2">
-        {items.length ? items.slice(0, 5).map((item) => <li key={item} className="flex gap-2 text-sm leading-6 text-white/52"><CheckCircle2 className="mt-1 h-3.5 w-3.5 shrink-0 text-mint" />{item}</li>) : <li className="text-sm text-white/35">No public preview.</li>}
+        {items.length ? items.slice(0, 5).map((item) => <li key={item} className="flex gap-2 text-sm leading-6 text-muted-ink"><CheckCircle2 className="mt-1 h-3.5 w-3.5 shrink-0 text-mint" />{item}</li>) : <li className="text-sm text-muted-ink">No public preview.</li>}
       </ul>
     </div>
   );
 }
 
 function Detail({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
-  return <div><dt className="font-mono text-[8px] uppercase tracking-[0.14em] text-white/28">{label}</dt><dd className={`mt-1 break-words text-white/65 ${mono ? "font-mono text-xs" : ""}`}>{value}</dd></div>;
+  return <div><dt className="font-mono text-[8px] uppercase tracking-[0.14em] text-muted-ink">{label}</dt><dd className={`mt-1 break-words text-muted-ink ${mono ? "font-mono text-xs" : ""}`}>{value}</dd></div>;
 }
 
 function shortDigest(value?: string) {

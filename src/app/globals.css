@@ -6,20 +6,7 @@
   --font-display: var(--ck-display-face, "Bricolage Grotesque"), Georgia, serif;
   --font-sans: var(--ck-body-face, "Instrument Sans"), "Trebuchet MS", sans-serif;
   --font-mono: var(--ck-code-face, "Geist Mono"), ui-monospace, monospace;
-  /* RGB channels keep the Tailwind opacity modifiers and CSS effects on the same palette. */
-  --ck-ink: 21 20 19;
-  --ck-carbon: 33 30 26;
-  --ck-alloy: 43 38 31;
-  --ck-accent: 241 188 115;
-  --ck-sage: 177 211 190;
-  --ck-amber: 244 201 133;
-  --ck-coral: 242 148 130;
-  --ck-white: 251 243 230;
-  --ck-line: 198 177 150;
-  --ck-copper: 176 119 77;
-  --ck-shadow: 14 10 7;
   --ck-scroll-thumb: rgb(var(--ck-accent) / 0.55);
-  color-scheme: dark;
   accent-color: rgb(var(--ck-accent));
 }
 
@@ -37,7 +24,7 @@
 html {
   scroll-padding-top: 4.5rem;
   scrollbar-gutter: stable;
-  scrollbar-color: var(--ck-scroll-thumb) rgb(var(--ck-ink));
+  scrollbar-color: var(--ck-scroll-thumb) rgb(var(--ck-background));
 }
 
 .dashboard-scroll {
@@ -58,34 +45,34 @@ html {
 
 body {
   margin: 0;
-  background: rgb(var(--ck-ink));
-  color: rgb(var(--ck-white));
+  background: rgb(var(--ck-background));
+  color: rgb(var(--ck-foreground));
   font-family: var(--font-sans);
 }
 
 body:has(.ck-home-page) {
   background:
     radial-gradient(ellipse 58rem 38rem at 8% 0, rgb(var(--ck-accent) / 0.12), transparent 75%),
-    radial-gradient(ellipse 40rem 27rem at 100% 10rem, rgb(var(--ck-copper) / 0.08), transparent 75%),
-    rgb(var(--ck-ink));
+    radial-gradient(ellipse 40rem 27rem at 100% 10rem, rgb(var(--ck-warm) / 0.08), transparent 75%),
+    rgb(var(--ck-background));
 }
 
 .ck-site-header {
-  background: rgb(var(--ck-ink));
+  background: rgb(var(--ck-background));
 }
 
 .ck-site-footer {
-  background: rgb(var(--ck-carbon));
+  background: rgb(var(--ck-surface));
 }
 
 body:has(.ck-home-page) .ck-site-header {
-  background: rgb(var(--ck-ink) / 0.9);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+  background: rgb(var(--ck-surface) / 0.9);
+  box-shadow: 0 8px 28px rgb(var(--ck-shadow) / 0.09);
   backdrop-filter: blur(24px);
 }
 
 body:has(.ck-home-page) .ck-site-footer {
-  background: linear-gradient(to bottom, rgb(var(--ck-alloy) / 0.6), rgb(var(--ck-carbon)));
+  background: linear-gradient(to bottom, rgb(var(--ck-raised) / 0.6), rgb(var(--ck-surface)));
 }
 
 body:has(.ck-home-page) .site-menu::backdrop {
@@ -102,7 +89,7 @@ html:has(.site-menu[open]) {
 
 ::selection {
   background: rgb(var(--ck-accent));
-  color: rgb(var(--ck-ink));
+  color: rgb(var(--ck-on-accent));
 }
 
 body:has(.ck-home-page) .grid-bg {
@@ -116,8 +103,8 @@ body:has(.ck-home-page) .grid-bg {
 .cookie-shell {
   border-radius: 4px 22px 4px 22px;
   border-color: rgb(var(--ck-line) / 0.24);
-  background: rgb(var(--ck-carbon));
-  scrollbar-color: var(--ck-scroll-thumb) rgb(var(--ck-alloy));
+  background: rgb(var(--ck-surface));
+  scrollbar-color: var(--ck-scroll-thumb) rgb(var(--ck-raised));
   scrollbar-width: thin;
   animation: cookie-deck-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -134,8 +121,8 @@ body:has(.ck-home-page) .grid-bg {
 }
 
 body:has(.ck-home-page) .cookie-shell {
-  background: rgb(var(--ck-ink) / 0.95);
-  box-shadow: 0 32px 120px rgb(0 0 0 / 0.82);
+  background: rgb(var(--ck-surface) / 0.96);
+  box-shadow: 0 24px 80px rgb(var(--ck-shadow) / 0.22);
   backdrop-filter: blur(40px);
 }
 
@@ -158,8 +145,8 @@ body:has(.ck-home-page) .cookie-signal-core {
   bottom: 0;
   width: 2.25rem;
   height: 2.25rem;
-  border-right: 1px solid rgb(var(--ck-amber) / 0.56);
-  border-bottom: 1px solid rgb(var(--ck-amber) / 0.56);
+  border-right: 1px solid rgb(var(--ck-warm) / 0.56);
+  border-bottom: 1px solid rgb(var(--ck-warm) / 0.56);
   content: "";
 }
 
@@ -168,7 +155,7 @@ body:has(.ck-home-page) .cookie-signal-core {
 }
 
 .cookie-shell::-webkit-scrollbar-track {
-  background: rgb(var(--ck-alloy));
+  background: rgb(var(--ck-raised));
 }
 
 .cookie-shell::-webkit-scrollbar-thumb {
@@ -178,7 +165,7 @@ body:has(.ck-home-page) .cookie-signal-core {
 body:has(.ck-home-page) .cookie-scan {
   background:
     linear-gradient(90deg, transparent, rgb(var(--ck-accent) / 0.04) 45%, transparent 55%),
-    repeating-linear-gradient(0deg, rgb(var(--ck-white) / 0.012) 0 1px, transparent 1px 4px);
+    repeating-linear-gradient(0deg, rgb(var(--ck-foreground) / 0.012) 0 1px, transparent 1px 4px);
   background-size: 220% 100%, 100% 4px;
   animation: cookie-scan 8s linear infinite;
   opacity: 0.7;
@@ -186,7 +173,7 @@ body:has(.ck-home-page) .cookie-scan {
 
 .cookie-signal {
   position: relative;
-  background: rgb(var(--ck-ink));
+  background: rgb(var(--ck-background));
 }
 
 body:has(.ck-home-page) .cookie-signal {
@@ -206,9 +193,9 @@ body:has(.ck-home-page) .cookie-signal {
 }
 
 .code-block {
-  background: rgb(var(--ck-ink) / 0.85);
+  background: rgb(var(--ck-background) / 0.85);
   padding: 0.875rem 1rem;
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
   font-family: var(--font-mono);
   font-size: 0.82rem;
   line-height: 1.65;
@@ -225,7 +212,7 @@ body:has(.ck-home-page) .cookie-signal {
   border: 0;
   background: transparent;
   padding: 0 0.85rem;
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
   font-size: 0.875rem;
   outline: none;
 }
@@ -237,7 +224,7 @@ body:has(.ck-home-page) .cookie-signal {
 }
 
 .auth-input::placeholder {
-  color: rgb(var(--ck-white) / 0.55);
+  color: rgb(var(--ck-muted));
 }
 
 .auth-input:focus-visible {
@@ -262,11 +249,11 @@ body:has(.ck-home-page) .cookie-signal {
 .ck-home-page .agent-hero {
   background:
     radial-gradient(ellipse 32rem 24rem at 77% 38%, rgb(var(--ck-accent) / 0.14), transparent 82%),
-    radial-gradient(ellipse 25rem 18rem at 5% 76%, rgb(var(--ck-sage) / 0.06), transparent 85%);
+    radial-gradient(ellipse 25rem 18rem at 5% 76%, rgb(var(--ck-secondary) / 0.06), transparent 85%);
 }
 
 .marketplace-stage {
-  background: rgb(var(--ck-ink));
+  background: rgb(var(--ck-background));
 }
 
 .ck-home-page .agent-grid {
@@ -288,15 +275,15 @@ body:has(.ck-home-page) .cookie-signal {
 }
 
 .ck-home-page .agent-orb-two {
-  background: radial-gradient(circle, rgb(var(--ck-sage) / 0.24), transparent 67%);
+  background: radial-gradient(circle, rgb(var(--ck-secondary) / 0.24), transparent 67%);
   animation: agent-drift 16s ease-in-out infinite alternate-reverse;
 }
 
 .ck-home-page .agent-cta {
   position: relative;
   background:
-    linear-gradient(105deg, rgb(var(--ck-accent) / 0.13), transparent 54%, rgb(var(--ck-copper) / 0.13)),
-    rgb(var(--ck-carbon));
+    linear-gradient(105deg, rgb(var(--ck-accent) / 0.13), transparent 54%, rgb(var(--ck-warm) / 0.13)),
+    rgb(var(--ck-surface));
 }
 
 .ck-home-page .agent-cta::after {
@@ -305,18 +292,18 @@ body:has(.ck-home-page) .cookie-signal {
   bottom: -9rem;
   width: 24rem;
   height: 24rem;
-  border: 1px solid rgb(var(--ck-amber) / 0.24);
+  border: 1px solid rgb(var(--ck-warm) / 0.24);
   border-radius: 9999px;
-  box-shadow: 0 0 0 3rem rgb(var(--ck-copper) / 0.055), 0 0 0 6rem rgb(var(--ck-copper) / 0.025);
+  box-shadow: 0 0 0 3rem rgb(var(--ck-warm) / 0.055), 0 0 0 6rem rgb(var(--ck-warm) / 0.025);
   content: "";
 }
 
 .contact-hero {
-  background: rgb(var(--ck-carbon));
+  background: rgb(var(--ck-surface));
 }
 
 .contact-monogram {
-  background: rgb(var(--ck-alloy));
+  background: rgb(var(--ck-raised));
 }
 
 .contact-rings {
@@ -329,7 +316,7 @@ body:has(.ck-home-page) .cookie-signal {
 .contact-rings::after {
   position: absolute;
   inset: 17%;
-  border: 1px solid rgb(var(--ck-sage) / 0.22);
+  border: 1px solid rgb(var(--ck-secondary) / 0.22);
   border-radius: inherit;
   content: "";
 }
@@ -377,7 +364,7 @@ body:has(.ck-home-page) .cookie-signal {
 }
 
 .roadmap-hero {
-  background: rgb(var(--ck-carbon));
+  background: rgb(var(--ck-surface));
 }
 
 .roadmap-overview {
@@ -392,7 +379,7 @@ body:has(.ck-home-page) .cookie-signal {
   min-width: 14rem;
   align-items: center;
   gap: 0.85rem;
-  border-left: 1px solid rgb(var(--ck-amber) / 0.45);
+  border-left: 1px solid rgb(var(--ck-warm) / 0.45);
   padding: 0.35rem 0 0.35rem 1.1rem;
 }
 
@@ -432,25 +419,25 @@ body:has(.ck-home-page) .cookie-signal {
   place-items: center;
   border-width: 1px;
   border-radius: 9999px;
-  box-shadow: 0 0 0 7px rgb(var(--ck-carbon) / 0.94);
+  box-shadow: 0 0 0 7px rgb(var(--ck-surface) / 0.94);
 }
 
 .roadmap-rail-marker--current {
-  box-shadow: 0 0 0 7px rgb(var(--ck-carbon) / 0.94);
+  box-shadow: 0 0 0 7px rgb(var(--ck-surface) / 0.94);
 }
 
 .roadmap-rail-card {
   min-height: 11.5rem;
   margin-top: 1rem;
   border: 1px solid rgb(var(--ck-line) / 0.2);
-  background: rgb(var(--ck-carbon) / 0.8);
+  background: rgb(var(--ck-surface) / 0.8);
   padding: 1rem;
   transition: transform 220ms ease, border-color 220ms ease, background-color 220ms ease;
 }
 
 .roadmap-rail-card--current {
-  border-color: rgb(var(--ck-amber) / 0.42);
-  background: rgb(var(--ck-alloy));
+  border-color: rgb(var(--ck-warm) / 0.42);
+  background: rgb(var(--ck-raised));
 }
 
 .roadmap-rail-card:hover,
@@ -461,21 +448,21 @@ body:has(.ck-home-page) .cookie-signal {
 
 .roadmap-detail-card {
   border: 1px solid rgb(var(--ck-line) / 0.2);
-  background: rgb(var(--ck-carbon) / 0.8);
+  background: rgb(var(--ck-surface) / 0.8);
   padding: 1.4rem;
   transition: transform 220ms ease, border-color 220ms ease, background-color 220ms ease;
 }
 
 .roadmap-detail-card--current {
-  border-color: rgb(var(--ck-amber) / 0.38);
-  background: rgb(var(--ck-alloy));
+  border-color: rgb(var(--ck-warm) / 0.38);
+  background: rgb(var(--ck-raised));
 }
 
 .roadmap-stop-pulse,
 .roadmap-location-pulse {
   position: absolute;
   inset: -0.45rem;
-  border: 1px solid rgb(var(--ck-amber) / 0.8);
+  border: 1px solid rgb(var(--ck-warm) / 0.8);
   border-radius: 9999px;
   animation: roadmap-pulse 1.8s ease-out infinite;
 }

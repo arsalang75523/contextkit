@@ -27,11 +27,11 @@ export function ProductHero({ label, title, description, channel, telemetry, act
           {actions ? <div className={compact ? "ck-masthead-links" : "mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6"}>{actions}</div> : null}
         </div>
         <div className="ck-console relative min-w-0 overflow-hidden" aria-label="Quick facts">
-          <div className="ck-kicker ck-code-toolbar hidden items-center justify-between px-3.5 py-2.5 text-white/65 sm:flex"><span>Quick facts</span><span aria-hidden="true" className="text-amber">01—03</span></div>
+          <div className="ck-kicker ck-code-toolbar hidden items-center justify-between px-3.5 py-2.5 text-muted-ink sm:flex"><span>Quick facts</span><span aria-hidden="true" className="text-amber">01—03</span></div>
           <dl className="grid grid-cols-3 divide-x divide-line sm:block sm:divide-x-0 sm:divide-y">
             {telemetry.map(({ label: entry, value }, index) => (
               <div key={entry} className="flex min-w-0 flex-col justify-center gap-1 px-2.5 py-2.5 text-xs sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3 sm:px-3.5 sm:text-sm">
-                <dt className="flex min-w-0 items-center gap-2.5 text-white/65"><span aria-hidden="true" className="hidden font-mono text-[10px] text-mint sm:inline">0{index + 1}</span>{entry}</dt>
+                <dt className="flex min-w-0 items-center gap-2.5 text-muted-ink"><span aria-hidden="true" className="hidden font-mono text-[10px] text-mint sm:inline">0{index + 1}</span>{entry}</dt>
                 <dd className="font-medium text-white [overflow-wrap:anywhere] sm:max-w-[10rem] sm:text-right">{value}</dd>
               </div>
             ))}

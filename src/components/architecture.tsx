@@ -16,10 +16,10 @@ export function Architecture() {
           <node.icon aria-hidden="true" className="h-6 w-6 text-mint lg:mb-5" />
           <div className="min-w-0">
             <h3 className="font-semibold text-white">{node.title}</h3>
-            <p className="mt-1.5 text-sm leading-6 text-white/58 lg:mt-2">{node.text}</p>
+            <p className="mt-1.5 text-sm leading-6 text-muted-ink lg:mt-2">{node.text}</p>
           </div>
           {index < nodes.length - 1 ? (
-            <ArrowRight aria-hidden="true" className="pointer-events-none absolute -bottom-4 left-4 z-10 h-4 w-4 rotate-90 text-mint/70 sm:left-5 lg:-right-5 lg:left-auto lg:top-1/2 lg:h-5 lg:w-5 lg:-translate-y-1/2 lg:rotate-0" />
+            <ArrowRight aria-hidden="true" className="pointer-events-none absolute -bottom-4 left-4 z-10 h-4 w-4 rotate-90 text-mint sm:left-5 lg:-right-5 lg:left-auto lg:top-1/2 lg:h-5 lg:w-5 lg:-translate-y-1/2 lg:rotate-0" />
           ) : null}
         </li>
       ))}

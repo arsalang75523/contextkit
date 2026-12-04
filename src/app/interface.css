@@ -1,13 +1,9 @@
 :root {
   --ck-control-radius: 5px;
   --ck-panel-radius: 10px;
-  --ck-hairline: rgb(var(--ck-line) / 0.18);
-  --ck-hairline-strong: rgb(var(--ck-line) / 0.34);
-  --ck-button-paper: #ffdb9f;
-  --ck-button-paper-hover: #ffe7bd;
-  --ck-button-ink: #26180b;
-  --ck-button-shadow: #9f6636;
-  --ck-shadow-soft: 0 18px 54px rgb(var(--ck-shadow) / 0.18);
+  --ck-hairline: rgb(var(--ck-border));
+  --ck-hairline-strong: rgb(var(--ck-line) / 0.56);
+  --ck-shadow-soft: 0 18px 54px rgb(var(--ck-shadow) / 0.1);
 }
 
 body {
@@ -29,12 +25,12 @@ code, pre, kbd, samp, .ck-mono {
 .ck-heading-frame {
   border: 1px solid var(--ck-hairline);
   border-radius: var(--ck-panel-radius);
-  background-color: rgb(var(--ck-carbon));
+  background-color: rgb(var(--ck-surface));
 }
 
 body:has(.ck-home-page) .ck-surface {
   background-image: linear-gradient(155deg, rgb(var(--ck-line) / 0.055), transparent 38%);
-  box-shadow: inset 0 1px 0 rgb(var(--ck-white) / 0.045), var(--ck-shadow-soft);
+  box-shadow: inset 0 1px 0 rgb(var(--ck-foreground) / 0.045), var(--ck-shadow-soft);
 }
 
 .ck-heading-frame {
@@ -46,8 +42,8 @@ body:has(.ck-home-page) .ck-heading-frame {
 }
 
 .ck-console {
-  background: rgb(var(--ck-ink));
-  box-shadow: inset 0 1px 0 rgb(var(--ck-white) / 0.05);
+  background: rgb(var(--ck-background));
+  box-shadow: inset 0 1px 0 rgb(var(--ck-foreground) / 0.05);
 }
 
 .ck-button {
@@ -60,8 +56,8 @@ body:has(.ck-home-page) .ck-heading-frame {
   padding: 0.625rem 0.95rem;
   border: 1px solid transparent;
   border-radius: var(--ck-control-radius);
-  background: rgb(var(--ck-alloy) / 0.72);
-  color: rgb(var(--ck-white));
+  background: rgb(var(--ck-raised) / 0.72);
+  color: rgb(var(--ck-foreground));
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 650;
@@ -76,14 +72,14 @@ body:has(.ck-home-page) .ck-heading-frame {
 }
 
 .ck-button--primary {
-  border-color: rgb(var(--ck-amber) / 0.7);
-  background: var(--ck-button-paper);
-  color: var(--ck-button-ink);
-  box-shadow: 0 2px 0 var(--ck-button-shadow), inset 0 1px 0 rgb(var(--ck-white) / 0.35);
+  border-color: rgb(var(--ck-action-edge));
+  background: rgb(var(--ck-accent));
+  color: rgb(var(--ck-on-accent));
+  box-shadow: 0 2px 0 rgb(var(--ck-action-edge)), inset 0 1px 0 rgb(var(--ck-on-accent) / 0.14);
 }
 
 .ck-button--primary:hover:not(:disabled) {
-  background: var(--ck-button-paper-hover);
+  background: rgb(var(--ck-accent-hover));
 }
 
 .ck-button--primary:active:not(:disabled) {
@@ -96,20 +92,20 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 
 .ck-button--secondary {
   border-color: var(--ck-hairline-strong);
-  box-shadow: inset 0 1px 0 rgb(var(--ck-white) / 0.05);
+  box-shadow: inset 0 1px 0 rgb(var(--ck-foreground) / 0.05);
 }
 
 .ck-button--secondary:hover:not(:disabled),
 .ck-button--quiet:hover:not(:disabled) {
   border-color: rgb(var(--ck-accent) / 0.56);
   background: rgb(var(--ck-accent) / 0.12);
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
 }
 
 .ck-button--quiet {
   border-color: var(--ck-hairline);
   background: transparent;
-  color: rgb(var(--ck-white) / 0.78);
+  color: rgb(var(--ck-foreground) / 0.78);
 }
 
 .ck-button--compact {
@@ -126,7 +122,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 
 .ck-button:focus-visible,
 .ck-tab:focus-visible {
-  outline: 2px solid rgb(var(--ck-sage));
+  outline: 2px solid rgb(var(--ck-secondary));
   outline-offset: 2px;
 }
 
@@ -140,30 +136,30 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
   padding: 0.5rem 0.72rem;
   border: 1px solid transparent;
   border-radius: var(--ck-control-radius);
-  color: rgb(var(--ck-white) / 0.74);
+  color: rgb(var(--ck-foreground) / 0.74);
   text-decoration: none;
   transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
 }
 
 .ck-tab:hover {
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
   background: rgb(var(--ck-line) / 0.075);
 }
 
 .ck-tab:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-active-section]),
 .ck-button.ck-site-dashboard:is([aria-current], [data-active-section]) {
   border-color: rgb(var(--ck-accent) / 0.36);
-  border-block-end-color: rgb(var(--ck-amber) / 0.76);
+  border-block-end-color: rgb(var(--ck-warm) / 0.76);
   background: rgb(var(--ck-accent) / 0.10);
-  color: rgb(var(--ck-white));
+  color: rgb(var(--ck-foreground));
 }
 
 .ck-field {
   min-block-size: 2.875rem;
-  border: 1px solid var(--ck-hairline-strong);
+  border: 1px solid rgb(var(--ck-line));
   border-radius: var(--ck-control-radius);
-  background-color: rgb(var(--ck-ink) / 0.88);
-  color: rgb(var(--ck-white));
+  background-color: rgb(var(--ck-background) / 0.88);
+  color: rgb(var(--ck-foreground));
 }
 
 .ck-field:focus {
@@ -173,7 +169,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 }
 
 .ck-field::placeholder {
-  color: rgb(var(--ck-white) / 0.53);
+  color: rgb(var(--ck-muted));
 }
 
 .ck-kicker {
@@ -188,20 +184,20 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 .ck-masthead {
   position: relative;
   border-block: 1px solid var(--ck-hairline);
-  background: rgb(var(--ck-carbon));
+  background: rgb(var(--ck-surface));
 }
 
 .ck-masthead::after {
   position: absolute;
   inset: 0 auto 0 0;
   inline-size: 2px;
-  background: rgb(var(--ck-amber) / 0.68);
+  background: rgb(var(--ck-warm) / 0.68);
   content: "";
   pointer-events: none;
 }
 
 .ck-masthead[data-accent="aqua"]::after {
-  background: rgb(var(--ck-sage) / 0.68);
+  background: rgb(var(--ck-secondary) / 0.68);
 }
 
 .ck-masthead--compact .ck-masthead-content {
@@ -228,7 +224,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
   padding-inline: 0;
   border-color: transparent;
   background: transparent;
-  color: var(--ck-button-paper);
+  color: rgb(var(--ck-accent));
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
@@ -268,7 +264,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 }
 
 .ck-access-aside {
-  background: rgb(var(--ck-ink));
+  background: rgb(var(--ck-background));
 }
 
 .ck-account-screen {
@@ -376,7 +372,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
   overflow: hidden;
   border: 1px solid var(--ck-hairline);
   border-radius: var(--ck-control-radius);
-  background: rgb(var(--ck-ink) / 0.72);
+  background: rgb(var(--ck-background) / 0.72);
 }
 
 .dashboard-snapshot-fact {
@@ -433,8 +429,8 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 .ck-access-mark::after {
   position: absolute;
   inset: -1px;
-  border-inline-start: 2px solid rgb(var(--ck-amber));
-  border-block-start: 2px solid rgb(var(--ck-amber));
+  border-inline-start: 2px solid rgb(var(--ck-warm));
+  border-block-start: 2px solid rgb(var(--ck-warm));
   inline-size: 13px;
   block-size: 13px;
   content: "";
@@ -470,7 +466,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 }
 
 .ck-home-copy .ck-button--secondary:not(:hover) {
-  background: rgb(var(--ck-shadow) / 0.32);
+  background: rgb(var(--ck-raised) / 0.84);
 }
 
 .ck-home-copy .ck-button:focus-visible,
@@ -491,7 +487,7 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 .ck-home-page .ck-home-console > :first-child {
   background:
     repeating-linear-gradient(90deg, transparent 0 23px, rgb(var(--ck-line) / 0.055) 23px 24px),
-    linear-gradient(100deg, rgb(var(--ck-accent) / 0.115), rgb(var(--ck-ink) / 0.65));
+    linear-gradient(100deg, rgb(var(--ck-accent) / 0.115), rgb(var(--ck-background) / 0.65));
 }
 
 .ck-editor {
@@ -512,16 +508,16 @@ body:has(.ck-home-page) .ck-button--primary:active:not(:disabled) {
 .ck-rail {
   border: 1px solid var(--ck-hairline);
   border-radius: var(--ck-panel-radius);
-  background: rgb(var(--ck-carbon));
+  background: rgb(var(--ck-surface));
 }
 
 body:has(.ck-home-page) .ck-rail {
-  background: linear-gradient(180deg, rgb(var(--ck-alloy) / 0.66), rgb(var(--ck-carbon)));
+  background: linear-gradient(180deg, rgb(var(--ck-raised) / 0.66), rgb(var(--ck-surface)));
 }
 
 .ck-code-toolbar {
   border-block-end: 1px solid var(--ck-hairline);
-  background: rgb(var(--ck-alloy) / 0.74);
+  background: rgb(var(--ck-raised) / 0.74);
 }
 
 @media (prefers-reduced-motion: reduce) {

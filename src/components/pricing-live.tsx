@@ -37,13 +37,13 @@ export function PricingEndpointStats({ endpoint }: { endpoint: string }) {
 
   return (
     <div className="mt-5 min-w-0 rounded-lg border border-line bg-ink/55 p-3 [overflow-wrap:anywhere] sm:p-4">
-      <p className="text-[11px] uppercase tracking-[0.15em] text-white/60">{stats.title}</p>
+      <p className="text-[11px] uppercase tracking-[0.15em] text-muted-ink">{stats.title}</p>
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-4 text-sm">
         {stats.items.map((item) => (
           <EndpointStat key={item.label} label={item.label} value={item.value} />
         ))}
       </dl>
-      <p className="mt-3 text-xs leading-5 text-white/60">
+      <p className="mt-3 text-xs leading-5 text-muted-ink">
         {stats.note}{metric?.lastRequestAt ? ` · Last request: ${new Date(metric.lastRequestAt).toLocaleDateString()}` : ""}
       </p>
     </div>
@@ -185,7 +185,7 @@ function metricEndpoint(endpoint: string) {
 function EndpointStat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="leading-5 text-white/65">{label}</dt>
+      <dt className="leading-5 text-muted-ink">{label}</dt>
       <dd className="mt-1 font-mono tabular-nums text-mint">{value}</dd>
     </div>
   );

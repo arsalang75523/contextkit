@@ -26,7 +26,7 @@ export function StatCard({
   };
 
   const iconStyles = {
-    default: "bg-white/[0.06] text-white/40",
+    default: "bg-white/[0.06] text-muted-ink",
     mint: "bg-mint/10 text-mint",
     aqua: "bg-aqua/10 text-aqua",
     amber: "bg-amber/10 text-amber",
@@ -42,7 +42,7 @@ export function StatCard({
     >
       <div className="flex items-start justify-between">
         <div className="space-y-3">
-          <p className="text-xs font-medium uppercase tracking-[0.15em] text-white/40">{label}</p>
+          <p className="text-xs font-medium uppercase tracking-[0.15em] text-muted-ink">{label}</p>
           <p className="text-2xl font-bold tracking-tight text-white">{value}</p>
           {(trend || trendLabel) && (
             <div className="flex items-center gap-1.5">
@@ -57,7 +57,7 @@ export function StatCard({
                 </span>
               )}
               {trend === "neutral" && trendLabel && (
-                <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-white/50">
+                <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-muted-ink">
                   {trendLabel}
                 </span>
               )}

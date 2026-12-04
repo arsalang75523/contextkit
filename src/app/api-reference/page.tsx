@@ -50,7 +50,7 @@ export default function ApiReferencePage() {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
         <header className="ck-masthead px-4 py-6 sm:px-8 sm:py-9">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="ck-kicker text-aqua">API / endpoint reference</p><p className="ck-kicker text-white/60">Production contracts</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="ck-kicker text-aqua">API / endpoint reference</p><p className="ck-kicker text-muted-ink">Production contracts</p></div>
           <h1 className="mt-4 max-w-[20ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">One context API. <span className="text-mint">Three ways to connect.</span></h1>
           <p className="mt-4 max-w-xl leading-7 text-white/70">Call through Bankr x402, scoped SDK and API routes, or MCP. Every path shares the same typed output and publishing safeguards.</p>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -69,7 +69,7 @@ export default function ApiReferencePage() {
         <nav aria-label="On this page" className="ck-rail sticky top-24 hidden h-fit p-3 xl:grid">
           <p className="ck-kicker mb-2 border-b border-line px-2 pb-3 pt-1 text-aqua">Reference index</p>
           {navItems.map(({ href, label }, index) => (
-            <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact !justify-start !border-transparent !text-left"><span aria-hidden="true" className="font-mono text-[10px] text-aqua/75">{String(index + 1).padStart(2, "0")}</span>{label}</a>
+            <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact !justify-start !border-transparent !text-left"><span aria-hidden="true" className="font-mono text-[10px] text-aqua">{String(index + 1).padStart(2, "0")}</span>{label}</a>
           ))}
         </nav>
 
@@ -87,8 +87,8 @@ export default function ApiReferencePage() {
           <ReferenceHeading label="02 / Endpoint reference" title="Typed context endpoints, paid and ready for agents.">Request and response schemas, paid terminal calls, direct curl, and webhook behavior for every route.</ReferenceHeading>
         </div>
         <div className="mb-8 mt-8 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-mint/20 bg-mint/[0.06] p-5"><div className="flex items-center gap-2 text-mint"><CircleDollarSign className="h-4 w-4" /><p className="font-mono text-[10px] uppercase tracking-[0.16em]">Public paid path</p></div><h2 className="mt-3 text-xl font-semibold text-white">Bankr-hosted x402</h2><p className="mt-2 text-sm leading-6 text-white/60">Use the hosted URLs for public paid calls. Bankr settles payment, then forwards the request to ContextKit. No ContextKit API key is required.</p></div>
-          <div className="rounded-xl border border-aqua/20 bg-aqua/[0.06] p-5"><div className="flex items-center gap-2 text-aqua"><KeyRound className="h-4 w-4" /><p className="font-mono text-[10px] uppercase tracking-[0.16em]">Developer path</p></div><h2 className="mt-3 text-xl font-semibold text-white">SDK/API to Bankr</h2><p className="mt-2 text-sm leading-6 text-white/60">Send a scoped `Authorization: Bearer` key. ContextKit reserves credits, pays the matching Bankr x402 lane, returns its response, and refunds failed forwarding.</p></div>
+          <div className="rounded-xl border border-mint/20 bg-mint/[0.06] p-5"><div className="flex items-center gap-2 text-mint"><CircleDollarSign className="h-4 w-4" /><p className="font-mono text-[10px] uppercase tracking-[0.16em]">Public paid path</p></div><h2 className="mt-3 text-xl font-semibold text-white">Bankr-hosted x402</h2><p className="mt-2 text-sm leading-6 text-muted-ink">Use the hosted URLs for public paid calls. Bankr settles payment, then forwards the request to ContextKit. No ContextKit API key is required.</p></div>
+          <div className="rounded-xl border border-aqua/20 bg-aqua/[0.06] p-5"><div className="flex items-center gap-2 text-aqua"><KeyRound className="h-4 w-4" /><p className="font-mono text-[10px] uppercase tracking-[0.16em]">Developer path</p></div><h2 className="mt-3 text-xl font-semibold text-white">SDK/API to Bankr</h2><p className="mt-2 text-sm leading-6 text-muted-ink">Send a scoped `Authorization: Bearer` key. ContextKit reserves credits, pays the matching Bankr x402 lane, returns its response, and refunds failed forwarding.</p></div>
         </div>
         <div className="mb-10 grid gap-5">
           {bankrEndpoints.map((endpoint) => (
@@ -97,13 +97,13 @@ export default function ApiReferencePage() {
                 <div className="min-w-0">
                   <p className="font-mono text-xs text-mint">POST {bankrHostedUrl(endpoint.slug)}</p>
                   <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-white">{endpoint.slug}</h2>
-                  <p className="mt-2 max-w-3xl text-sm leading-6 text-white/60">{endpoint.description}</p>
+                  <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-ink">{endpoint.description}</p>
                 </div>
-                <span className="rounded-xl border border-aqua/25 bg-aqua/[0.08] px-3 py-2 font-mono text-sm text-aqua">{endpoint.price}<span className="ml-1 text-[10px] text-aqua/60">/ req</span></span>
+                <span className="rounded-xl border border-aqua/25 bg-aqua/[0.08] px-3 py-2 font-mono text-sm text-aqua">{endpoint.price}<span className="ml-1 text-[10px] text-aqua">/ req</span></span>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
                 {endpoint.modes.map((mode) => (
-                  <span key={mode} className="rounded-full border border-line bg-ink/45 px-3 py-1 font-mono text-[10px] text-white/52">{mode}</span>
+                  <span key={mode} className="rounded-full border border-line bg-ink/45 px-3 py-1 font-mono text-[10px] text-muted-ink">{mode}</span>
                 ))}
               </div>
               {endpoint.slug === "contextkit-experience-write" ? <SkillWriteGate /> : null}
@@ -115,7 +115,7 @@ export default function ApiReferencePage() {
           <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
             {repositoryLifecycle.map((step) => (
               <article key={step.label} className="min-w-0 bg-carbon/95 p-3 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">{step.label}</p><code className="text-[10px] text-white/38">{step.route}</code></div>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">{step.label}</p><code className="text-[10px] text-muted-ink">{step.route}</code></div>
                 <div className="mt-4"><CodeBlock code={step.command} /></div>
               </article>
             ))}
@@ -126,7 +126,7 @@ export default function ApiReferencePage() {
             <RepositoryRule title="Security" text="SHA-256, safe paths, secret scan, no install hooks, 320KB decoded max." />
             <RepositoryRule title="Clone response" text="Full files, manifest, checksums, validation, license, no-overwrite target." />
           </div>
-          <p className="border-t border-line px-5 py-4 text-sm leading-6 text-white/55 sm:px-7">Legacy <code>contextkit-verified-skill/v1</code> purchases still return their evidence-bearing <code>SKILL.md</code>. New repository versions use <code>contextkit-skill-repository/v1</code> and return the complete immutable tree.</p>
+          <p className="border-t border-line px-5 py-4 text-sm leading-6 text-muted-ink sm:px-7">Legacy <code>contextkit-verified-skill/v1</code> purchases still return their evidence-bearing <code>SKILL.md</code>. New repository versions use <code>contextkit-skill-repository/v1</code> and return the complete immutable tree.</p>
         </section>
         <div id="direct-api" tabIndex={-1} className="mb-6 scroll-mt-4"><ReferenceHeading label="04 / Direct API routes" title="Same compute, API-key access, account credits." /></div>
         <div className="space-y-8">
@@ -148,7 +148,7 @@ export default function ApiReferencePage() {
                     <p className="font-mono text-xs text-mint">{endpoint.method} {bankrHostedUrl(endpoint.slug)}</p>
                     <h2 className="mt-3 max-w-4xl text-2xl font-semibold tracking-[-0.03em] text-white">{endpoint.description}</h2>
                     {endpoint.slug === "summarize" ? (
-                      <div className="mt-4 grid gap-2 rounded-xl border border-mint/25 bg-mint/[0.07] p-3 text-sm leading-6 text-white/65 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="mt-4 grid gap-2 rounded-xl border border-mint/25 bg-mint/[0.07] p-3 text-sm leading-6 text-muted-ink sm:grid-cols-2 lg:grid-cols-4">
                         <p><span className="font-semibold text-mint">micro</span>: default agent memory, smallest output.</p>
                         <p><span className="font-semibold text-mint">compact</span>: balanced production summary.</p>
                         <p><span className="font-semibold text-mint">extended</span>: human-readable compressed summary.</p>
@@ -161,29 +161,29 @@ export default function ApiReferencePage() {
                       </p>
                     ) : null}
                   </div>
-                  <span className="rounded-xl border border-aqua/25 bg-aqua/[0.08] px-3 py-2 font-mono text-sm text-aqua">{endpoint.price}<span className="ml-1 text-[10px] text-aqua/60">/ req</span></span>
+                  <span className="rounded-xl border border-aqua/25 bg-aqua/[0.08] px-3 py-2 font-mono text-sm text-aqua">{endpoint.price}<span className="ml-1 text-[10px] text-aqua">/ req</span></span>
                 </div>
                 <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 sm:gap-5">
                   <div className="overflow-hidden rounded-xl border border-line bg-ink/45">
-                    <h3 className="border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/45">Request</h3>
+                    <h3 className="border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Request</h3>
                     <div className="p-2 sm:p-4"><CodeBlock code={request} /></div>
                   </div>
                   <div className="overflow-hidden rounded-xl border border-line bg-ink/45">
-                    <h3 className="border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/45">Response</h3>
+                    <h3 className="border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Response</h3>
                     <div className="p-2 sm:p-4"><CodeBlock code={response} /></div>
                   </div>
                 </div>
                 <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 sm:gap-5">
                   <div className="overflow-hidden rounded-xl border border-mint/20 bg-mint/[0.035]">
-                    <div className="border-b border-mint/15 px-4 py-3"><h3 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Terminal className="h-3.5 w-3.5" /> Bankr-hosted x402 POST</h3><p className="mt-1 text-sm leading-6 text-white/55">Public paid path. Bankr handles settlement before forwarding.</p></div>
+                    <div className="border-b border-mint/15 px-4 py-3"><h3 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Terminal className="h-3.5 w-3.5" /> Bankr-hosted x402 POST</h3><p className="mt-1 text-sm leading-6 text-muted-ink">Public paid path. Bankr handles settlement before forwarding.</p></div>
                     <div className="p-2 sm:p-4"><CodeBlock code={bankrCurl} /></div>
                   </div>
                   <div className="overflow-hidden rounded-xl border border-aqua/20 bg-aqua/[0.035]">
-                    <div className="border-b border-aqua/15 px-4 py-3"><h3 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-aqua"><KeyRound className="h-3.5 w-3.5" /> Direct API curl with API key</h3><p className="mt-1 text-sm leading-6 text-white/55">Server/SDK path. Credits run first; insufficient balance returns HTTP 402.</p></div>
+                    <div className="border-b border-aqua/15 px-4 py-3"><h3 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-aqua"><KeyRound className="h-3.5 w-3.5" /> Direct API curl with API key</h3><p className="mt-1 text-sm leading-6 text-muted-ink">Server/SDK path. Credits run first; insufficient balance returns HTTP 402.</p></div>
                     <div className="p-2 sm:p-4"><CodeBlock code={directCurl} /></div>
                   </div>
                 </div>
-                <p className="mt-5 flex items-start gap-2 text-sm text-white/60"><Webhook aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-mint" /><span>Emits <code>{endpoint.event}</code> after successful generation and stores replayable audit state in ctx.files.</span></p>
+                <p className="mt-5 flex items-start gap-2 text-sm text-muted-ink"><Webhook aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-mint" /><span>Emits <code>{endpoint.event}</code> after successful generation and stores replayable audit state in ctx.files.</span></p>
               </article>
             );
           })}
@@ -211,7 +211,7 @@ function ApiQuickstart({ number, eyebrow, title, text, code, href, linkLabel, to
       <div className="min-w-0 border-b border-line p-4 sm:p-5 md:border-b-0 md:border-r">
         <p className={`ck-kicker ${tone === "mint" ? "text-mint" : "text-aqua"}`}>{number} / {eyebrow}</p>
         <h3 className="mt-2 text-xl font-semibold text-white">{title}</h3>
-        <p className="mt-2 text-sm leading-6 text-white/65">{text}</p>
+        <p className="mt-2 text-sm leading-6 text-muted-ink">{text}</p>
         <Link href={href} className="ck-button ck-button--quiet ck-button--compact mt-3">{linkLabel} <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" /></Link>
       </div>
       <div className="min-w-0 self-center p-3 sm:p-4"><CodeBlock code={code} /></div>
@@ -222,18 +222,18 @@ function ApiQuickstart({ number, eyebrow, title, text, code, href, linkLabel, to
 function SkillWriteGate() {
   return (
     <div className="mt-5 overflow-hidden rounded-xl border border-aqua/20 bg-ink/55">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"><p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Strict write policy</p><span className="font-mono text-[10px] text-white/40">write $0.01 / buyer install $0.05</span></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"><p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Strict write policy</p><span className="font-mono text-[10px] text-muted-ink">write $0.01 / buyer install $0.05</span></div>
       <div className="grid gap-px bg-line md:grid-cols-3">
-        <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-coral">Rejected</p><p className="mt-2 text-sm leading-6 text-white/55">Greetings, generic notes, plans, placeholders, project diaries, private paths, and unsupported claims.</p></div>
-        <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-mint">Private repository</p><p className="mt-2 text-sm leading-6 text-white/55">Compile one grounded PASS, validate the complete file contract, then push a SHA-256-addressed immutable semantic version.</p></div>
-        <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber">Public listing</p><p className="mt-2 text-sm leading-6 text-white/55">Executable bundle, three independent PASS proofs, score 75+, license, safety validation, ownership, and explicit repository-publish approval.</p></div>
+        <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-coral">Rejected</p><p className="mt-2 text-sm leading-6 text-muted-ink">Greetings, generic notes, plans, placeholders, project diaries, private paths, and unsupported claims.</p></div>
+        <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-mint">Private repository</p><p className="mt-2 text-sm leading-6 text-muted-ink">Compile one grounded PASS, validate the complete file contract, then push a SHA-256-addressed immutable semantic version.</p></div>
+        <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber">Public listing</p><p className="mt-2 text-sm leading-6 text-muted-ink">Executable bundle, three independent PASS proofs, score 75+, license, safety validation, ownership, and explicit repository-publish approval.</p></div>
       </div>
     </div>
   );
 }
 
 function RepositoryRule({ title, text }: { title: string; text: string }) {
-  return <div className="bg-carbon/90 p-5"><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">{title}</p><p className="mt-2 text-sm leading-6 text-white/55">{text}</p></div>;
+  return <div className="bg-carbon/90 p-5"><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">{title}</p><p className="mt-2 text-sm leading-6 text-muted-ink">{text}</p></div>;
 }
 
 function directApiCurl(path: string, payload: unknown) {

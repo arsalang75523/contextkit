@@ -110,7 +110,7 @@ export default function DemoPage() {
               </button>
             } />
             <div>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/55"><label htmlFor="demo-conversation">Conversation text</label><span>{messages.length} messages</span></div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink"><label htmlFor="demo-conversation">Conversation text</label><span>{messages.length} messages</span></div>
               <textarea id="demo-conversation" value={text} onChange={(event) => setText(event.target.value)} wrap="soft" className="ck-field ck-editor block h-72 w-full min-w-0 resize-y overflow-y-auto p-3 font-mono text-base leading-7 [overflow-wrap:anywhere] sm:h-[32.5rem] sm:p-4 lg:text-sm" />
             </div>
             <button type="button" onClick={runDemo} disabled={isRunning} className="ck-button ck-button--primary w-full">
@@ -131,13 +131,13 @@ export default function DemoPage() {
 
             <div className="ck-console mt-5 p-4">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm [overflow-wrap:anywhere]">
-                <span className="text-white/55">Compression reduction</span>
+                <span className="text-muted-ink">Compression reduction</span>
                 <span className="font-semibold text-mint">{reduction}%</span>
               </div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
                 <div className="h-full rounded-full bg-mint transition-all" style={{ width: `${Math.min(100, Math.max(0, reduction))}%` }} />
               </div>
-              <p className="mt-3 text-xs text-white/45">
+              <p className="mt-3 text-xs text-muted-ink">
                 Quota: {result?.quota?.used ?? 0}/{result?.quota?.limit ?? 3} used today. Remaining: {result?.quota?.remaining ?? 3}.
               </p>
             </div>
@@ -152,12 +152,12 @@ export default function DemoPage() {
                 <Panel title={`${outputNames[output]} output`} value={outputText} />
               </div>
               <div>
-                <h2 className="mb-3 text-sm uppercase tracking-[0.18em] text-white/45">Run every endpoint</h2>
-                <p className="mb-3 text-sm leading-6 text-white/55">
+                <h2 className="mb-3 text-sm uppercase tracking-[0.18em] text-muted-ink">Run every endpoint</h2>
+                <p className="mb-3 text-sm leading-6 text-muted-ink">
                   Bankr-hosted x402 commands use <code>contextkit-core</code> for all core modes. Verified skill compilation, search, and purchase use the three MCP V2 registry lanes.
                 </p>
                 <Panel title="Full pipeline command" value={allEndpointsCommand} />
-                <p className="mt-3 text-xs leading-5 text-white/40">
+                <p className="mt-3 text-xs leading-5 text-muted-ink">
                   For single-endpoint commands, use the Playground or API reference. This demo keeps one copy of the full pipeline command to avoid repeated endpoint blocks.
                 </p>
               </div>
@@ -188,7 +188,7 @@ function Spinner() {
 function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return (
     <div className="min-w-0 bg-ink/70 p-3 [overflow-wrap:anywhere] sm:p-4">
-      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">
+      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-ink">
         <span className="shrink-0 text-mint">{icon}</span> {label}
       </div>
       <p className="mt-2 text-xl font-semibold tabular-nums tracking-[-0.025em] text-white">{value}</p>
@@ -199,7 +199,7 @@ function Metric({ icon, label, value }: { icon: ReactNode; label: string; value:
 function Panel({ title, value }: { title: string; value: string }) {
   return (
     <div className="min-w-0 rounded-xl border border-line bg-ink/45">
-      <h2 className="border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55 sm:px-4">{title}</h2>
+      <h2 className="border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink sm:px-4">{title}</h2>
       <div className="p-3 sm:p-4"><CodeBlock code={value} /></div>
     </div>
   );

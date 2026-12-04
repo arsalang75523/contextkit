@@ -11,7 +11,7 @@ export function MobileDocToc({ items }: { items: readonly { href: string; label:
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint [&::-webkit-details-marker]:hidden">
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span>On this page</span>
-          <span className="font-mono text-xs font-normal text-white/55">{items.length} sections</span>
+          <span className="font-mono text-xs font-normal text-muted-ink">{items.length} sections</span>
         </span>
         <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-mint group-open:rotate-180" />
       </summary>

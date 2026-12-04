@@ -157,7 +157,7 @@ export default function ExamplesPage() {
   return (
     <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section eyebrow="Agent Example Reference" title="Copy-paste ContextKit calls for crawlers and builders.">
-        <p className="max-w-3xl text-sm leading-7 text-white/62">
+        <p className="max-w-3xl text-sm leading-7 text-muted-ink">
           This page is intentionally hidden from the main nav and kept available for agents, crawlers, SDK users, and API evaluators. The repository examples follow the exact V1 lifecycle: compile, validate, push, explicit publish, search or inspect, then paid clone.
         </p>
 
@@ -197,5 +197,5 @@ function ExampleCard({ title, code }: { title: string; code: string }) {
 }
 
 function RepositoryFact({ title, text }: { title: string; text: string }) {
-  return <div className="ck-heading-frame p-4"><p className="ck-kicker text-mint">{title}</p><p className="mt-2 text-sm leading-6 text-white/65">{text}</p></div>;
+  return <div className="ck-heading-frame p-4"><p className="ck-kicker text-mint">{title}</p><p className="mt-2 text-sm leading-6 text-muted-ink">{text}</p></div>;
 }

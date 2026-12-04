@@ -30,7 +30,7 @@ export function CodeBlock({ code }: { code: string }) {
     <div className="ck-console min-w-0 max-w-full overflow-hidden">
       <div className="ck-code-toolbar flex flex-wrap items-center justify-end gap-x-2 px-2 sm:px-3">
         <span aria-hidden="true" className="ck-kicker mr-auto pl-1 text-mint">Snippet</span>
-        <span role="status" className="pl-2 text-xs text-white/60">
+        <span role="status" className="pl-2 text-xs text-muted-ink">
           {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy manually" : ""}
         </span>
         <button

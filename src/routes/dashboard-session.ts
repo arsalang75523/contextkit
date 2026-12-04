@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { zValidator } from "@hono/zod-validator";
 import { ApiKeyService } from "@/services/api-key-service";
 import { AccountService } from "@/services/account-service";
-import { GoogleCallbackError, isMcpReturnTo, SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
+import { GoogleCallbackError, SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
+import { accountAccessHref, accountDestination } from "@/lib/account-access";
 import { z } from "zod";
 import { AnalyticsService } from "@/services/analytics-service";
 import { ContextService } from "@/services/context-service";
@@ -18,7 +20,13 @@ import type { AppBindings } from "@/types/bindings";
 import type { ConversationMessage, ConversationRequest } from "@/types/api";
 
 export const dashboardSessionRoutes = new Hono<AppBindings>();
-const socialIntent = z.enum(["login", "signup"]).optional();
+const socialIntent = z.enum(["login", "signup"]).default("login");
+const walletChallengeInput = z.object({
+  address: z.string().max(42), intent: socialIntent, returnTo: z.string().max(4096).optional()
+}).strict();
+const walletVerifyInput = z.object({
+  challengeId: z.string().max(128), signature: z.string().max(132)
+}).strict();
 const profileUpdate = z.object({
   name: z.string().trim().min(1).max(80).regex(/^[^\x00-\x1f\x7f]+$/).optional(),
   company: z.string().trim().max(120).regex(/^[^\x00-\x1f\x7f]*$/).optional()
@@ -26,24 +34,29 @@ const profileUpdate = z.object({
 
 dashboardSessionRoutes.onError((error, c) => {
   if (error instanceof GoogleCallbackError) {
-    const path = error.intent === "signup" ? "/dashboard/signup" : "/dashboard/login";
-    const query = new URLSearchParams({ authError: googleCallbackErrorCode(error.cause) });
-    if (isMcpReturnTo(error.returnTo)) query.set("returnTo", error.returnTo);
-    return c.redirect(`${path}?${query}`);
+    const target = error.returnTo === accountDestination(error.intent) ? undefined : error.returnTo;
+    const href = accountAccessHref(error.intent, target);
+    return c.redirect(`${href}${href.includes("?") ? "&" : "?"}authError=${googleCallbackErrorCode(error.cause)}`);
   }
   if (error instanceof SocialAuthError) {
     return c.json({ error: { code: error.code, message: error.code.replaceAll("_", " "), requestId: c.get("requestId") } }, error.status);
   }
   if (!c.req.path.includes("/dashboard/auth/")) throw error;
+  if (error instanceof HTTPException && error.status === 400) return invalidAuthInput(c);
   console.error("Social authentication failed", error.name);
   return c.json({ error: { code: "auth_unavailable", message: "Authentication is temporarily unavailable." } }, 503);
 });
+
+function invalidAuthInput(c: Context<AppBindings>) {
+  return c.json({ error: { code: "invalid_auth_input", message: "Invalid authentication request.", requestId: c.get("requestId") } }, 400);
+}
 
 function googleCallbackErrorCode(error: unknown) {
   if (error instanceof SocialAuthError) {
     switch (error.code) {
       case "google_authorization_denied":
       case "social_account_not_found":
+      case "social_account_exists":
         return error.code;
       case "invalid_challenge":
       case "challenge_used":
@@ -73,52 +86,60 @@ dashboardSessionRoutes.get("/dashboard/auth/google", async (c) => {
   if (limited) return limited;
   const intent = socialIntent.safeParse(c.req.query("intent"));
   if (!intent.success) throw new SocialAuthError("invalid_auth_intent", 400);
-  const result = await new SocialAuthService(c.env ?? {}).startGoogle(socialRequestOrigin(c), c.req.query("returnTo"), intent.data);
-  setAuthCookie(c, "ck_google_auth", result.browser, "Lax");
+  const returnTo = accountDestination(intent.data, c.req.query("returnTo"));
+  const result = await new SocialAuthService(c.env ?? {}).startGoogle(socialRequestOrigin(c), returnTo, intent.data)
+    .catch((error) => { throw new GoogleCallbackError(intent.data, returnTo, error); });
+  setAuthCookie(c, `ck_google_auth_${result.state}`, result.browser, "Lax");
   return c.redirect(result.url);
 });
 
 dashboardSessionRoutes.get("/dashboard/auth/google/callback", async (c) => {
   const limited = await authActionRateLimit(c, "google-callback", 30, 15 * 60);
   if (limited) return limited;
-  const browser = readAuthCookie(c, "ck_google_auth");
-  setAuthCookie(c, "ck_google_auth", "", "Lax", 0);
+  const state = c.req.query("state") ?? "";
+  const cookie = /^[A-Za-z0-9_-]{43}$/.test(state) ? `ck_google_auth_${state}` : undefined;
+  const browser = cookie ? readAuthCookie(c, cookie) : "";
+  if (cookie && browser) setAuthCookie(c, cookie, "", "Lax", 0);
   const result = await new SocialAuthService(c.env ?? {}).finishGoogle(
-    socialRequestOrigin(c), c.req.query("state") ?? "", c.req.query("code") ?? "", browser, Boolean(c.req.query("error"))
+    socialRequestOrigin(c), state, c.req.query("code") ?? "", browser, Boolean(c.req.query("error"))
   );
   try {
     const accounts = new AccountService(c.env ?? {});
+    const session = await accounts.createSession(result.account.id);
     await accounts.revokeSession(readSessionId(c));
-    setSessionCookie(c, await accounts.createSession(result.account.id));
+    // The first dashboard navigation follows a top-level redirect from Google.
+    setSessionCookie(c, session, "Lax");
   } catch (error) {
-    if (result.intent) throw new GoogleCallbackError(result.intent, result.returnTo, error);
-    throw error;
+    throw new GoogleCallbackError(result.intent, result.returnTo, error);
   }
   return c.redirect(result.returnTo);
 });
 
-dashboardSessionRoutes.post("/dashboard/auth/wallet/challenge", zValidator("json", z.object({ address: z.string().max(42), intent: socialIntent }).strict()), async (c) => {
+dashboardSessionRoutes.post("/dashboard/auth/wallet/challenge", zValidator("json", walletChallengeInput, (result, c: Context<AppBindings>) => {
+  if (!result.success) return invalidAuthInput(c);
+}), async (c) => {
   const origin = requireDashboardMutationOrigin(c);
   const limited = await authActionRateLimit(c, "wallet-challenge", 20, 15 * 60);
   if (limited) return limited;
-  const { address, intent } = c.req.valid("json");
-  const result = await new SocialAuthService(c.env ?? {}).walletChallenge(origin, address, readAuthCookie(c, "ck_wallet_auth"), intent);
+  const { address, intent, returnTo } = c.req.valid("json");
+  const result = await new SocialAuthService(c.env ?? {}).walletChallenge(origin, address, readAuthCookie(c, "ck_wallet_auth"), intent, returnTo);
   setAuthCookie(c, "ck_wallet_auth", result.browser, "Strict");
   return c.json({ challengeId: result.challengeId, message: result.message });
 });
 
-dashboardSessionRoutes.post("/dashboard/auth/wallet/verify", zValidator("json", z.object({
-  challengeId: z.string().max(128), signature: z.string().max(132)
-}).strict()), async (c) => {
+dashboardSessionRoutes.post("/dashboard/auth/wallet/verify", zValidator("json", walletVerifyInput, (result, c: Context<AppBindings>) => {
+  if (!result.success) return invalidAuthInput(c);
+}), async (c) => {
   const origin = requireDashboardMutationOrigin(c);
   const limited = await authActionRateLimit(c, "wallet-verify", 30, 15 * 60);
   if (limited) return limited;
   const input = c.req.valid("json");
   const { account, returnTo } = await new SocialAuthService(c.env ?? {}).verifyWallet(origin, input.challengeId, input.signature, readAuthCookie(c, "ck_wallet_auth"));
   const accounts = new AccountService(c.env ?? {});
+  const session = await accounts.createSession(account.id);
   await accounts.revokeSession(readSessionId(c));
   setAuthCookie(c, "ck_wallet_auth", "", "Strict", 0);
-  setSessionCookie(c, await accounts.createSession(account.id));
+  setSessionCookie(c, session);
   return c.json({ ok: true, account, returnTo });
 });
 
@@ -605,9 +626,9 @@ function readSessionId(c: Context<AppBindings>) {
     ?.slice("ck_session=".length);
 }
 
-function setSessionCookie(c: Context<AppBindings>, sessionId: string) {
+function setSessionCookie(c: Context<AppBindings>, sessionId: string, sameSite: "Lax" | "Strict" = "Strict") {
   const secure = new URL(c.req.url).protocol === "https:" ? "; Secure" : "";
-  c.header("Set-Cookie", `ck_session=${sessionId}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=43200`, { append: true });
+  c.header("Set-Cookie", `ck_session=${sessionId}; HttpOnly${secure}; SameSite=${sameSite}; Path=/; Max-Age=43200`, { append: true });
 }
 
 function clearSessionCookie(c: Context<AppBindings>) {

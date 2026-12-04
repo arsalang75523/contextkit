@@ -104,7 +104,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
         <aside className="dashboard-sidebar ck-rail hidden max-h-full self-start overflow-y-auto lg:block">
           <div className="flex items-center gap-2.5 border-b border-line px-4 py-4">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-amber/30 bg-amber/10 text-amber"><LayoutGrid aria-hidden="true" className="h-4 w-4" /></span>
-            <span><span className="ck-kicker block text-mint/80">Control panel</span><span className="block font-display text-sm font-bold tracking-tight">Workspace</span></span>
+            <span><span className="ck-kicker block text-mint">Control panel</span><span className="block font-display text-sm font-bold tracking-tight">Workspace</span></span>
           </div>
           <DashboardNavigation view={view} />
           <DashboardMenuFooter />
@@ -112,8 +112,8 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
 
         <div className="flex min-h-0 min-w-0 flex-col">
           <div className="ck-rail relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
-            <div className="hidden min-w-0 items-center gap-2 text-sm text-white/65 lg:flex">
-              <span className="ck-kicker">Workspace</span><ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-mint/60" /><span className="font-semibold text-white">{current.label}</span>
+            <div className="hidden min-w-0 items-center gap-2 text-sm text-muted-ink lg:flex">
+              <span className="ck-kicker">Workspace</span><ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-mint" /><span className="font-semibold text-white">{current.label}</span>
             </div>
             <div className="contents lg:hidden">
               <details ref={sections} className="group relative z-10" onKeyDown={(event) => {
@@ -123,7 +123,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
                 }
               }}>
                 <summary ref={trigger} className="ck-button ck-button--secondary ck-button--compact cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                  <Menu aria-hidden="true" className="h-4 w-4 text-mint" /> Sections <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-white/55 group-open:rotate-180" />
+                  <Menu aria-hidden="true" className="h-4 w-4 text-mint" /> Sections <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted-ink group-open:rotate-180" />
                 </summary>
                 <div className="ck-surface absolute left-0 top-full mt-2 max-h-[65dvh] w-56 max-w-[calc(100vw-3rem)] overflow-y-auto">
                   <DashboardNavigation view={view} onNavigate={(item) => {
@@ -138,7 +138,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
             {identity ? (
               <Link href="/dashboard/profile" scroll={false} aria-label={`Signed in as ${identity.label}`} aria-current={view === "profile" ? "page" : undefined} className="flex min-h-11 min-w-0 max-w-full flex-1 items-center justify-end gap-1.5 rounded-xl px-1 text-right transition hover:bg-mint/[0.06] sm:flex-none sm:gap-2 sm:px-1.5">
                 <div className="min-w-0">
-                  <span className="hidden text-[11px] text-white/65 min-[385px]:block">Signed in as</span>
+                  <span className="hidden text-[11px] text-muted-ink min-[385px]:block">Signed in as</span>
                   <span className="block max-w-[18rem] text-xs font-semibold leading-tight text-white [overflow-wrap:anywhere] sm:text-sm">{identity.label}</span>
                 </div>
                 <AccountAvatar identity={identity} />
@@ -148,7 +148,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
                 {session.status === "api-key" && view !== "profile" ? "API key session" : "Sign in"}
               </Link>
             ) : (
-              <span className="px-2 text-xs text-white/65" role="status">{session.status === "loading" ? "Checking session…" : "Session unavailable"}</span>
+              <span className="px-2 text-xs text-muted-ink" role="status">{session.status === "loading" ? "Checking session…" : "Session unavailable"}</span>
             )}
           </div>
 
@@ -185,7 +185,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
 
 function DashboardMenuFooter() {
   return <div className="border-t border-line px-4 pb-3">
-    <Link href="/docs" className="flex min-h-11 items-center justify-between text-sm text-white/65 transition hover:text-mint">Documentation <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
+    <Link href="/docs" className="flex min-h-11 items-center justify-between text-sm text-muted-ink transition hover:text-mint">Documentation <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
     <CookiePreferencesButton />
   </div>;
 }
@@ -198,7 +198,7 @@ function DashboardNavigation({ view, onNavigate }: {
     <nav aria-label="Dashboard sections" className="grid gap-3 p-2.5">
       {groups.map((group) => (
         <div key={group.label}>
-          <p className="ck-kicker mb-1 px-2 text-white/60">{group.label}</p>
+          <p className="ck-kicker mb-1 px-2 text-muted-ink">{group.label}</p>
           <ul className="grid gap-0.5">
             {group.views.map((item) => {
               const { label, icon: Icon } = dashboardSections[item];

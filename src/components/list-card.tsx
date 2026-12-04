@@ -34,7 +34,7 @@ export function ListCardHeader({
     <div className="flex items-center justify-between border-b border-line px-5 py-4">
       <div>
         <h3 className="text-sm font-semibold text-white">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-xs text-white/40">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-xs text-muted-ink">{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -44,7 +44,7 @@ export function ListCardHeader({
 export function ListCardEmpty({ message }: { message: string }) {
   return (
     <div className="px-5 py-12 text-center">
-      <p className="text-sm text-white/35">{message}</p>
+      <p className="text-sm text-muted-ink">{message}</p>
     </div>
   );
 }

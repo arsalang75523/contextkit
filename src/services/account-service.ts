@@ -29,6 +29,12 @@ export class SocialAccountNotFoundError extends Error {
   }
 }
 
+export class SocialAccountExistsError extends Error {
+  constructor() {
+    super("social_account_exists");
+  }
+}
+
 export class AccountService {
   private readonly kv: AppKV;
 
@@ -259,16 +265,17 @@ export class AccountService {
 
   // Identity accounts deliberately have no password or email index. Linking an
   // existing password account requires a separate, authenticated linking flow.
-  async socialLogin(identity: SocialIdentity, intent?: SocialAuthIntent) {
+  async socialLogin(identity: SocialIdentity, intent: SocialAuthIntent) {
     const id = `acct_${await sha256(`social-v1:${identity.provider}:${identity.subject}`)}`;
     const existing = await this.kv.get<AccountRecord>(`account:${id}`);
     if (existing) {
       if (existing.identity?.provider !== identity.provider || existing.identity.subject !== identity.subject) {
         throw new Error("identity_mismatch");
       }
+      if (intent === "signup") throw new SocialAccountExistsError();
       return this.toPublicAccount(existing);
     }
-    if (intent === "login") throw new SocialAccountNotFoundError();
+    if (intent !== "signup") throw new SocialAccountNotFoundError();
     const account: AccountRecord = {
       id,
       email: identity.email ? normalizeEmail(identity.email) : "",
@@ -281,7 +288,7 @@ export class AccountService {
       identity: { provider: identity.provider, subject: identity.subject },
       ...(identity.provider === "wallet" ? { walletAddress: identity.subject } : {})
     };
-    await this.kv.set(`account:${id}`, account);
+    if (!await this.kv.insertIfAbsent(`account:${id}`, account)) throw new SocialAccountExistsError();
     return publicAccount(account);
   }
 
