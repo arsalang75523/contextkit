@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowUpRight, BarChart3, ChevronDown, ChevronRight, CircleGauge, CreditCard, KeyRound, LayoutGrid, Menu, RefreshCw, Store, UserRound, Wallet, Webhook } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, ChevronDown, ChevronRight, CircleGauge, CreditCard, KeyRound, LayoutGrid, LoaderCircle, LogOut, Menu, RefreshCw, Store, UserRound, Wallet, Webhook } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { accountIdentity, type DashboardSession } from "@/components/dashboard-identity";
 import { CookiePreferencesButton } from "@/components/cookie-consent";
@@ -32,12 +32,15 @@ export function dashboardHref(view: DashboardViewName) {
   return view === "overview" ? "/dashboard" : `/dashboard/${view}`;
 }
 
-export function DashboardWorkspace({ view, session, onRefresh, refreshing, children }: {
+export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLogout, signingOut, logoutError, children }: {
   view: DashboardViewName;
   session: DashboardSession;
   onRefresh: () => void;
   refreshing: boolean;
-  children: (heading: ReactNode) => ReactNode;
+  onLogout: () => void;
+  signingOut: boolean;
+  logoutError: boolean;
+  children: ReactNode;
 }) {
   const current = dashboardSections[view];
   const identity = session.status === "account" ? accountIdentity(session.account) : null;
@@ -135,21 +138,26 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
                 </div>
               </details>
             </div>
-            {identity ? (
-              <Link href="/dashboard/profile" scroll={false} aria-label={`Signed in as ${identity.label}`} aria-current={view === "profile" ? "page" : undefined} className="flex min-h-11 min-w-0 max-w-full flex-1 items-center justify-end gap-1.5 rounded-xl px-1 text-right transition hover:bg-mint/[0.06] sm:flex-none sm:gap-2 sm:px-1.5">
-                <div className="min-w-0">
-                  <span className="hidden text-[11px] text-muted-ink min-[385px]:block">Signed in as</span>
-                  <span className="block max-w-[18rem] text-xs font-semibold leading-tight text-white [overflow-wrap:anywhere] sm:text-sm">{identity.label}</span>
-                </div>
-                <AccountAvatar identity={identity} />
-              </Link>
-            ) : session.status === "signed-out" || session.status === "api-key" ? (
-              <Link href={session.status === "api-key" && view !== "profile" ? "/dashboard/profile" : "/dashboard/login"} scroll={session.status !== "api-key" || view === "profile"} className={quietButton}>
-                {session.status === "api-key" && view !== "profile" ? "API key session" : "Sign in"}
-              </Link>
+            {identity || session.status === "api-key" ? (
+              <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:flex-none sm:gap-2">
+                <Link href="/dashboard/profile" scroll={false} aria-label={identity ? `Signed in as ${identity.label}` : undefined} aria-current={view === "profile" ? "page" : undefined} className="flex min-h-11 min-w-0 items-center justify-end gap-1.5 rounded-xl px-1 text-right transition hover:bg-mint/[0.06] sm:gap-2 sm:px-1.5">
+                  <div className="min-w-0">
+                    {identity ? <span className="hidden text-[11px] text-muted-ink min-[385px]:block">Signed in as</span> : null}
+                    <span className="block max-w-[18rem] truncate text-xs font-semibold leading-tight text-white sm:text-sm">{identity?.label ?? "API key session"}</span>
+                  </div>
+                  {identity ? <AccountAvatar identity={identity} /> : null}
+                </Link>
+                <button type="button" onClick={onLogout} disabled={signingOut} aria-label={signingOut ? "Logging out…" : "Log out"} title="Log out" className={`${quietButton} ck-button--compact min-w-[2.75rem] shrink-0 hover:!border-coral/55 hover:!bg-coral/[0.06]`}>
+                  {signingOut ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin text-coral motion-reduce:animate-none" /> : <LogOut aria-hidden="true" className="h-4 w-4 text-coral" />}
+                  <span className="hidden min-[440px]:inline">{signingOut ? "Logging out…" : "Log out"}</span>
+                </button>
+              </div>
+            ) : session.status === "signed-out" ? (
+              <Link href="/dashboard/login" className={quietButton}>Sign in</Link>
             ) : (
               <span className="px-2 text-xs text-muted-ink" role="status">{session.status === "loading" ? "Checking session…" : "Session unavailable"}</span>
             )}
+            {logoutError ? <p role="alert" className="basis-full border-t border-coral/25 pt-2 text-xs text-coral">Couldn’t log out. Please try again.</p> : null}
           </div>
 
           <div
@@ -160,21 +168,20 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, child
             onScroll={(event) => { scrollPositions.current[view] = event.currentTarget.scrollTop; }}
             className="dashboard-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint"
           >
-            <div ref={scrollContent} className="flow-root min-w-0">
-              {children(
-                <header className="ck-heading-frame dashboard-intro relative isolate">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <current.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-amber sm:h-5 sm:w-5" />
-                    <h1 id="dashboard-view-title" className="min-w-0 text-[clamp(1.6rem,4vw,2.85rem)] font-bold leading-none tracking-[-0.045em] text-white">{current.label}</h1>
-                  </div>
-                  {view !== "profile" ? (
-                    <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Refresh data" className={`${quietButton} ck-button--compact shrink-0`}>
-                      <RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh"}
-                    </button>
-                  ) : null}
-                  <p className="col-span-full max-w-xl text-sm leading-5 text-white/70">{current.description}</p>
-                </header>
-              )}
+            <div ref={scrollContent} className="grid min-w-0 grid-cols-1 items-start gap-3 pb-5 pt-2.5 sm:gap-4 sm:pt-4">
+              <header className="ck-heading-frame dashboard-intro relative isolate">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <current.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-amber sm:h-5 sm:w-5" />
+                  <h1 id="dashboard-view-title" className="min-w-0 text-[clamp(1.6rem,4vw,2.85rem)] font-bold leading-none tracking-[-0.045em] text-white">{current.label}</h1>
+                </div>
+                {view !== "profile" ? (
+                  <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Refresh data" className={`${quietButton} ck-button--compact shrink-0`}>
+                    <RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh"}
+                  </button>
+                ) : null}
+                <p className="col-span-full max-w-xl text-sm leading-5 text-white/70">{current.description}</p>
+              </header>
+              {children}
             </div>
           </div>
         </div>

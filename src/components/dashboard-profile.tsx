@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Building2, CalendarDays, KeyRound, LockKeyhole, LogOut, Mail, Pencil, ShieldCheck, UserRound, Wallet } from "lucide-react";
+import { ArrowRight, Building2, CalendarDays, KeyRound, LockKeyhole, Mail, Pencil, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { accountIdentity, type DashboardSession } from "@/components/dashboard-identity";
 
@@ -18,12 +18,10 @@ export function AccountAvatar({ identity, large = false }: { identity: ReturnTyp
   );
 }
 
-export function DashboardProfile({ session, onRetry, onLogout, onSave, signingOut }: {
+export function DashboardProfile({ session, onRetry, onSave }: {
   session: DashboardSession;
   onRetry: () => void;
-  onLogout: () => void;
   onSave: (changes: ProfileChanges) => Promise<void>;
-  signingOut: boolean;
 }) {
   if (session.status === "loading") {
     return (
@@ -48,7 +46,6 @@ export function DashboardProfile({ session, onRetry, onLogout, onSave, signingOu
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {failed ? <button type="button" onClick={onRetry} className={secondaryButton}>Retry</button> : <Link href="/dashboard/login" className={secondaryButton}>Sign in <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}
-          {keySession ? <button type="button" onClick={onLogout} disabled={signingOut} className={secondaryButton}>{signingOut ? "Signing out…" : "Sign out"}</button> : null}
         </div>
       </section>
     );
@@ -85,7 +82,6 @@ export function DashboardProfile({ session, onRetry, onLogout, onSave, signingOu
           </dl>
           <div className="flex flex-wrap gap-2 border-t border-line p-4 sm:px-5">
             <Link href="/dashboard/keys" scroll={false} className={secondaryButton}><KeyRound aria-hidden="true" className="h-4 w-4" /> API keys</Link>
-            <button type="button" onClick={onLogout} disabled={signingOut} className={secondaryButton}><LogOut aria-hidden="true" className="h-4 w-4" /> {signingOut ? "Signing out…" : "Sign out"}</button>
           </div>
         </section>
       </div>

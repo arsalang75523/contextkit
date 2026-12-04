@@ -1,18 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, CheckCircle2, ChevronDown, CircleGauge, Eye, EyeOff, KeyRound, LockKeyhole, PackageCheck, Star, Store, Zap } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
-import { accountIdentity, dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
+import { dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
 import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-profile";
-import { DashboardDetails, DashboardFirstView } from "@/components/dashboard-first-view";
+import { DashboardDetails } from "@/components/dashboard-details";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
 import { WalletCreditCheckout, type CreditInvoicePayload } from "@/components/wallet-credit-checkout";
 import { WalletProvider } from "@/components/wallet-provider";
-import { dashboardSummaryFacts, dashboardSummaryLabels } from "@/lib/dashboard-summary";
 import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
 
 type View = DashboardViewName;
@@ -153,6 +152,7 @@ export function DashboardClient({ view }: { view: View }) {
   }
 
   async function logout() {
+    if (signingOut) return;
     setSigningOut(true);
     setLogoutError(false);
     try {
@@ -184,11 +184,13 @@ export function DashboardClient({ view }: { view: View }) {
   }
 
   return (
-    <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={refreshing}>
-      {(heading) => view === "profile" ? (
-        <ProfileView heading={heading} session={session} onRetry={() => loadMe()} onLogout={logout} onSave={saveProfile} signingOut={signingOut} logoutError={logoutError} />
+    <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={refreshing} onLogout={logout} signingOut={signingOut} logoutError={logoutError}>
+      {view === "profile" ? (
+        <DashboardDetails label="Profile details">
+          <DashboardProfile session={session} onRetry={() => loadMe()} onSave={saveProfile} />
+        </DashboardDetails>
       ) : (
-        <DashboardPanel key={`${view}:${scope}`} heading={heading} view={view} session={session} access={access} onRefresh={refresh} refreshVersion={refreshVersion} onLoading={setRefreshing}
+        <DashboardPanel key={`${view}:${scope}`} view={view} session={session} access={access} onRefresh={refresh} refreshVersion={refreshVersion} onLoading={setRefreshing}
           onCredential={(key) => {
             if (principal) storeKey(key, principal);
             if (access?.key === key) return access;
@@ -201,8 +203,7 @@ export function DashboardClient({ view }: { view: View }) {
   );
 }
 
-function DashboardPanel({ heading, view, session, access, onRefresh, refreshVersion, onLoading, onCredential }: {
-  heading: ReactNode;
+function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLoading, onCredential }: {
   view: Exclude<View, "profile">;
   session: DashboardSession;
   access: Access | null;
@@ -356,19 +357,8 @@ function DashboardPanel({ heading, view, session, access, onRefresh, refreshVers
     />
   );
 
-  const summaryLabels = dashboardSummaryLabels[view];
-  const summaryStatus = data ? undefined : loading
-    ? "Loading this workspace view."
-    : view === "webhooks" && !apiKey
-      ? "Apply a scoped API key to access webhook records."
-      : credentialRejected
-        ? "This view requires an account session or the appropriate key."
-        : "Data is currently unavailable. Open details to try again.";
-
   return (
-    <>
-      <DashboardFirstView heading={heading} title={summaryLabels.title} facts={data ? dashboardSummaryFacts(view, data, webhookView) : undefined} status={summaryStatus} detailLabel={summaryLabels.detail} />
-      <DashboardDetails label={`${dashboardSections[view].label} details`}>
+    <DashboardDetails label={`${dashboardSections[view].label} details`}>
       <div className="space-y-4 sm:space-y-5">
         {view === "webhooks" ? (
           <>
@@ -501,35 +491,8 @@ function DashboardPanel({ heading, view, session, access, onRefresh, refreshVers
           </details>
         ) : null}
       </div>
-      </DashboardDetails>
-    </>
-  );
-}
-
-function ProfileView({ heading, session, onRetry, onLogout, onSave, signingOut, logoutError }: {
-  heading: ReactNode;
-  session: DashboardSession;
-  onRetry: () => void;
-  onLogout: () => void;
-  onSave: (changes: ProfileChanges) => Promise<void>;
-  signingOut: boolean;
-  logoutError: boolean;
-}) {
-  const identity = session.status === "account" ? accountIdentity(session.account) : null;
-  const status = session.status === "loading" ? "Loading your account." : "An account session is required to view a personal profile.";
-
-  return <>
-    <DashboardFirstView heading={heading} title="Account summary" detailLabel="Open profile settings" status={identity ? undefined : status}
-      facts={identity ? [
-        { label: "Name", value: identity.label },
-        { label: identity.email ? "Email" : "Sign-in method", value: identity.email ?? identity.method ?? "Not available" },
-        { label: "Company", value: identity.company || "Not set" }
-      ] : undefined} />
-    <DashboardDetails label="Profile details">
-      {logoutError ? <p role="alert" className="mb-4 rounded-xl border border-coral/30 p-4 text-sm text-coral">Couldn’t sign out. Please try again.</p> : null}
-      <DashboardProfile session={session} onRetry={onRetry} onLogout={onLogout} onSave={onSave} signingOut={signingOut} />
     </DashboardDetails>
-  </>;
+  );
 }
 
 function readStoredKey(principal: string) {
@@ -635,7 +598,7 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
   const listings = Array.isArray(data.listings) ? data.listings as Array<Record<string, unknown>> : [];
   const recentSales = Array.isArray(data.recentSales) ? data.recentSales as Array<Record<string, unknown>> : [];
   return (
-    <section className="mt-6 space-y-5">
+    <section className="space-y-5">
       <div className="overflow-hidden rounded-[1.25rem] border border-mint/20 bg-mint/[0.045] p-4 sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -802,7 +765,7 @@ function ReadinessData({ data }: { data: ApiData }) {
   const progress = Math.max(0, Math.min(Number(summary.progressPercent ?? 0), 100));
 
   return (
-    <section className="mt-6 space-y-5">
+    <section className="space-y-5">
       <div className="relative overflow-hidden rounded-[1.25rem] border border-aqua/20 bg-aqua/[0.04] p-4 sm:p-6">
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -961,7 +924,7 @@ function UsageData({ data }: { data: ApiData }) {
   const endpoints = Array.isArray(data.endpoints) ? data.endpoints as Array<Record<string, unknown>> : [];
   const requests = Array.isArray(data.requests) ? data.requests as Array<Record<string, unknown>> : [];
   return (
-    <section className="mt-6 grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
+    <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
       <div className="rounded-md border border-line bg-white/[0.035] p-4 sm:p-5">
         <h2 className="font-semibold text-white">Top endpoints</h2>
         <div className="mt-4 grid gap-3">
@@ -996,7 +959,7 @@ function PaymentsData({ data }: { data: ApiData }) {
   const summary = data.summary && typeof data.summary === "object" ? data.summary as Record<string, unknown> : {};
   const payments = Array.isArray(data.payments) ? data.payments as Array<Record<string, unknown>> : [];
   return (
-    <section className="ck-surface mt-6 p-4 sm:p-5">
+    <section className="ck-surface p-4 sm:p-5">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
         <Metric label="Tracked revenue" value={`$${Number(summary.paymentTotal ?? 0).toFixed(3)}`} />
         <Metric label="Payment events" value={String(summary.paymentCount ?? payments.length)} />
@@ -1032,7 +995,7 @@ function CreditsData({
 }) {
   const events = Array.isArray(data.events) ? data.events as Array<Record<string, unknown>> : [];
   return (
-    <section className="mt-6 rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
+    <section className="rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
         <Metric label="API credit balance" value={`$${Number(data.balanceUsd ?? 0).toFixed(3)}`} />
         <Metric label="Owner" value={String(data.ownerId ?? "unknown")} />
@@ -1069,7 +1032,7 @@ function CreditsData({
 function WebhookData({ data, view }: { data: ApiData; view: WebhookView }) {
   const rows = Array.isArray(data[view]) ? data[view] as Array<Record<string, unknown>> : [];
   return (
-    <section className="mt-6 rounded-md border border-line bg-white/[0.035] p-4 sm:p-5">
+    <section className="rounded-md border border-line bg-white/[0.035] p-4 sm:p-5">
       <h2 className="font-semibold text-white">{view === "deliveries" ? "Recent webhook deliveries" : "Webhook endpoints"}</h2>
       <div className="mt-4 grid gap-3">
         {rows.slice(0, 10).map((row, index) => (

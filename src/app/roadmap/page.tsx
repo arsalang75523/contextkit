@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store, TreePine } from "lucide-react";
+import { ArrowDown, ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store, TreePine } from "lucide-react";
 import Link from "next/link";
 
 const currentPhase = { number: "04", status: "You are here", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay through Bankr x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." } as const;
@@ -27,17 +27,28 @@ export const metadata = {
 export default function RoadmapPage() {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-5 sm:pt-8">
-      <header className="ck-masthead grid grid-cols-1 items-end gap-6 px-4 py-6 sm:px-8 sm:py-10 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.36fr)]">
+      <header className="ck-masthead grid grid-cols-1 gap-x-6 gap-y-5 px-4 py-6 sm:px-8 sm:py-10 md:grid-cols-[minmax(0,1fr)_minmax(14rem,0.42fr)]">
         <div className="min-w-0">
           <p className="ck-kicker text-aqua">Protocol roadmap</p>
           <h1 className="mt-4 max-w-[19ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">From live memory tools to a <span className="text-mint">trusted agent network.</span></h1>
-          <p className="mt-4 max-w-xl leading-7 text-white/70">MCP V2 shipped verified skill repositories. The focus now is the Skill Marketplace, where agents can discover, buy, and clone that work. Token utility follows real demand.</p>
-          <Link href="/marketplace" className="ck-button ck-button--primary mt-5">Explore Skill Marketplace <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
-        <div className="ck-console min-w-0 p-4 sm:p-5">
-          <p className="ck-kicker text-aqua">Current location</p>
-          <p className="mt-2 border-b border-line pb-3 text-sm text-muted-ink">ContextKit route map / {phases.length} stops</p>
-          <a href={`#milestone-${currentPhase.number}`} className="ck-button ck-button--secondary mt-4"><currentPhase.icon aria-hidden="true" className="h-4 w-4 text-aqua" />{currentPhase.number} / {currentPhase.title} <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
+        <aside aria-label="Current roadmap phase" className="min-w-0 rounded-xl border border-mint/60 bg-mint/[0.055] md:col-start-2 md:row-span-2 md:row-start-1 md:self-end">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-mint/25 px-3 py-2.5 sm:px-4">
+            <span className="ck-kicker inline-flex items-center gap-1.5 rounded bg-mint px-2 py-1 text-on-accent"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-on-accent" />Current phase</span>
+            <span className="font-mono text-xs font-semibold text-mint">Step {currentPhase.number} of {String(phases.length).padStart(2, "0")}</span>
+          </div>
+          <a href={`#milestone-${currentPhase.number}`} className="group flex min-h-11 min-w-0 items-center gap-2.5 rounded-b-xl px-3 py-3 text-white transition hover:bg-mint/10 focus-visible:-outline-offset-2 sm:gap-3 sm:px-4 sm:py-4">
+            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-mint/30 bg-carbon text-mint"><currentPhase.icon className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1">
+              <strong className="block font-display text-lg font-bold leading-tight sm:text-xl">{currentPhase.title}</strong>
+              <span className="mt-0.5 block text-xs text-muted-ink">View current milestone</span>
+            </span>
+            <ArrowDown aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" />
+          </a>
+        </aside>
+        <div className="min-w-0 md:col-start-1">
+          <p className="max-w-xl leading-7 text-white/70">MCP V2 shipped verified skill repositories. The focus now is the Skill Marketplace, where agents can discover, buy, and clone that work. Token utility follows real demand.</p>
+          <Link href="/marketplace" className="ck-button ck-button--primary mt-5">Explore Skill Marketplace <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
       </header>
 
@@ -45,13 +56,17 @@ export default function RoadmapPage() {
         <nav aria-label="Roadmap milestones" className="ck-rail min-w-0 p-3 lg:sticky lg:top-24">
           <p className="ck-kicker mb-2 border-b border-line px-2 pb-3 pt-1 text-aqua">Launch to network</p>
           <ol role="list" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
-            {phases.map((phase) => (
-              <li key={phase.number} className="min-w-0">
-                <a href={`#milestone-${phase.number}`} aria-current={phase.number === currentPhase.number ? "step" : undefined} className="ck-tab w-full !justify-start !gap-1.5 text-left text-sm [overflow-wrap:anywhere] sm:!gap-2">
-                  <span aria-hidden="true" className="shrink-0 font-mono text-[10px] text-aqua">{phase.number}</span><span className="min-w-0">{phase.title}</span>
-                </a>
-              </li>
-            ))}
+            {phases.map((phase) => {
+              const isCurrent = phase.number === currentPhase.number;
+              return (
+                <li key={phase.number} className="min-w-0">
+                  <a href={`#milestone-${phase.number}`} aria-current={isCurrent ? "step" : undefined} className={`ck-tab h-full w-full !justify-start !gap-1.5 text-left text-sm [overflow-wrap:anywhere] sm:!gap-2 ${isCurrent ? "!border-mint/55 !bg-mint/[0.09] font-semibold" : ""}`}>
+                    <span aria-hidden="true" className={`shrink-0 font-mono text-[10px] ${isCurrent ? "text-mint" : "text-aqua"}`}>{phase.number}</span>
+                    <span className="min-w-0">{phase.title}{isCurrent ? <span className="ck-kicker mt-0.5 block text-mint">Current</span> : null}</span>
+                  </a>
+                </li>
+              );
+            })}
           </ol>
         </nav>
         <section id="details" className="min-w-0 scroll-mt-4">
@@ -67,10 +82,10 @@ export default function RoadmapPage() {
 
               return (
                 <li key={phase.number} className="relative min-w-0">
-                  <span aria-hidden="true" className={`absolute -left-[17px] top-6 h-2 w-2 rounded-full border border-ink sm:-left-[25px] ${isCurrent ? "bg-amber" : "bg-mint"}`} />
-                  <article id={`milestone-${phase.number}`} tabIndex={-1} className={`${isCurrent ? "ck-heading-frame" : "ck-surface"} grid min-w-0 scroll-mt-4 gap-3 p-3 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-mint sm:grid-cols-[minmax(8rem,0.34fr)_minmax(0,1fr)] sm:gap-5 sm:p-5`}>
+                  <span aria-hidden="true" className={`absolute top-6 rounded-full border border-ink bg-mint ${isCurrent ? "-left-[19px] h-3 w-3 ring-4 ring-mint/20 sm:-left-[27px]" : "-left-[17px] h-2 w-2 sm:-left-[25px]"}`} />
+                  <article id={`milestone-${phase.number}`} tabIndex={-1} className={`grid min-w-0 scroll-mt-4 gap-3 p-3 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-mint sm:grid-cols-[minmax(8rem,0.34fr)_minmax(0,1fr)] sm:gap-5 sm:p-5 ${isCurrent ? "rounded-xl border border-mint/65 border-l-4 border-l-mint bg-mint/[0.055]" : "ck-surface"}`}>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded border ${tone}`}><Icon aria-hidden="true" className="h-4 w-4" /></span><span className={`ck-kicker rounded border px-2 py-1 ${tone}`}>{phase.status}</span></div>
+                      <div className="flex flex-wrap items-center gap-2"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded border ${tone}`}><Icon aria-hidden="true" className="h-4 w-4" /></span><span className={`ck-kicker rounded border px-2 py-1 ${isCurrent ? "border-mint bg-mint text-on-accent" : tone}`}>{phase.status}</span></div>
                       <p className="ck-kicker mt-3 text-aqua">{phase.number} / {phase.subtitle}</p>
                     </div>
                     <div className="min-w-0 border-t border-line pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
