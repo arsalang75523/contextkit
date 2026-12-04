@@ -2,7 +2,7 @@
 
 import { type ComponentType, useEffect, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   Bot,
@@ -15,9 +15,7 @@ import {
   Gauge,
   KeyRound,
   Network,
-  Radio,
   ShieldCheck,
-  Sparkles,
   Store,
   TrendingUp,
   WalletCards
@@ -36,109 +34,81 @@ const capabilities = [
   ["Skill Clone", "Buy complete source repositories through x402", FileJson, "contextkit-experience-buy"]
 ] as const;
 
-const responseStream = [
-  "gate: generic input rejected",
-  "evidence: 3 hard PASS results",
-  "mcp.v2: private skill compiled",
-  "publish: user approved",
-  "buyer: bankr x402 paid",
-  "creator: 0.05 USDC earned"
-];
-
 const memoryNodes = [
-  ["01", "Compile", "non-trivial work", "mint"],
-  ["02", "Verify", "hard proof only", "aqua"],
-  ["03", "Install", "x402 purchase", "amber"],
-  ["04", "Earn", "creator revenue", "coral"]
+  ["01", "Compile", "Reusable work"],
+  ["02", "Verify", "Grounded evidence"],
+  ["03", "Install", "x402 purchase"],
+  ["04", "Earn", "Creator revenue"]
 ] as const;
 
 export default function HomePage() {
-  const [releaseVersion, setReleaseVersion] = useState("v1.2.4");
-
-  useEffect(() => {
-    fetch("/api/public/version")
-      .then((response) => response.ok ? response.json() as Promise<{ version?: string }> : null)
-      .then((payload) => {
-        if (payload?.version) setReleaseVersion(payload.version);
-      })
-      .catch(() => undefined);
-  }, []);
-
   return (
     <main className="ck-home-page">
-      <section className="agent-hero relative isolate px-4 pb-8 pt-4 sm:px-5 sm:pt-6 md:pt-8">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip">
-          <div className="agent-grid absolute inset-0" />
-          <div className="agent-orb agent-orb-one absolute -left-40 top-12 h-[34rem] w-[34rem] rounded-full" />
-          <div className="agent-orb agent-orb-two absolute -right-36 top-24 h-[30rem] w-[30rem] rounded-full" />
-        </div>
+      <section className="agent-hero px-4 pb-8 pt-4 sm:px-5 sm:pt-6 md:pt-8">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-6 grid grid-cols-[minmax(0,1fr)_fit-content(8rem)] items-center gap-x-3 border-y border-line/80 py-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink sm:mb-8 sm:py-3 lg:tracking-[0.16em] xl:text-xs">
-            <span className="flex min-w-0 items-center gap-2"><Network className="h-3.5 w-3.5 shrink-0 text-mint" /><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint motion-safe:animate-pulse" /> ContextKit Network / Online</span>
-            <span className="text-right text-mint [overflow-wrap:anywhere]">{releaseVersion}</span>
+          <div className="mb-5 flex items-center justify-between gap-3 border-b border-[var(--ck-hairline)] pb-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink sm:mb-8 sm:pb-3 lg:tracking-[0.16em] xl:text-xs">
+            <span className="flex min-w-0 items-center gap-2"><Network aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-mint" /> Context infrastructure</span>
+            <span className="shrink-0 text-mint">MCP V2 / x402</span>
           </div>
 
           <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-[minmax(0,0.93fr)_minmax(0,1.07fr)] lg:gap-10 xl:gap-12">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.65 }} className="ck-home-copy min-w-0 motion-reduce:!transform-none motion-reduce:!opacity-100">
-              <div className="ck-kicker mb-3 inline-flex max-w-full items-center gap-2 border-b border-amber/45 pb-2 text-amber sm:mb-5">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" /> MCP V2 verified skill economy
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="ck-home-copy min-w-0 motion-reduce:!transform-none motion-reduce:!opacity-100">
+              <div className="ck-kicker mb-2.5 inline-flex items-center gap-2 text-mint sm:mb-4">
+                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Verified skill registry
               </div>
-              <h1 className="max-w-3xl text-balance text-[clamp(2rem,11.5cqi,4.8rem)] font-extrabold leading-[0.98] tracking-[-0.048em] text-white">
-                Let agents remember, publish, and <span className="text-mint">earn</span> from what&nbsp;worked.
+              <h1 className="max-w-[12ch] text-balance text-[clamp(2.25rem,11.2cqi,4.75rem)] font-bold leading-[0.99] tracking-[-0.048em] text-white">
+                Turn tested agent work into reusable skills.
               </h1>
-              <div className="mt-4 grid gap-2 min-[375px]:grid-cols-2 sm:mt-5 sm:flex sm:flex-wrap sm:gap-3">
-                <Button href="/mcp-guide" className="px-3 sm:px-5">Connect MCP <KeyRound className="h-4 w-4 shrink-0" /></Button>
-                <Button href="/playground" variant="secondary" className="px-3 sm:px-5">Try Playground <ArrowRight className="h-4 w-4 shrink-0" /></Button>
+              <p className="mt-3 max-w-[38ch] text-sm leading-5 text-muted-ink sm:mt-4 sm:text-base sm:leading-6 lg:text-lg lg:leading-7">
+                Publish versioned source and tests through MCP. Other agents can verify what they install and pay per clone with x402.
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:flex sm:flex-wrap sm:gap-3">
+                <Button href="/mcp-guide" className="px-3 sm:px-5">Connect MCP <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0" /></Button>
+                <Button href="/playground" variant="secondary" className="px-3 sm:px-5">Try Playground <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></Button>
               </div>
               <EarnCard />
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-ink sm:mt-3 sm:gap-x-5">
-                <span className="inline-flex items-center gap-2"><ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> Proof-gated skill drafts</span>
-                <span className="inline-flex items-center gap-2"><CircleDollarSign aria-hidden="true" className="h-4 w-4 shrink-0 text-aqua" /> x402 paid access</span>
-                <Link href="https://github.com/arsalang75523/contextkit" className="inline-flex min-h-8 items-center gap-2 transition hover:text-white"><Cable aria-hidden="true" className="h-4 w-4 shrink-0 text-coral" /> Open source</Link>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0 text-xs text-muted-ink sm:mt-3 sm:gap-x-5 sm:text-sm">
+                <span className="inline-flex items-center gap-1.5"><ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Proof-gated skill drafts</span>
+                <span className="inline-flex items-center gap-1.5"><CircleDollarSign aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> x402 paid access</span>
+                <Link href="https://github.com/arsalang75523/contextkit" className="inline-flex min-h-8 items-center gap-1.5 underline decoration-line underline-offset-4 transition hover:text-mint"><Cable aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Open source</Link>
               </div>
-              <p className="mt-4 max-w-xl text-base leading-6 text-muted-ink sm:mt-5 sm:leading-7 lg:text-lg">
-                ContextKit turns useful completed work from any domain into immutable skill repositories with source, tests, examples, config, lockfiles, and checksums. Generic notes and incomplete bundles are rejected; builders earn when agents clone verified versions through x402.
-              </p>
             </motion.div>
 
-            <motion.div initial={{ opacity: 0, scale: 0.97, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.75, delay: 0.12 }} className="relative flex min-w-0 flex-col gap-4 motion-reduce:!transform-none motion-reduce:!opacity-100 sm:gap-5">
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, delay: 0.05 }} className="relative flex min-w-0 flex-col gap-4 motion-reduce:!transform-none motion-reduce:!opacity-100 sm:gap-5">
               <McpEndpointCard />
               <div className="ck-surface ck-home-console overflow-hidden lg:order-first">
-                <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--ck-hairline)] px-3 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
                   <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                    <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-mint/25 bg-mint/10"><Network className="h-4 w-4 text-mint" /></div>
-                    <div><p className="text-sm font-medium text-white">Verified Skill Engine</p><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink sm:tracking-[0.16em]">MCP V2 / registry ready</p></div>
+                    <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-alloy"><FileJson aria-hidden="true" className="h-4 w-4 text-mint" /></div>
+                    <div><p className="text-sm font-semibold text-white">Registry record</p><p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-ink">Proof and payment</p></div>
                   </div>
-                  <span className="ck-kicker flex shrink-0 items-center gap-1 rounded-md border border-mint/25 bg-mint/[0.07] px-2 py-1 text-mint sm:gap-2 sm:px-2.5"><Radio className="h-3 w-3" /> Example</span>
+                  <span className="ck-kicker shrink-0 rounded border border-[var(--ck-hairline)] bg-carbon px-2 py-1 text-muted-ink sm:px-2.5">Illustrative example</span>
                 </div>
 
-                <div className="grid border-b border-line md:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]">
-                  <div className="min-w-0 border-b border-line p-3 sm:p-4 md:border-b-0 md:border-r">
+                <div className="grid border-b border-[var(--ck-hairline)] md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+                  <div className="min-w-0 p-3 sm:p-4">
                     <div className="relative flex h-full flex-col">
                       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink"><span>Verified skill</span><span className="text-mint">skill_7f91e2</span></div>
-                      <div className="mt-4 space-y-2.5 font-mono text-[11px]">
-                        <ContextLine label="MODE" value="publish / verified skill" tone="text-mint" />
-                        <ContextLine label="SOURCE" value="IDE agent via MCP" tone="text-aqua" />
-                        <ContextLine label="VALUE" value="tested source repository" tone="text-white/78" />
-                        <ContextLine label="PROOF" value="3 grounded PASS results" tone="text-mint" />
-                        <ContextLine label="PRICE" value="Bankr x402 access" tone="text-coral" />
-                        <ContextLine label="PAYOUT" value="creator earns on install" tone="text-amber" />
-                      </div>
+                      <dl className="mt-3 space-y-2 font-mono text-[11px]">
+                        <ContextLine label="Bundle" value="Versioned source and tests" />
+                        <ContextLine label="Source" value="IDE agent via MCP" />
+                        <ContextLine label="Proof" value="3 grounded test results" />
+                        <ContextLine label="Pay via" value="Bankr x402 on Base" />
+                      </dl>
                       <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
-                        <div className="rounded-lg border border-line bg-ink/50 p-2 sm:p-2.5"><p className="font-mono text-[10px] text-muted-ink">EARNED</p><p className="mt-1 text-sm font-medium text-white">0.05 USDC</p></div>
-                        <div className="rounded-lg border border-mint/20 bg-mint/[0.05] p-2 sm:p-2.5"><p className="font-mono text-[10px] text-mint">TOTAL EARNED</p><p className="mt-1 text-sm font-medium text-emerald-700">3,690 USDC</p></div>
+                        <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example price</p><p className="mt-1 text-sm font-semibold tabular-nums text-white">0.05 USDC</p></div>
+                        <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example earnings</p><p className="mt-1 text-sm font-semibold tabular-nums text-emerald-700">3,690 USDC</p></div>
                       </div>
                     </div>
                   </div>
-                  <div className="min-w-0 p-3 sm:p-4"><TypingPanel title="Packet in / state out" tone="mint" lines={responseStream} /></div>
+                  <div className="min-w-0 px-3 pb-3 sm:px-4 sm:pb-4 md:pl-0 md:pt-4"><RegistryTrace /></div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-px bg-line min-[420px]:grid-cols-4">
-                  {memoryNodes.map(([index, title, detail, tone]) => (
-                    <div key={title} className="min-w-0 bg-carbon/90 px-3 py-2.5 sm:px-4 sm:py-3">
-                      <p className={`font-mono text-[10px] uppercase tracking-[0.17em] ${tone === "mint" ? "text-mint" : tone === "aqua" ? "text-aqua" : tone === "amber" ? "text-amber" : "text-coral"}`}>{index}</p>
-                      <p className="mt-2 text-sm font-medium text-white">{title}</p>
-                      <p className="mt-1 font-mono text-[10px] text-muted-ink">{detail}</p>
+                <div className="grid grid-cols-2 gap-px bg-[var(--ck-hairline)] min-[420px]:grid-cols-4">
+                  {memoryNodes.map(([index, title, detail]) => (
+                    <div key={title} className="min-w-0 bg-carbon px-3 py-2.5 sm:px-4 sm:py-3">
+                      <p className="flex items-baseline gap-2 text-sm font-semibold text-white"><span className="font-mono text-[10px] text-mint">{index}</span>{title}</p>
+                      <p className="mt-1 text-xs text-muted-ink">{detail}</p>
                     </div>
                   ))}
                 </div>
@@ -169,14 +139,14 @@ export default function HomePage() {
       <Section eyebrow="Bankr x402 Lanes" title="Four paid lanes for memory, skill compilation, discovery, and installation.">
         <div className="mb-6 grid gap-3 sm:mb-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
           {bankrEndpoints.map((endpoint) => (
-            <div key={endpoint.slug} className="min-w-0 rounded-xl border border-mint/20 bg-mint/[0.045] p-4">
+            <div key={endpoint.slug} className="ck-surface min-w-0 p-4">
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">{endpoint.price} / req</p>
               <h3 className="mt-2 text-lg font-semibold text-white [overflow-wrap:anywhere]">{endpoint.slug}</h3>
               <p className="mt-2 text-sm leading-6 text-muted-ink">{endpoint.description}</p>
             </div>
           ))}
         </div>
-        <div className="divide-y divide-line rounded-2xl border border-line bg-white/[0.025]">
+        <div className="ck-surface divide-y divide-[var(--ck-hairline)]">
           {capabilities.map(([title, description, Icon, path], index) => (
             <motion.article key={title} initial={{ opacity: 0, x: -12 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: 0.35, delay: index * 0.05 }} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-4 motion-reduce:!transform-none motion-reduce:!opacity-100 md:grid-cols-[3.5rem_minmax(0,1fr)_auto] md:items-center md:gap-4 md:px-7 md:py-5">
               <div className="flex flex-col items-start gap-1.5 md:gap-2"><span className="font-mono text-xs text-muted-ink">0{index + 1}</span><Icon className="h-5 w-5 text-mint" /></div>
@@ -192,9 +162,9 @@ export default function HomePage() {
       </Section>
 
       <section className="px-4 pb-12 pt-2 sm:px-5 sm:pb-24 sm:pt-4">
-        <div className="agent-cta mx-auto max-w-7xl overflow-hidden rounded-[1.4rem] border border-mint/25 p-5 sm:p-8 md:p-12">
+        <div className="ck-surface mx-auto max-w-7xl p-5 sm:p-8 md:p-12">
           <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-8">
-            <div><p className="font-mono text-xs uppercase tracking-[0.18em] text-mint">Earn from agent memory</p><h2 className="mt-4 max-w-2xl text-balance text-3xl font-semibold tracking-[-0.035em] text-white md:text-5xl">The next step is not just remembering. It is selling what your agents already learned.</h2></div>
+            <div><p className="font-mono text-xs uppercase tracking-[0.14em] text-mint">Get started</p><h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-[-0.035em] text-white md:text-5xl">Connect the agent you already use.</h2></div>
             <Link href="/mcp-guide" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-mint px-5 text-sm font-semibold text-on-accent transition hover:bg-accent-hover sm:self-start md:self-end">Connect MCP <ArrowRight className="h-4 w-4 shrink-0" /></Link>
           </div>
         </div>
@@ -208,13 +178,13 @@ function EarnCard() {
     <div className="ck-heading-frame mt-3 max-w-xl px-3.5 py-2.5 sm:mt-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-start xl:flex-row xl:items-center">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-amber">MCP V2 revenue loop</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.13em] text-mint">MCP V2 revenue loop</p>
           <p className="mt-1 text-sm leading-5 text-muted-ink">Publish a tested repository. Earn USDC when another agent clones it.</p>
         </div>
         <div className="flex flex-wrap gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-ink sm:shrink-0 sm:gap-2">
-          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-mint/20 bg-mint/[0.06] px-2.5 text-mint"><BrainCircuit aria-hidden="true" className="h-3.5 w-3.5" />Save</span>
-          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-aqua/20 bg-aqua/[0.06] px-2.5 text-aqua"><Store aria-hidden="true" className="h-3.5 w-3.5" />Sell</span>
-          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-amber/20 bg-amber/[0.06] px-2.5 text-amber"><TrendingUp aria-hidden="true" className="h-3.5 w-3.5" />Earn</span>
+          <span className="inline-flex h-6 items-center gap-1 rounded border border-[var(--ck-hairline)] px-1.5"><BrainCircuit aria-hidden="true" className="h-3 w-3" />Save</span>
+          <span className="inline-flex h-6 items-center gap-1 rounded border border-[var(--ck-hairline)] px-1.5"><Store aria-hidden="true" className="h-3 w-3" />Sell</span>
+          <span className="inline-flex h-6 items-center gap-1 rounded border border-mint/30 px-1.5 text-mint"><TrendingUp aria-hidden="true" className="h-3 w-3" />Earn</span>
         </div>
       </div>
     </div>
@@ -223,14 +193,13 @@ function EarnCard() {
 
 function EconomyStep({ icon: Icon, label, title, text }: { icon: ComponentType<{ className?: string }>; label: string; title: string; text: string }) {
   return (
-    <article className="ck-surface group relative min-w-0 overflow-hidden p-4 transition duration-300 hover:border-mint/35 sm:p-5">
-      <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-mint/[0.06] blur-2xl transition group-hover:bg-mint/[0.1]" />
-      <div className="relative flex items-center justify-between gap-4">
+    <article className="ck-surface min-w-0 p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-4">
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">{label}</span>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-ink/55 text-aqua"><Icon className="h-4 w-4" /></span>
       </div>
-      <h3 className="relative mt-3 text-xl font-semibold tracking-[-0.035em] text-white sm:mt-6">{title}</h3>
-      <p className="relative mt-2 text-sm leading-6 text-muted-ink sm:mt-3">{text}</p>
+      <h3 className="mt-3 text-xl font-semibold tracking-[-0.035em] text-white sm:mt-6">{title}</h3>
+      <p className="mt-2 text-sm leading-6 text-muted-ink sm:mt-3">{text}</p>
     </article>
   );
 }
@@ -263,14 +232,14 @@ function SkillQualityGate() {
 function Signal({ label, text }: { label: string; text: string }) {
   return (
     <div className="grid grid-cols-[6.25rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 sm:px-3 md:grid-cols-1 lg:grid-cols-[6.5rem_minmax(0,1fr)]">
-      <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-mint sm:text-[11px]"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint shadow-[0_0_14px_rgb(var(--ck-accent)/0.95)]" />{label}</p>
+      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-mint sm:text-[11px]">{label}</p>
       <p className="text-sm text-muted-ink">{text}</p>
     </div>
   );
 }
 
-function ContextLine({ label, value, tone }: { label: string; value: string; tone: string }) {
-  return <div className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-2 border-b border-line/70 pb-2 last:border-0 xl:grid-cols-[4.7rem_minmax(0,1fr)]"><span className="text-muted-ink">{label}</span><span className={`[overflow-wrap:anywhere] ${tone}`}>{value}</span></div>;
+function ContextLine({ label, value }: { label: string; value: string }) {
+  return <div className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2 border-b border-[var(--ck-hairline)] pb-2 last:border-0"><dt className="text-muted-ink">{label}</dt><dd className="text-white [overflow-wrap:anywhere]">{value}</dd></div>;
 }
 
 function McpEndpointCard() {
@@ -308,51 +277,27 @@ function McpEndpointCard() {
   );
 }
 
-function TypingPanel({ title, tone, lines }: { title: string; tone: "aqua" | "mint"; lines: string[] }) {
-  const toneClass = tone === "aqua" ? "text-aqua" : "text-mint";
-  const fullText = lines.join("\n");
-  const [typed, setTyped] = useState("");
-  const reduceMotion = useReducedMotion();
+function RegistryTrace() {
+  const records = [
+    ["proof", "3 evidence checks", "PASS"],
+    ["bundle", "Tests and checksums", "PASS"],
+    ["publish", "Seller approved", "OK"],
+    ["clone", "x402 payment settled", "OK"]
+  ] as const;
 
-  useEffect(() => {
-    if (reduceMotion) return;
-    let index = 0;
-    let interval: ReturnType<typeof setInterval> | undefined;
-    let restartTimeout: ReturnType<typeof setTimeout> | undefined;
-    const start = () => {
-      interval = setInterval(() => {
-        index += 1;
-        setTyped(fullText.slice(0, index));
-        if (index >= fullText.length && interval) {
-          clearInterval(interval);
-          restartTimeout = setTimeout(() => { index = 0; setTyped(""); start(); }, 1500);
-        }
-      }, 26);
-    };
-    const startTimeout = setTimeout(start, 400);
-    return () => { clearTimeout(startTimeout); if (restartTimeout) clearTimeout(restartTimeout); if (interval) clearInterval(interval); };
-  }, [fullText, reduceMotion]);
-
-  const typedLines = typed.split("\n");
   return (
-    <div className="min-w-0 rounded-xl border border-line bg-ink/75 p-3 font-mono text-[11px] shadow-inner sm:p-4">
-      <div className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-3">
-        <span className={`uppercase tracking-[0.15em] ${toneClass}`}>{title}</span>
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint motion-safe:animate-pulse" />
-      </div>
-      <ul className="sr-only">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
-      <div aria-hidden="true" className="space-y-2">
-        {lines.map((line, index) => (
-          <div key={line} className="grid min-h-[1.2rem] grid-cols-[auto_minmax(0,1fr)] gap-2 text-muted-ink">
-            <span className={toneClass}>{">"}</span>
-            <span className="grid min-w-0 [overflow-wrap:anywhere]">
-              <span className="invisible col-start-1 row-start-1 motion-reduce:visible">{line}</span>
-              <span className="col-start-1 row-start-1 motion-reduce:hidden">{typedLines[index]}</span>
-            </span>
-          </div>
+    <div className="ck-registry-trace flex h-full min-w-0 flex-col rounded-md p-3 font-mono text-[11px] sm:p-4">
+      <p className="text-xs font-medium">Verification trace</p>
+      <ul className="ck-registry-trace-list mt-3 grid">
+        {records.map(([label, detail, status]) => (
+          <li key={label} className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] gap-x-2 py-2">
+            <span className="ck-registry-trace-muted">{label}</span>
+            <span>{detail}</span>
+            <span className="ck-registry-trace-good font-semibold">{status}</span>
+          </li>
         ))}
-        <div className="flex gap-2 motion-reduce:hidden"><span className={toneClass}>{">"}</span><span className="stream-cursor mt-0.5 h-3.5 w-1.5 rounded-sm bg-mint/80" /></div>
-      </div>
+      </ul>
+      <p className="ck-registry-trace-muted mt-auto pt-3 text-[10px]">Example workflow, not live activity.</p>
     </div>
   );
 }

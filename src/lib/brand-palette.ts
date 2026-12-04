@@ -1,19 +1,23 @@
 export const brandPalette = {
-  background: "#f6f3ed",
-  surface: "#fffcf7",
-  raised: "#ede8e0",
-  border: "#cfc1b2",
-  foreground: "#2c2724",
-  muted: "#655b55",
-  accent: "#9f3448",
-  accentHover: "#84293b",
-  onAccent: "#fff7f5",
-  secondary: "#2d6b61",
-  warm: "#80503b",
+  background: "#f3f5f3",
+  surface: "#ffffff",
+  raised: "#e9eeeb",
+  border: "#cdd6d0",
+  foreground: "#19231f",
+  muted: "#4e5b55",
+  accent: "#165546",
+  accentHover: "#103f34",
+  onAccent: "#f3fcf7",
+  secondary: "#365956",
+  warm: "#655837",
   error: "#a13232",
-  borderTint: "#8f7769",
-  shadow: "#49302b",
-  actionEdge: "#6f2133"
+  borderTint: "#75867d",
+  shadow: "#142720",
+  actionEdge: "#123b31",
+  traceSurface: "#172720",
+  traceText: "#e2ebe5",
+  traceMuted: "#aec4b8",
+  traceGood: "#a4e4c5"
 } as const;
 
 export const brandColorScheme = "light";
@@ -37,7 +41,11 @@ export const brandCssVariables = {
   "--ck-border": channels(brandPalette.border),
   "--ck-line": channels(brandPalette.borderTint),
   "--ck-shadow": channels(brandPalette.shadow),
-  "--ck-action-edge": channels(brandPalette.actionEdge)
+  "--ck-action-edge": channels(brandPalette.actionEdge),
+  "--ck-trace": channels(brandPalette.traceSurface),
+  "--ck-trace-text": channels(brandPalette.traceText),
+  "--ck-trace-muted": channels(brandPalette.traceMuted),
+  "--ck-trace-good": channels(brandPalette.traceGood)
 } as const;
 
 export const brandCssDeclarations = Object.entries(brandCssVariables)

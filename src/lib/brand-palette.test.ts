@@ -24,3 +24,9 @@ test("the brand text and action states retain at least 4.5:1 contrast", () => {
   }
   assert.ok(contrast(brandPalette.borderTint, brandPalette.background) >= 3, "input boundary on background");
 });
+
+test("registry trace text and status labels are readable on charcoal", () => {
+  for (const ink of ["traceText", "traceMuted", "traceGood"] as const) {
+    assert.ok(contrast(brandPalette[ink], brandPalette.traceSurface) >= 4.5, ink);
+  }
+});
