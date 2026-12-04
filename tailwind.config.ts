@@ -6,21 +6,30 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "#050706",
-        carbon: "#0a0f0d",
-        alloy: "#111816",
-        mint: "#73f3c3",
-        aqua: "#68d8ff",
-        amber: "#f6d365",
-        coral: "#ff7b6b",
-        line: "rgba(219, 255, 239, 0.12)"
+        ink: "rgb(var(--ck-ink) / <alpha-value>)",
+        carbon: "rgb(var(--ck-carbon) / <alpha-value>)",
+        alloy: "rgb(var(--ck-alloy) / <alpha-value>)",
+        mint: "rgb(var(--ck-accent) / <alpha-value>)",
+        aqua: "rgb(var(--ck-sage) / <alpha-value>)",
+        amber: "rgb(var(--ck-amber) / <alpha-value>)",
+        coral: "rgb(var(--ck-coral) / <alpha-value>)",
+        white: "rgb(var(--ck-white) / <alpha-value>)",
+        line: "rgb(var(--ck-line) / 0.2)"
       },
       fontFamily: {
+        display: ["var(--font-display)", "Georgia", "serif"],
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui"],
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular"]
       },
+      borderRadius: {
+        md: "4px",
+        lg: "6px",
+        xl: "8px",
+        "2xl": "10px",
+        "3xl": "14px"
+      },
       boxShadow: {
-        glow: "0 0 80px rgba(115, 243, 195, 0.22)"
+        glow: "0 0 64px rgb(var(--ck-accent) / 0.2)"
       }
     }
   },

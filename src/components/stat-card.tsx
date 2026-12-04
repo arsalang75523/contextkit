@@ -36,7 +36,7 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "group relative overflow-hidden rounded-xl border p-5 transition-all hover:shadow-lg hover:shadow-black/20",
+        "group relative overflow-hidden rounded-xl border p-5 transition-colors",
         variantStyles[variant]
       )}
     >
@@ -75,17 +75,6 @@ export function StatCard({
           </div>
         )}
       </div>
-      {/* Subtle gradient accent */}
-      <div
-        className={cn(
-          "pointer-events-none absolute -bottom-8 -right-8 h-24 w-24 rounded-full opacity-0 blur-2xl transition-opacity group-hover:opacity-100",
-          variant === "mint" && "bg-mint/20",
-          variant === "aqua" && "bg-aqua/20",
-          variant === "amber" && "bg-amber/20",
-          variant === "coral" && "bg-coral/20",
-          variant === "default" && "bg-white/10"
-        )}
-      />
     </div>
   );
 }

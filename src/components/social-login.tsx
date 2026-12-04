@@ -62,29 +62,35 @@ function SocialLoginOptions({ intent, returnTo, authError, disabled = false }: P
     }
   }
 
-  const buttonClass = "inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-line bg-white/[0.035] px-4 text-sm font-medium text-white transition hover:border-mint/50 hover:bg-mint/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint disabled:cursor-not-allowed disabled:opacity-50";
+  const buttonClass = "ck-button ck-button--secondary ck-button--compact w-full";
   const isSignup = intent === "signup";
-  return <div className="mt-4 space-y-2.5 sm:mt-6">
-    <button type="button" className={buttonClass} disabled={!providers?.google || busy || disabled} onClick={() => {
+  const unavailable = providers && (["google", "wallet"] as const).filter((provider) => !providers[provider]).map((provider) => provider === "google" ? "Google" : "Wallet");
+  const optionsHint = [
+    unavailable?.length ? `${unavailable.join(" and ")} unavailable.` : "",
+    providers?.wallet ? "Wallet signs without payment." : ""
+  ].filter(Boolean).join(" ");
+  return <div className="space-y-1.5">
+    <div className="grid grid-cols-2 gap-2" role="group" aria-label={isSignup ? "Sign up with" : "Sign in with"}>
+    <button type="button" aria-label={isSignup ? "Sign up with Google" : "Sign in with Google"} className={buttonClass} disabled={!providers?.google || busy || disabled} onClick={() => {
       const params = new URLSearchParams({ intent });
       if (returnTo) params.set("returnTo", returnTo);
       window.location.assign(`/api/dashboard/auth/google?${params}`);
-    }}><GoogleMark /> {isSignup ? "Sign up with Google" : "Sign in with Google"}</button>
-    {providers && !providers.google ? <p className="text-xs leading-5 text-white/60">Google sign-in is unavailable.</p> : null}
-    <button type="button" className={buttonClass} disabled={!providers?.wallet || busy || disabled} aria-expanded={!address ? choosingWallet : undefined} aria-controls={!address ? "account-wallet-options" : undefined} onClick={() => address ? void walletLogin() : setChoosingWallet((current) => !current)}>
-      {busy ? <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Wallet className="h-4 w-4 text-mint" aria-hidden="true" />}{busy ? "Confirm in your wallet…" : isSignup ? "Sign up with wallet" : "Sign in with wallet"}
+    }}><GoogleMark /> Google</button>
+    <button type="button" aria-label={busy ? "Confirm in your wallet" : isSignup ? "Sign up with wallet" : "Sign in with wallet"} className={buttonClass} disabled={!providers?.wallet || busy || disabled} aria-expanded={!address ? choosingWallet : undefined} aria-controls={!address ? "account-wallet-options" : undefined} onClick={() => address ? void walletLogin() : setChoosingWallet((current) => !current)}>
+      {busy ? <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Wallet className="h-4 w-4 text-mint" aria-hidden="true" />}{busy ? "Confirm" : "Wallet"}
     </button>
+    </div>
+    {optionsHint ? <p role={unavailable?.length ? "status" : undefined} className="text-xs leading-4 text-white/65">{optionsHint}</p> : null}
     {address ? <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-white/65"><span>{address.slice(0, 6)}…{address.slice(-4)}</span><button type="button" disabled={busy} onClick={() => { disconnect(); setChoosingWallet(true); }} className="min-h-11 rounded-md px-2 text-mint underline underline-offset-4 focus-visible:outline focus-visible:outline-mint">Change wallet</button></div> : null}
-    {!address ? <div id="account-wallet-options" hidden={!choosingWallet} className="space-y-2 rounded-lg border border-line p-3">
+    {!address ? <div id="account-wallet-options" hidden={!choosingWallet} className="ck-console space-y-2 p-3">
       {connectors.length ? connectors.map((connector) => <button type="button" key={connector.uid} disabled={busy || disabled} className={buttonClass} onClick={() => void walletLogin(connector)}>{connector.name}</button>) : <p className="text-sm text-white/60">Open this page in your wallet browser or install a compatible browser wallet.</p>}
       {connectors.length > 0 ? <p className="text-xs leading-5 text-white/65">On a phone, open ContextKit in your wallet&apos;s browser to connect.</p> : null}
     </div> : null}
-    <p className="text-xs leading-5 text-white/45">Wallet sign-in uses a message signature. No transaction or payment is requested.</p>
     {error ? <div role="alert" className="rounded-lg border border-coral/30 bg-coral/10 p-3 text-sm leading-6 text-coral">
       {providerErrorMessage(error)}
       {intent === "login" && error === "social_account_not_found" ? <> <Link className="font-semibold underline underline-offset-4" href={accountAccessHref("signup", returnTo)}>Create an account</Link>.</> : null}
     </div> : null}
-    <div className="flex items-center gap-3 pt-3 text-xs text-white/55"><span className="h-px flex-1 bg-line" />or use email<span className="h-px flex-1 bg-line" /></div>
+    {!optionsHint ? <div className="flex items-center gap-2 text-xs text-white/60"><span className="h-px flex-1 bg-line" />or use email<span className="h-px flex-1 bg-line" /></div> : null}
   </div>;
 }
 

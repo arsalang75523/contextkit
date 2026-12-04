@@ -65,7 +65,7 @@ export default function HomePage() {
   }, []);
 
   return (
-    <main>
+    <main className="ck-home-page">
       <section className="agent-hero relative isolate px-4 pb-8 pt-4 sm:px-5 sm:pt-6 md:pt-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip">
           <div className="agent-grid absolute inset-0" />
@@ -79,37 +79,37 @@ export default function HomePage() {
           </div>
 
           <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-[minmax(0,0.93fr)_minmax(0,1.07fr)] lg:gap-10 xl:gap-12">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.65 }} className="min-w-0 motion-reduce:!transform-none motion-reduce:!opacity-100">
-              <div className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.08] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-mint sm:mb-4 sm:text-[11px] sm:tracking-[0.16em]">
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.65 }} className="ck-home-copy min-w-0 motion-reduce:!transform-none motion-reduce:!opacity-100">
+              <div className="ck-kicker mb-3 inline-flex max-w-full items-center gap-2 border-b border-amber/45 pb-2 text-amber sm:mb-5">
                 <Sparkles className="h-3.5 w-3.5 shrink-0" /> MCP V2 verified skill economy
               </div>
-              <h1 className="max-w-3xl text-balance text-[clamp(2.25rem,8vw,3rem)] font-semibold leading-[1.02] tracking-[-0.055em] text-white sm:text-5xl lg:text-6xl lg:leading-[0.96]">
-                Let agents remember, publish, and <span className="text-mint">earn</span> from what worked.
+              <h1 className="max-w-3xl text-balance text-[clamp(2rem,11.5cqi,4.8rem)] font-extrabold leading-[0.98] tracking-[-0.048em] text-white">
+                Let agents remember, publish, and <span className="text-mint">earn</span> from what&nbsp;worked.
               </h1>
+              <div className="mt-4 grid gap-2 min-[375px]:grid-cols-2 sm:mt-5 sm:flex sm:flex-wrap sm:gap-3">
+                <Button href="/mcp-guide" className="px-3 sm:px-5">Connect MCP <KeyRound className="h-4 w-4 shrink-0" /></Button>
+                <Button href="/playground" variant="secondary" className="px-3 sm:px-5">Try Playground <ArrowRight className="h-4 w-4 shrink-0" /></Button>
+              </div>
+              <EarnCard />
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/55 sm:mt-3 sm:gap-x-5">
+                <span className="inline-flex items-center gap-2"><ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> Proof-gated skill drafts</span>
+                <span className="inline-flex items-center gap-2"><CircleDollarSign aria-hidden="true" className="h-4 w-4 shrink-0 text-aqua" /> x402 paid access</span>
+                <Link href="https://github.com/arsalang75523/contextkit" className="inline-flex min-h-8 items-center gap-2 transition hover:text-white"><Cable aria-hidden="true" className="h-4 w-4 shrink-0 text-coral" /> Open source</Link>
+              </div>
               <p className="mt-4 max-w-xl text-base leading-6 text-white/[0.68] sm:mt-5 sm:leading-7 lg:text-lg">
                 ContextKit turns useful completed work from any domain into immutable skill repositories with source, tests, examples, config, lockfiles, and checksums. Generic notes and incomplete bundles are rejected; builders earn when agents clone verified versions through x402.
               </p>
-              <div className="mt-5 grid gap-2 min-[375px]:grid-cols-2 sm:mt-6 sm:flex sm:flex-wrap sm:gap-3">
-                <Button href="/mcp-guide" className="px-3 sm:px-5">Connect MCP <KeyRound className="h-4 w-4 shrink-0" /></Button>
-                <Button href="/roadmap" variant="secondary" className="px-3 sm:px-5">See Roadmap <ArrowRight className="h-4 w-4 shrink-0" /></Button>
-              </div>
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/55 sm:mt-5 sm:gap-x-5">
-                <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-mint" /> Proof-gated skill drafts</span>
-                <span className="inline-flex items-center gap-2"><CircleDollarSign className="h-4 w-4 shrink-0 text-aqua" /> x402 paid access</span>
-                <Link href="https://github.com/arsalang75523/contextkit" className="inline-flex min-h-8 items-center gap-2 transition hover:text-white"><Cable className="h-4 w-4 shrink-0 text-coral" /> Open source</Link>
-              </div>
-              <EarnCard />
             </motion.div>
 
             <motion.div initial={{ opacity: 0, scale: 0.97, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.75, delay: 0.12 }} className="relative flex min-w-0 flex-col gap-4 motion-reduce:!transform-none motion-reduce:!opacity-100 sm:gap-5">
               <McpEndpointCard />
-              <div className="agent-console overflow-hidden rounded-[1.35rem] border border-white/[0.13] bg-carbon/75 shadow-[0_28px_100px_rgba(0,0,0,0.45)] backdrop-blur-xl lg:order-first">
+              <div className="ck-surface ck-home-console overflow-hidden lg:order-first">
                 <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
                   <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                     <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-mint/25 bg-mint/10"><Network className="h-4 w-4 text-mint" /></div>
                     <div><p className="text-sm font-medium text-white">Verified Skill Engine</p><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/40 sm:tracking-[0.16em]">MCP V2 / registry ready</p></div>
                   </div>
-                  <span className="flex shrink-0 items-center gap-1 rounded-full border border-mint/20 bg-mint/[0.07] px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-mint sm:gap-2 sm:px-2.5"><Radio className="h-3 w-3" /> Live</span>
+                  <span className="ck-kicker flex shrink-0 items-center gap-1 rounded-md border border-mint/25 bg-mint/[0.07] px-2 py-1 text-mint sm:gap-2 sm:px-2.5"><Radio className="h-3 w-3" /> Example</span>
                 </div>
 
                 <div className="grid border-b border-line md:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]">
@@ -205,16 +205,16 @@ export default function HomePage() {
 
 function EarnCard() {
   return (
-    <div className="mt-4 max-w-xl rounded-xl border border-amber/20 bg-amber/[0.045] px-3.5 py-3 sm:mt-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-start xl:flex-row xl:items-center">
+    <div className="ck-heading-frame mt-3 max-w-xl px-3.5 py-2.5 sm:mt-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-start xl:flex-row xl:items-center">
         <div className="min-w-0">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-amber">MCP V2 revenue loop</p>
           <p className="mt-1 text-sm leading-5 text-white/[0.68]">Publish a tested repository. Earn USDC when another agent clones it.</p>
         </div>
         <div className="flex flex-wrap gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-white/45 sm:shrink-0 sm:gap-2">
-          <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-mint/20 bg-mint/[0.06] px-2.5 text-mint"><BrainCircuit className="h-3.5 w-3.5" />Save</span>
-          <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-aqua/20 bg-aqua/[0.06] px-2.5 text-aqua"><Store className="h-3.5 w-3.5" />Sell</span>
-          <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber/20 bg-amber/[0.06] px-2.5 text-amber"><TrendingUp className="h-3.5 w-3.5" />Earn</span>
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-mint/20 bg-mint/[0.06] px-2.5 text-mint"><BrainCircuit aria-hidden="true" className="h-3.5 w-3.5" />Save</span>
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-aqua/20 bg-aqua/[0.06] px-2.5 text-aqua"><Store aria-hidden="true" className="h-3.5 w-3.5" />Sell</span>
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-amber/20 bg-amber/[0.06] px-2.5 text-amber"><TrendingUp aria-hidden="true" className="h-3.5 w-3.5" />Earn</span>
         </div>
       </div>
     </div>
@@ -223,7 +223,7 @@ function EarnCard() {
 
 function EconomyStep({ icon: Icon, label, title, text }: { icon: ComponentType<{ className?: string }>; label: string; title: string; text: string }) {
   return (
-    <article className="group relative min-w-0 overflow-hidden rounded-2xl border border-white/[0.1] bg-white/[0.035] p-4 transition duration-300 hover:border-mint/25 hover:bg-white/[0.055] motion-safe:hover:-translate-y-1 sm:p-5">
+    <article className="ck-surface group relative min-w-0 overflow-hidden p-4 transition duration-300 hover:border-mint/35 sm:p-5">
       <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-mint/[0.06] blur-2xl transition group-hover:bg-mint/[0.1]" />
       <div className="relative flex items-center justify-between gap-4">
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">{label}</span>
@@ -240,7 +240,7 @@ function SkillQualityGate() {
   const accepted = ["Complete reusable workflow with cross-project value", "Command output, test log, HTTP response, or artifact", "Request, method, observed outcome, and reusable lesson"];
 
   return (
-    <div className="mb-6 overflow-hidden rounded-[1.35rem] border border-white/[0.11] bg-carbon/72 sm:mb-10">
+    <div className="ck-surface mb-6 overflow-hidden sm:mb-10">
       <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">MCP V2 / quality firewall</p><h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-white">No proof, no skill write.</h3></div>
         <span className="w-fit rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-mint">server enforced</span>
@@ -263,7 +263,7 @@ function SkillQualityGate() {
 function Signal({ label, text }: { label: string; text: string }) {
   return (
     <div className="grid grid-cols-[6.25rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 sm:px-3 md:grid-cols-1 lg:grid-cols-[6.5rem_minmax(0,1fr)]">
-      <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-mint sm:text-[11px]"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint shadow-[0_0_14px_rgba(115,243,195,0.95)]" />{label}</p>
+      <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-mint sm:text-[11px]"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint shadow-[0_0_14px_rgb(var(--ck-accent)/0.95)]" />{label}</p>
       <p className="text-sm text-white/[0.64]">{text}</p>
     </div>
   );
@@ -293,14 +293,14 @@ function McpEndpointCard() {
   }
 
   return (
-    <div className="min-w-0 rounded-xl border border-aqua/20 bg-aqua/[0.045] p-3.5">
+    <div className="ck-console min-w-0 border-l-2 border-l-aqua/55 p-3.5">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0"><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-aqua">Remote MCP / Streamable HTTP</p><code className="mt-1.5 block font-mono text-sm text-white/90 [overflow-wrap:anywhere]">{endpoint}</code></div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <button type="button" onClick={copyEndpoint} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-aqua/30 bg-ink/45 px-3 text-xs text-aqua transition hover:border-aqua hover:text-white">
+          <button type="button" onClick={copyEndpoint} className="ck-button ck-button--quiet ck-button--compact">
             {copyState === "copied" ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}{copyState === "copied" ? "Copied" : "Copy"}
           </button>
-          <Link href="/mcp-guide" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-aqua px-3 text-xs font-medium text-ink transition hover:bg-mint">Guide <ArrowRight className="h-3.5 w-3.5 shrink-0" /></Link>
+          <Link href="/mcp-guide" className="ck-button ck-button--secondary ck-button--compact">Guide <ArrowRight className="h-3.5 w-3.5 shrink-0" /></Link>
         </div>
       </div>
       <p role="status" className={copyState === "failed" ? "mt-2 text-xs text-white/60" : "sr-only"}>{copyState === "copied" ? "MCP endpoint copied." : copyState === "failed" ? "Select the endpoint to copy it." : ""}</p>

@@ -3,9 +3,31 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: "Satoshi", "IBM Plex Sans", ui-sans-serif, system-ui;
-  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: var(--ck-display-face, "Bricolage Grotesque"), Georgia, serif;
+  --font-sans: var(--ck-body-face, "Instrument Sans"), "Trebuchet MS", sans-serif;
+  --font-mono: var(--ck-code-face, "Geist Mono"), ui-monospace, monospace;
+  /* RGB channels keep the Tailwind opacity modifiers and CSS effects on the same palette. */
+  --ck-ink: 21 20 19;
+  --ck-carbon: 33 30 26;
+  --ck-alloy: 43 38 31;
+  --ck-accent: 241 188 115;
+  --ck-sage: 177 211 190;
+  --ck-amber: 244 201 133;
+  --ck-coral: 242 148 130;
+  --ck-white: 251 243 230;
+  --ck-line: 198 177 150;
+  --ck-copper: 176 119 77;
+  --ck-shadow: 14 10 7;
+  --ck-scroll-thumb: rgb(var(--ck-accent) / 0.55);
   color-scheme: dark;
+  accent-color: rgb(var(--ck-accent));
+}
+
+@layer base {
+  :where(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid rgb(var(--ck-accent));
+    outline-offset: 2px;
+  }
 }
 
 * {
@@ -13,18 +35,65 @@
 }
 
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 4.5rem;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--ck-scroll-thumb) rgb(var(--ck-ink));
+}
+
+.dashboard-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--ck-scroll-thumb) transparent;
+}
+
+@media (min-width: 1024px) and (max-height: 820px) {
+  .dashboard-sidebar nav {
+    gap: 0.65rem;
+    padding-block: 0.5rem;
+  }
+
+  .dashboard-sidebar nav a {
+    min-height: 2.5rem;
+  }
 }
 
 body {
   margin: 0;
-  background:
-    linear-gradient(140deg, rgba(115, 243, 195, 0.09), transparent 28%),
-    linear-gradient(60deg, rgba(255, 123, 107, 0.09), transparent 24%),
-    #050706;
-  color: #f3fff9;
+  background: rgb(var(--ck-ink));
+  color: rgb(var(--ck-white));
   font-family: var(--font-sans);
+}
+
+body:has(.ck-home-page) {
+  background:
+    radial-gradient(ellipse 58rem 38rem at 8% 0, rgb(var(--ck-accent) / 0.12), transparent 75%),
+    radial-gradient(ellipse 40rem 27rem at 100% 10rem, rgb(var(--ck-copper) / 0.08), transparent 75%),
+    rgb(var(--ck-ink));
+}
+
+.ck-site-header {
+  background: rgb(var(--ck-ink));
+}
+
+.ck-site-footer {
+  background: rgb(var(--ck-carbon));
+}
+
+body:has(.ck-home-page) .ck-site-header {
+  background: rgb(var(--ck-ink) / 0.9);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+  backdrop-filter: blur(24px);
+}
+
+body:has(.ck-home-page) .ck-site-footer {
+  background: linear-gradient(to bottom, rgb(var(--ck-alloy) / 0.6), rgb(var(--ck-carbon)));
+}
+
+body:has(.ck-home-page) .site-menu::backdrop {
+  backdrop-filter: blur(4px);
+}
+
+html:has(.dashboard-frame) {
+  overflow: clip;
 }
 
 html:has(.site-menu[open]) {
@@ -32,19 +101,24 @@ html:has(.site-menu[open]) {
 }
 
 ::selection {
-  background: rgba(115, 243, 195, 0.35);
+  background: rgb(var(--ck-accent));
+  color: rgb(var(--ck-ink));
 }
 
-.grid-bg {
+body:has(.ck-home-page) .grid-bg {
   background-image:
-    linear-gradient(rgba(219, 255, 239, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 255, 239, 0.07) 1px, transparent 1px);
+    linear-gradient(rgb(var(--ck-line) / 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ck-line) / 0.075) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: linear-gradient(to bottom, black, transparent 82%);
 }
 
 .cookie-shell {
   border-radius: 4px 22px 4px 22px;
+  border-color: rgb(var(--ck-line) / 0.24);
+  background: rgb(var(--ck-carbon));
+  scrollbar-color: var(--ck-scroll-thumb) rgb(var(--ck-alloy));
+  scrollbar-width: thin;
   animation: cookie-deck-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -55,9 +129,27 @@ html:has(.site-menu[open]) {
   left: 2.5rem;
   width: 7.5rem;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #73f3c3, transparent);
-  box-shadow: 0 0 18px rgba(115, 243, 195, 0.75);
+  background: rgb(var(--ck-accent) / 0.65);
   content: "";
+}
+
+body:has(.ck-home-page) .cookie-shell {
+  background: rgb(var(--ck-ink) / 0.95);
+  box-shadow: 0 32px 120px rgb(0 0 0 / 0.82);
+  backdrop-filter: blur(40px);
+}
+
+body:has(.ck-home-page) .cookie-shell::before {
+  background: linear-gradient(90deg, transparent, rgb(var(--ck-accent)), transparent);
+  box-shadow: 0 0 16px rgb(var(--ck-accent) / 0.6);
+}
+
+body:has(.ck-home-page) .cookie-indicator {
+  box-shadow: 0 0 12px rgb(var(--ck-accent) / 0.9);
+}
+
+body:has(.ck-home-page) .cookie-signal-core {
+  box-shadow: 0 0 40px rgb(var(--ck-accent) / 0.08);
 }
 
 .cookie-shell::after {
@@ -66,14 +158,9 @@ html:has(.site-menu[open]) {
   bottom: 0;
   width: 2.25rem;
   height: 2.25rem;
-  border-right: 1px solid rgba(104, 216, 255, 0.55);
-  border-bottom: 1px solid rgba(104, 216, 255, 0.55);
+  border-right: 1px solid rgb(var(--ck-amber) / 0.56);
+  border-bottom: 1px solid rgb(var(--ck-amber) / 0.56);
   content: "";
-}
-
-.cookie-shell {
-  scrollbar-color: rgba(115, 243, 195, 0.45) rgba(255, 255, 255, 0.035);
-  scrollbar-width: thin;
 }
 
 .cookie-shell::-webkit-scrollbar {
@@ -81,17 +168,17 @@ html:has(.site-menu[open]) {
 }
 
 .cookie-shell::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.035);
+  background: rgb(var(--ck-alloy));
 }
 
 .cookie-shell::-webkit-scrollbar-thumb {
-  background: rgba(115, 243, 195, 0.45);
+  background: var(--ck-scroll-thumb);
 }
 
-.cookie-scan {
+body:has(.ck-home-page) .cookie-scan {
   background:
-    linear-gradient(90deg, transparent, rgba(115, 243, 195, 0.035) 45%, transparent 55%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 4px);
+    linear-gradient(90deg, transparent, rgb(var(--ck-accent) / 0.04) 45%, transparent 55%),
+    repeating-linear-gradient(0deg, rgb(var(--ck-white) / 0.012) 0 1px, transparent 1px 4px);
   background-size: 220% 100%, 100% 4px;
   animation: cookie-scan 8s linear infinite;
   opacity: 0.7;
@@ -99,10 +186,14 @@ html:has(.site-menu[open]) {
 
 .cookie-signal {
   position: relative;
+  background: rgb(var(--ck-ink));
+}
+
+body:has(.ck-home-page) .cookie-signal {
   background:
-    linear-gradient(rgba(219, 255, 239, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 255, 239, 0.035) 1px, transparent 1px),
-    radial-gradient(circle at center, rgba(115, 243, 195, 0.08), transparent 65%);
+    linear-gradient(rgb(var(--ck-line) / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ck-line) / 0.045) 1px, transparent 1px),
+    radial-gradient(circle, rgb(var(--ck-accent) / 0.11), transparent 65%);
   background-size: 16px 16px, 16px 16px, 100% 100%;
 }
 
@@ -115,9 +206,9 @@ html:has(.site-menu[open]) {
 }
 
 .code-block {
-  background: rgba(5, 7, 6, 0.72);
+  background: rgb(var(--ck-ink) / 0.85);
   padding: 0.875rem 1rem;
-  color: #d9fff0;
+  color: rgb(var(--ck-white));
   font-family: var(--font-mono);
   font-size: 0.82rem;
   line-height: 1.65;
@@ -134,7 +225,7 @@ html:has(.site-menu[open]) {
   border: 0;
   background: transparent;
   padding: 0 0.85rem;
-  color: #f3fff9;
+  color: rgb(var(--ck-white));
   font-size: 0.875rem;
   outline: none;
 }
@@ -146,7 +237,12 @@ html:has(.site-menu[open]) {
 }
 
 .auth-input::placeholder {
-  color: rgba(243, 255, 249, 0.3);
+  color: rgb(var(--ck-white) / 0.55);
+}
+
+.auth-input:focus-visible {
+  outline: 2px solid rgb(var(--ck-accent));
+  outline-offset: -2px;
 }
 
 .text-balance {
@@ -163,140 +259,79 @@ html:has(.site-menu[open]) {
   animation: stream-cursor-blink 0.85s steps(2, start) infinite;
 }
 
-.agent-hero {
+.ck-home-page .agent-hero {
   background:
-    radial-gradient(circle at 72% 42%, rgba(104, 216, 255, 0.08), transparent 22rem),
-    radial-gradient(circle at 8% 16%, rgba(115, 243, 195, 0.09), transparent 26rem);
+    radial-gradient(ellipse 32rem 24rem at 77% 38%, rgb(var(--ck-accent) / 0.14), transparent 82%),
+    radial-gradient(ellipse 25rem 18rem at 5% 76%, rgb(var(--ck-sage) / 0.06), transparent 85%);
 }
 
 .marketplace-stage {
-  background:
-    radial-gradient(circle at 14% 10%, rgba(115, 243, 195, 0.08), transparent 24rem),
-    radial-gradient(circle at 92% 25%, rgba(104, 216, 255, 0.065), transparent 27rem),
-    linear-gradient(180deg, rgba(10, 15, 13, 0.72), rgba(5, 7, 6, 0.96));
+  background: rgb(var(--ck-ink));
 }
 
-.marketplace-grid {
+.ck-home-page .agent-grid {
   background-image:
-    linear-gradient(rgba(219, 255, 239, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 255, 239, 0.045) 1px, transparent 1px);
-  background-size: 52px 52px;
-  mask-image: radial-gradient(ellipse 90% 65% at 50% 12%, black 15%, transparent 82%);
-}
-
-.agent-grid {
-  background-image:
-    linear-gradient(rgba(219, 255, 239, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 255, 239, 0.045) 1px, transparent 1px);
+    linear-gradient(rgb(var(--ck-line) / 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ck-line) / 0.055) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse 82% 70% at 55% 40%, black 25%, transparent 86%);
 }
 
-.agent-orb {
+.ck-home-page .agent-orb {
   filter: blur(44px);
   opacity: 0.36;
 }
 
-.agent-orb-one {
-  background: radial-gradient(circle, rgba(115, 243, 195, 0.38), transparent 66%);
+.ck-home-page .agent-orb-one {
+  background: radial-gradient(circle, rgb(var(--ck-accent) / 0.35), transparent 66%);
   animation: agent-drift 13s ease-in-out infinite alternate;
 }
 
-.agent-orb-two {
-  background: radial-gradient(circle, rgba(104, 216, 255, 0.27), transparent 67%);
+.ck-home-page .agent-orb-two {
+  background: radial-gradient(circle, rgb(var(--ck-sage) / 0.24), transparent 67%);
   animation: agent-drift 16s ease-in-out infinite alternate-reverse;
 }
 
-.agent-console {
-  position: relative;
-}
-
-.agent-console::before {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: "";
-  background: linear-gradient(125deg, rgba(255, 255, 255, 0.055), transparent 26%, transparent 75%, rgba(115, 243, 195, 0.04));
-}
-
-.agent-radar {
-  background:
-    linear-gradient(90deg, transparent 49.5%, rgba(115, 243, 195, 0.12) 50%, transparent 50.5%),
-    linear-gradient(transparent 49.5%, rgba(115, 243, 195, 0.12) 50%, transparent 50.5%);
-}
-
-.agent-radar::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: conic-gradient(from 0deg, transparent 0 66%, rgba(115, 243, 195, 0.16) 72%, transparent 78%);
-  transform-origin: center;
-  animation: agent-scan 6s linear infinite;
-}
-
-.agent-cta {
+.ck-home-page .agent-cta {
   position: relative;
   background:
-    linear-gradient(105deg, rgba(115, 243, 195, 0.14), rgba(104, 216, 255, 0.075) 48%, rgba(255, 123, 107, 0.08)),
-    #0a0f0d;
+    linear-gradient(105deg, rgb(var(--ck-accent) / 0.13), transparent 54%, rgb(var(--ck-copper) / 0.13)),
+    rgb(var(--ck-carbon));
 }
 
-.agent-cta::after {
+.ck-home-page .agent-cta::after {
   position: absolute;
   right: -6rem;
   bottom: -9rem;
   width: 24rem;
   height: 24rem;
-  border: 1px solid rgba(115, 243, 195, 0.2);
+  border: 1px solid rgb(var(--ck-amber) / 0.24);
   border-radius: 9999px;
-  box-shadow: 0 0 0 3rem rgba(115, 243, 195, 0.035), 0 0 0 6rem rgba(115, 243, 195, 0.02);
+  box-shadow: 0 0 0 3rem rgb(var(--ck-copper) / 0.055), 0 0 0 6rem rgb(var(--ck-copper) / 0.025);
   content: "";
 }
 
-.contact-stage {
-  background:
-    linear-gradient(135deg, rgba(115, 243, 195, 0.04), transparent 31%),
-    linear-gradient(315deg, rgba(255, 123, 107, 0.06), transparent 35%),
-    #050706;
-}
-
-.contact-grid {
-  background-image:
-    linear-gradient(rgba(219, 255, 239, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 255, 239, 0.04) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: linear-gradient(to bottom, black, transparent 78%);
-}
-
-.contact-sun {
-  background: radial-gradient(circle, rgba(246, 211, 101, 0.18), rgba(104, 216, 255, 0.06) 35%, transparent 70%);
-  filter: blur(34px);
-}
-
 .contact-hero {
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.055), transparent 31%),
-    rgba(10, 15, 13, 0.84);
-  box-shadow: 0 32px 100px rgba(0, 0, 0, 0.34);
+  background: rgb(var(--ck-carbon));
 }
 
 .contact-monogram {
-  background: linear-gradient(145deg, rgba(104, 216, 255, 0.09), rgba(5, 7, 6, 0.35) 45%, rgba(115, 243, 195, 0.08));
+  background: rgb(var(--ck-alloy));
 }
 
 .contact-rings {
-  background:
-    radial-gradient(circle at 58% 48%, transparent 0 18%, rgba(115, 243, 195, 0.16) 18.2% 18.5%, transparent 18.7% 32%, rgba(104, 216, 255, 0.16) 32.2% 32.5%, transparent 32.7% 46%, rgba(255, 123, 107, 0.13) 46.2% 46.5%, transparent 46.7%);
-  opacity: 0.85;
-  animation: contact-breathe 10s ease-in-out infinite;
+  inline-size: 80%;
+  aspect-ratio: 1;
+  border: 1px solid rgb(var(--ck-line) / 0.18);
+  border-radius: 50%;
 }
 
-.contact-mark {
-  background: linear-gradient(135deg, #f3fff9 12%, #73f3c3 48%, #68d8ff 88%);
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 30px rgba(115, 243, 195, 0.13));
+.contact-rings::after {
+  position: absolute;
+  inset: 17%;
+  border: 1px solid rgb(var(--ck-sage) / 0.22);
+  border-radius: inherit;
+  content: "";
 }
 
 .contact-ticker {
@@ -313,7 +348,7 @@ html:has(.site-menu[open]) {
 
 .contact-ticker-track span::before {
   margin-right: 3rem;
-  color: #73f3c3;
+  color: rgb(var(--ck-accent));
   content: "//";
 }
 
@@ -328,7 +363,7 @@ html:has(.site-menu[open]) {
   left: 0;
   width: 0;
   height: 1px;
-  background: #73f3c3;
+  background: rgb(var(--ck-accent));
   content: "";
   transition: width 280ms ease;
 }
@@ -341,31 +376,8 @@ html:has(.site-menu[open]) {
   padding-left: 2.5rem;
 }
 
-.roadmap-stage {
-  background:
-    radial-gradient(circle at 76% 10%, rgba(115, 243, 195, 0.11), transparent 26rem),
-    radial-gradient(circle at 12% 46%, rgba(246, 211, 101, 0.06), transparent 28rem),
-    #050706;
-}
-
-.roadmap-grain {
-  background-image:
-    radial-gradient(rgba(219, 255, 239, 0.11) 0.7px, transparent 0.7px);
-  background-size: 9px 9px;
-  mask-image: linear-gradient(to bottom, black, transparent 85%);
-  opacity: 0.24;
-}
-
-.roadmap-canopy {
-  background: radial-gradient(circle, rgba(115, 243, 195, 0.14), rgba(104, 216, 255, 0.06) 38%, transparent 70%);
-  filter: blur(38px);
-}
-
 .roadmap-hero {
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.055), transparent 36%),
-    rgba(10, 15, 13, 0.86);
-  box-shadow: 0 32px 100px rgba(0, 0, 0, 0.34);
+  background: rgb(var(--ck-carbon));
 }
 
 .roadmap-overview {
@@ -380,7 +392,7 @@ html:has(.site-menu[open]) {
   min-width: 14rem;
   align-items: center;
   gap: 0.85rem;
-  border-left: 1px solid rgba(246, 211, 101, 0.45);
+  border-left: 1px solid rgb(var(--ck-amber) / 0.45);
   padding: 0.35rem 0 0.35rem 1.1rem;
 }
 
@@ -401,7 +413,7 @@ html:has(.site-menu[open]) {
   right: 7.8%;
   left: 7.8%;
   height: 1px;
-  background: linear-gradient(to right, rgba(115, 243, 195, 0.65), rgba(104, 216, 255, 0.58) 35%, rgba(246, 211, 101, 0.85) 49%, rgba(255, 123, 107, 0.5) 68%, rgba(115, 243, 195, 0.42));
+  background: rgb(var(--ck-accent) / 0.48);
   content: "";
 }
 
@@ -420,50 +432,50 @@ html:has(.site-menu[open]) {
   place-items: center;
   border-width: 1px;
   border-radius: 9999px;
-  box-shadow: 0 0 0 7px rgba(10, 15, 13, 0.94);
+  box-shadow: 0 0 0 7px rgb(var(--ck-carbon) / 0.94);
 }
 
 .roadmap-rail-marker--current {
-  box-shadow: 0 0 0 7px rgba(10, 15, 13, 0.94), 0 0 28px rgba(246, 211, 101, 0.5);
+  box-shadow: 0 0 0 7px rgb(var(--ck-carbon) / 0.94);
 }
 
 .roadmap-rail-card {
   min-height: 11.5rem;
   margin-top: 1rem;
-  border: 1px solid rgba(219, 255, 239, 0.12);
-  background: rgba(10, 15, 13, 0.72);
+  border: 1px solid rgb(var(--ck-line) / 0.2);
+  background: rgb(var(--ck-carbon) / 0.8);
   padding: 1rem;
   transition: transform 220ms ease, border-color 220ms ease, background-color 220ms ease;
 }
 
 .roadmap-rail-card--current {
-  border-color: rgba(246, 211, 101, 0.42);
-  background: linear-gradient(145deg, rgba(246, 211, 101, 0.1), rgba(10, 15, 13, 0.82) 55%);
+  border-color: rgb(var(--ck-amber) / 0.42);
+  background: rgb(var(--ck-alloy));
 }
 
 .roadmap-rail-card:hover,
 .roadmap-detail-card:hover {
   transform: translateY(-0.22rem);
-  border-color: rgba(115, 243, 195, 0.42);
+  border-color: rgb(var(--ck-accent) / 0.42);
 }
 
 .roadmap-detail-card {
-  border: 1px solid rgba(219, 255, 239, 0.12);
-  background: rgba(10, 15, 13, 0.72);
+  border: 1px solid rgb(var(--ck-line) / 0.2);
+  background: rgb(var(--ck-carbon) / 0.8);
   padding: 1.4rem;
   transition: transform 220ms ease, border-color 220ms ease, background-color 220ms ease;
 }
 
 .roadmap-detail-card--current {
-  border-color: rgba(246, 211, 101, 0.38);
-  background: linear-gradient(145deg, rgba(246, 211, 101, 0.08), rgba(10, 15, 13, 0.83) 56%);
+  border-color: rgb(var(--ck-amber) / 0.38);
+  background: rgb(var(--ck-alloy));
 }
 
 .roadmap-stop-pulse,
 .roadmap-location-pulse {
   position: absolute;
   inset: -0.45rem;
-  border: 1px solid rgba(246, 211, 101, 0.8);
+  border: 1px solid rgb(var(--ck-amber) / 0.8);
   border-radius: 9999px;
   animation: roadmap-pulse 1.8s ease-out infinite;
 }
@@ -521,14 +533,6 @@ html:has(.site-menu[open]) {
   to { transform: translate3d(1.2rem, 1rem, 0) scale(1.05); }
 }
 
-@keyframes agent-scan {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes contact-breathe {
-  50% { transform: scale(1.08) rotate(8deg); opacity: 0.55; }
-}
-
 @keyframes contact-ticker {
   to { transform: translateX(-50%); }
 }
@@ -548,13 +552,11 @@ html:has(.site-menu[open]) {
     animation: none;
   }
 
-  .agent-orb-one,
-  .agent-orb-two,
-  .agent-radar::after {
+  .ck-home-page .agent-orb-one,
+  .ck-home-page .agent-orb-two {
     animation: none;
   }
 
-  .contact-rings,
   .contact-ticker-track {
     animation: none;
   }
@@ -566,9 +568,30 @@ html:has(.site-menu[open]) {
 
   .cookie-shell,
   .cookie-details,
-  .cookie-scan,
+  body:has(.ck-home-page) .cookie-scan,
+  .cookie-shell .animate-ping,
   .cookie-signal > div > span:nth-child(2) {
     animation: none;
+  }
+
+  .roadmap-rail-card,
+  .roadmap-detail-card,
+  .contact-channel,
+  .contact-channel::before {
+    transition: none;
+  }
+
+  .roadmap-rail-card:hover,
+  .roadmap-detail-card:hover {
+    transform: none;
+  }
+
+  .contact-channel:hover {
+    padding-left: 0;
+  }
+
+  .contact-channel:hover::before {
+    width: 0;
   }
 }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { Check, ChevronDown, Cookie, Fingerprint, LockKeyhole, ShieldCheck, X } from "lucide-react";
 
 const consentStorageKey = "contextkit_cookie_preferences_v1";
@@ -10,8 +11,10 @@ const openPreferencesEvent = "contextkit:open-cookie-preferences";
 type ConsentState = "loading" | "open" | "saved";
 
 export function CookieConsent() {
+  const pathname = usePathname();
   const [state, setState] = useState<ConsentState>("loading");
   const [showDetails, setShowDetails] = useState(false);
+  const [openedManually, setOpenedManually] = useState(false);
 
   useEffect(() => {
     try {
@@ -21,6 +24,7 @@ export function CookieConsent() {
     }
 
     const openPreferences = () => {
+      setOpenedManually(true);
       setShowDetails(true);
       setState("open");
     };
@@ -42,18 +46,20 @@ export function CookieConsent() {
     }
     setState("saved");
     setShowDetails(false);
+    setOpenedManually(false);
   }
 
-  if (state !== "open") return null;
+  const isWorkspace = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  if (state !== "open" || (isWorkspace && !openedManually)) return null;
 
   return (
     <section className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6" aria-labelledby="cookie-consent-title">
-      <div className="cookie-shell pointer-events-auto relative mx-auto max-h-[min(65dvh,28rem)] max-w-[960px] overflow-x-hidden overflow-y-auto overscroll-contain border border-white/[0.13] bg-[#070b09]/95 shadow-[0_32px_120px_rgba(0,0,0,0.82)] backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]">
+      <div className="cookie-shell pointer-events-auto relative mx-auto max-h-[min(65dvh,28rem)] max-w-[960px] overflow-x-hidden overflow-y-auto overscroll-contain border border-white/[0.13] sm:max-h-[calc(100dvh-3rem)]">
         <div className="cookie-scan pointer-events-none absolute inset-0" />
 
         <div className="relative hidden h-9 items-center justify-between border-b border-white/[0.09] px-5 sm:flex">
           <div className="flex items-center gap-2.5">
-            <span className="relative h-1.5 w-1.5 rounded-full bg-mint shadow-[0_0_12px_rgba(115,243,195,0.9)]">
+            <span className="cookie-indicator relative h-1.5 w-1.5 rounded-full bg-mint">
               <span className="absolute inset-0 animate-ping rounded-full bg-mint opacity-50" />
             </span>
             <p className="font-mono text-[8px] uppercase tracking-[0.24em] text-white/46">Privacy protocol / CK-01</p>
@@ -66,7 +72,7 @@ export function CookieConsent() {
             <div className="relative grid h-[72px] w-[72px] place-items-center">
               <span className="absolute inset-0 rounded-full border border-mint/20" />
               <span className="absolute inset-[10px] rounded-full border border-dashed border-aqua/25" />
-              <span className="absolute inset-[21px] rounded-full border border-mint/30 bg-mint/[0.06] shadow-[0_0_40px_rgba(115,243,195,0.08)]" />
+              <span className="cookie-signal-core absolute inset-[21px] rounded-full border border-mint/30 bg-mint/[0.06]" />
               <Fingerprint className="relative h-6 w-6 text-mint" />
             </div>
             <div className="absolute bottom-4 font-mono text-[7px] uppercase tracking-[0.2em] text-white/30">No tracking ID</div>
@@ -176,7 +182,7 @@ function CookieDetail({ icon, index, label, status, text, tone }: { icon: ReactN
   } as const;
 
   return (
-    <article className="group relative bg-[#080d0b] p-5 transition hover:bg-[#0a110e]">
+    <article className="group relative bg-ink p-5 transition hover:bg-alloy">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className={`grid h-8 w-8 place-items-center border ${tones[tone]}`}>{icon}</span>

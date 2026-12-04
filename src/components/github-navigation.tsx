@@ -39,7 +39,7 @@ export function GitHubNavigation({ githubUrl }: { githubUrl: string }) {
     <>
       <a
         href={githubUrl}
-        className="hidden h-9 shrink-0 items-center gap-2 rounded-lg border border-mint/25 bg-mint/[0.07] px-3 text-sm text-mint transition hover:border-mint/65 hover:bg-mint/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint xl:inline-flex"
+        className="ck-button ck-button--secondary ck-site-github shrink-0"
       >
         <Github className="h-4 w-4" aria-hidden="true" />
         <span>GitHub</span>

@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 export default function SharePage() {
   return (
     <main className="px-4 py-8 sm:px-5 sm:py-14 md:py-24">
-      <section className="agent-cta mx-auto max-w-3xl overflow-hidden rounded-2xl border border-mint/20 p-5 sm:p-8 md:p-12">
+      <section className="ck-heading-frame mx-auto max-w-3xl overflow-hidden p-5 sm:p-8 md:p-12">
         <div className="relative z-10">
           <p className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-mint sm:mb-4 sm:text-sm">ContextKit</p>
           <h1 className="text-balance text-[clamp(2.125rem,8vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.045em] text-white">{site.tagline}</h1>

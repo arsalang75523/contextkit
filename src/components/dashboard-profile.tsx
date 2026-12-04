@@ -3,10 +3,10 @@ import { ArrowRight, Building2, CalendarDays, KeyRound, LockKeyhole, LogOut, Mai
 import { useState, type FormEvent, type ReactNode } from "react";
 import { accountIdentity, type DashboardSession } from "@/components/dashboard-identity";
 
-const panel = "min-w-0 overflow-hidden rounded-2xl border border-line bg-carbon/80";
-const eyebrow = "font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-mint";
-const secondaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium text-white/80 transition hover:border-mint/40 hover:text-mint disabled:opacity-50";
-const profileInput = "mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink/80 px-3 text-base text-white outline-none focus:border-mint sm:text-sm";
+const panel = "ck-surface min-w-0 overflow-hidden";
+const eyebrow = "ck-kicker text-mint";
+const secondaryButton = "ck-button ck-button--secondary";
+const profileInput = "ck-field mt-1 block w-full min-w-0 px-3 text-base sm:text-sm";
 export type ProfileChanges = { name?: string; company?: string };
 
 export function AccountAvatar({ identity, large = false }: { identity: ReturnType<typeof accountIdentity>; large?: boolean }) {
@@ -57,18 +57,17 @@ export function DashboardProfile({ session, onRetry, onLogout, onSave, signingOu
   const identity = accountIdentity(session.account);
   return (
     <div className="space-y-4 sm:space-y-5">
-      <section className={`${panel} relative isolate bg-[radial-gradient(ellipse_at_top_right,_rgba(115,243,195,0.14),_transparent_70%)]`} aria-label="Account summary">
-        <div aria-hidden="true" className="agent-grid pointer-events-none absolute inset-0 -z-10 opacity-50" />
+      <section className="ck-heading-frame relative isolate overflow-hidden" aria-label="Account summary">
         <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-7">
           <div className="flex min-w-0 items-center gap-4">
             <AccountAvatar identity={identity} large />
             <div className="min-w-0">
               <p className={eyebrow}>Your account</p>
-              <h2 className="mt-1 text-2xl font-semibold tracking-[-0.04em] [overflow-wrap:anywhere] sm:text-3xl">{identity.label}</h2>
+              <h2 className="mt-1 text-3xl font-bold leading-none tracking-[-0.045em] [overflow-wrap:anywhere] sm:text-[2.65rem]">{identity.label}</h2>
               {identity.secondary ? <p className="mt-1 text-sm text-white/70 [overflow-wrap:anywhere]">{identity.secondary}</p> : null}
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-mint/25 bg-ink/70 px-2.5 py-1 text-xs font-medium text-mint"><ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" /> Signed in</span>
+          <span className="ck-kicker inline-flex items-center gap-1.5 self-start rounded-md border border-mint/25 bg-ink/70 px-2.5 py-1.5 text-mint"><ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" /> Signed in</span>
         </div>
       </section>
 
@@ -85,7 +84,7 @@ export function DashboardProfile({ session, onRetry, onLogout, onSave, signingOu
             {identity.walletAddress ? <ProfileField label="Sign-in wallet" icon={Wallet}><code className="select-all text-[12px] text-mint">{identity.walletAddress}</code></ProfileField> : null}
           </dl>
           <div className="flex flex-wrap gap-2 border-t border-line p-4 sm:px-5">
-            <Link href="/dashboard/keys" className={secondaryButton}><KeyRound aria-hidden="true" className="h-4 w-4" /> API keys</Link>
+            <Link href="/dashboard/keys" scroll={false} className={secondaryButton}><KeyRound aria-hidden="true" className="h-4 w-4" /> API keys</Link>
             <button type="button" onClick={onLogout} disabled={signingOut} className={secondaryButton}><LogOut aria-hidden="true" className="h-4 w-4" /> {signingOut ? "Signing out…" : "Sign out"}</button>
           </div>
         </section>
@@ -160,7 +159,7 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
           </label>
           {error ? <p role="alert" className="text-sm text-coral">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={saving || (!nameChanged && !companyChanged)} className="inline-flex min-h-11 items-center rounded-lg bg-mint px-4 text-sm font-semibold text-ink hover:bg-white disabled:opacity-50">{saving ? "Saving…" : "Save"}</button>
+            <button type="submit" disabled={saving || (!nameChanged && !companyChanged)} className="ck-button ck-button--primary">{saving ? "Saving…" : "Save"}</button>
             <button type="button" disabled={saving} onClick={() => setEditing(false)} className={secondaryButton}>Cancel</button>
           </div>
         </form>

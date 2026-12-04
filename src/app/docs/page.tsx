@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowRight, BadgeCheck, BookOpen, KeyRound, Network, Sparkles, Terminal } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { bankrEndpoints, endpoints } from "@/content/docs";
@@ -292,32 +292,36 @@ const navItems = [
 
 export default function DocsPage() {
   return (
-    <main className="relative min-h-screen overflow-x-clip px-4 py-6 sm:px-5 sm:py-8 md:py-10">
-      <div className="agent-grid pointer-events-none absolute inset-0 opacity-50" />
-      <div className="pointer-events-none absolute -left-44 top-32 h-[34rem] w-[34rem] rounded-full bg-mint/[0.07] blur-[110px]" />
-      <div className="pointer-events-none absolute -right-48 top-[50rem] h-[32rem] w-[32rem] rounded-full bg-aqua/[0.06] blur-[110px]" />
-      <div className="relative mx-auto max-w-7xl">
-        <section className="overflow-hidden rounded-[1.55rem] border border-white/[0.13] bg-carbon/80 shadow-[0_24px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/42 sm:px-7"><span className="flex items-center gap-2"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" /> ContextKit docs / v1</span><span className="hidden sm:inline">bankr, SDK, direct API, MCP</span><span className="text-mint">developer reference</span></div>
-          <div className="grid grid-cols-1 gap-6 px-4 py-6 sm:px-9 sm:py-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-7 lg:px-12 lg:py-10">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.07] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mint"><Sparkles className="h-3.5 w-3.5" /> Integration guide</div>
-              <h1 className="mt-5 max-w-3xl text-balance text-[2rem] font-semibold leading-[1.02] tracking-[-0.05em] text-white sm:text-5xl sm:leading-[0.98]">Preserve agent context. Ship only proven skills.</h1>
-              <p className="mt-4 max-w-2xl leading-7 text-white/60">Connect through Bankr x402, direct API credits, the TypeScript SDK, or MCP. This guide covers continuation memory plus evidence-gated skill compilation, approval, discovery, and installation.</p>
-              <div className="mt-5 xl:hidden"><MobileDocToc items={navItems} /></div>
-              <div className="mt-6 flex flex-wrap gap-2 sm:gap-3"><Link href="/playground" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-mint px-3 text-sm font-semibold text-ink transition hover:bg-white sm:px-4">Try playground <ArrowRight className="h-4 w-4" /></Link><Link href="/api-reference" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-ink/45 px-3 text-sm text-white/75 transition hover:border-mint/45 hover:text-white sm:px-4">API reference <ArrowRight className="h-4 w-4" /></Link></div>
+    <main className="px-4 pb-14 pt-6 sm:px-5 sm:pt-8">
+      <div className="mx-auto max-w-7xl">
+        <header className="ck-masthead grid min-w-0 gap-7 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.38fr)] md:items-end">
+          <div className="min-w-0">
+            <p className="ck-kicker text-aqua">Documentation / integration guide</p>
+            <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Preserve agent context. <span className="text-mint">Share proven skills.</span></h1>
+            <p className="mt-4 max-w-xl leading-7 text-white/70">Connect through Bankr x402, account credits, the TypeScript SDK, or MCP. Learn the path from reusable agent memory to verified skill installation.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link href="/playground" className="ck-button ck-button--primary">Try playground <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+              <Link href="/api-reference" className="ck-button ck-button--secondary">API reference <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
             </div>
-            <div className="grid content-start gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-1"><DocsPulse icon={<Terminal className="h-4 w-4" />} title="Bankr x402" text="Public paid calls with USDC settlement." /><DocsPulse icon={<KeyRound className="h-4 w-4" />} title="SDK + credits" text="Scoped keys and direct production routes." /><DocsPulse icon={<Network className="h-4 w-4" />} title="Remote MCP" text="OAuth-connected agent tools over HTTP." /><DocsPulse icon={<BadgeCheck className="h-4 w-4" />} title="Verified skills" text="Proof-gated drafts and approval-only publishing." /></div>
           </div>
-        </section>
+          <div className="min-w-0 border-t border-line pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+            <p className="ck-kicker text-aqua">Developer reference</p>
+            <dl className="mt-2 divide-y divide-line text-sm">
+              {[{ label: "Public calls", value: "Bankr x402" }, { label: "Scoped access", value: "SDK + credits" }, { label: "Agent hosts", value: "Remote MCP" }].map(({ label, value }) => (
+                <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-white/60">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
+              ))}
+            </dl>
+          </div>
+        </header>
+        <div className="mt-4 xl:hidden"><MobileDocToc items={navItems} /></div>
 
-        <section className="mt-8 grid grid-cols-1 gap-8 sm:mt-12 xl:mt-14 xl:grid-cols-[250px_minmax(0,1fr)]">
-          <aside className="sticky top-24 hidden h-fit rounded-[1.25rem] border border-line bg-carbon/70 p-3 text-sm text-white/65 xl:block">
-            <div className="border-b border-line px-3 pb-3 pt-2"><p className="font-mono text-[10px] uppercase tracking-[0.17em] text-mint">On this page</p><p className="mt-1 text-sm text-white/48">{navItems.length} integration topics</p></div>
-            <nav aria-label="On this page" className="mt-2 max-h-[calc(100dvh-10rem)] overflow-y-auto pr-1">
+        <div className="mt-8 grid grid-cols-1 gap-8 sm:mt-12 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-10">
+          <aside className="ck-rail sticky top-24 hidden h-fit p-3 text-sm text-white/70 xl:block">
+            <div className="border-b border-line px-2 pb-3 pt-1"><p className="ck-kicker text-aqua">On this page</p><p className="mt-1 text-xs text-white/60">{navItems.length} integration topics</p></div>
+            <nav aria-label="On this page" className="mt-2 grid max-h-[calc(100dvh-12rem)] overflow-y-auto pr-1">
               {navItems.map(({ label, href }, index) => (
-                <a key={href} href={href} className="group flex items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-white/[0.05] hover:text-white">
-                  <span aria-hidden="true" className="font-mono text-[10px] text-white/30 group-hover:text-mint">{String(index + 1).padStart(2, "0")}</span><span>{label}</span>
+                <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact mb-0.5 !justify-start !border-transparent !text-left">
+                  <span aria-hidden="true" className="font-mono text-[10px] text-aqua/75">{String(index + 1).padStart(2, "0")}</span><span>{label}</span>
                 </a>
               ))}
             </nav>
@@ -692,7 +696,7 @@ curl https://contextkit.pro/api/public/metrics`} />
               </div>
             </DocSection>
           </div>
-        </section>
+        </div>
       </div>
     </main>
   );
@@ -758,8 +762,8 @@ function slugify(value: string) {
 
 function InfoCard({ title, body }: { title: string; body: string }) {
   return (
-    <div className="rounded-xl border border-mint/20 bg-mint/[0.055] p-4 transition hover:border-mint/40">
-      <h3 className="font-semibold text-white">{title}</h3>
+    <div className="ck-surface min-w-0 border-t-2 border-t-mint/40 p-4 sm:p-5">
+      <h3 className="text-lg font-semibold text-white">{title}</h3>
       <p className="mt-2 text-sm leading-6 text-white/60">{body}</p>
     </div>
   );
@@ -767,22 +771,23 @@ function InfoCard({ title, body }: { title: string; body: string }) {
 
 function ErrorRow({ code, text }: { code: string; text: string }) {
   return (
-    <div className="rounded-xl border border-line bg-white/[0.03] p-4">
-      <p className="font-mono text-sm text-mint">{code}</p>
-      <p className="mt-2 text-sm leading-6 text-white/60">{text}</p>
+    <div className="ck-console grid min-w-0 gap-2 p-4 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] sm:gap-4">
+      <p className="font-mono text-sm text-aqua">{code}</p>
+      <p className="text-sm leading-6 text-white/65">{text}</p>
     </div>
   );
 }
 
 function DocSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const chapter = navItems.findIndex(({ href }) => href === `#${id}`) + 1;
+
   return (
-    <section id={id} tabIndex={-1} className="scroll-mt-4 border-t border-line pt-6 first:border-t-0 first:pt-0 sm:pt-8">
-      <div className="flex items-start gap-3 sm:gap-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint/20 bg-mint/[0.06]"><BookOpen className="h-4 w-4 text-mint" /></span><div><h2 className="text-2xl font-semibold tracking-[-0.03em] text-white">{title}</h2><p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">{id}</p></div></div>
-      <div className="mt-4 leading-7 text-white/65 [overflow-wrap:anywhere] sm:mt-5">{children}</div>
+    <section id={id} tabIndex={-1} className="min-w-0 scroll-mt-4">
+      <header className="ck-heading-frame grid gap-2 px-4 py-3.5 sm:grid-cols-[5rem_minmax(0,1fr)] sm:items-center sm:px-5">
+        <p className="ck-kicker text-aqua">Chapter {String(chapter).padStart(2, "0")}</p>
+        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.035em] text-white sm:text-3xl">{title}</h2>
+      </header>
+      <div className="mt-4 min-w-0 leading-7 text-white/70 [overflow-wrap:anywhere] sm:mt-6">{children}</div>
     </section>
   );
-}
-
-function DocsPulse({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
-  return <div className="flex gap-3 bg-carbon/90 p-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint/20 bg-mint/[0.06] text-mint">{icon}</span><div><p className="text-sm font-semibold text-white">{title}</p><p className="mt-1 text-sm leading-6 text-white/52">{text}</p></div></div>;
 }

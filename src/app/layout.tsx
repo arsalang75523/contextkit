@@ -1,15 +1,23 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import Link from "next/link";
 import { Activity } from "lucide-react";
 import "./globals.css";
+import "./interface.css";
 import { CookieConsent, CookiePreferencesButton } from "@/components/cookie-consent";
 import { GitHubNavigation } from "@/components/github-navigation";
+import { SiteNavigation } from "@/components/site-navigation";
 import { site } from "@/lib/site";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 
 // Keep a new, stable cache key for social crawlers when the card artwork changes.
 const socialImageUrl = `${site.url}/social-card-v7.jpg?card=verified-skills-v10`;
 const githubUrl = `https://github.com/${site.githubRepository}`;
+const displayFace = localFont({ src: "./fonts/bricolage-grotesque.woff2", weight: "200 800", variable: "--ck-display-face", display: "swap" });
+const bodyFace = localFont({ src: "./fonts/instrument-sans.woff2", weight: "400 700", variable: "--ck-body-face", display: "swap" });
+const codeFace = localFont({ src: "./fonts/geist-mono.woff2", weight: "100 900", variable: "--ck-code-face", display: "swap", preload: false });
+
+export const viewport: Viewport = { themeColor: "#151413", colorScheme: "dark" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -129,40 +137,39 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   };
 
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className={`dark ${displayFace.variable} ${bodyFace.variable} ${codeFace.variable}`}>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(structuredData) }} />
         <div className="fixed inset-0 -z-10 grid-bg" />
         <a href="#main-content" className="sr-only z-50 rounded-lg bg-mint px-4 py-3 font-semibold text-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
-        <header className="sticky top-0 z-40 border-b border-line bg-ink/80 shadow-[0_12px_40px_rgba(0,0,0,0.18)] backdrop-blur-xl">
+        <header className="ck-site-header sticky top-0 z-40 border-b border-line">
           <div className="mx-auto flex h-[62px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
             <Link href="/" className="group flex min-h-11 shrink-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint sm:gap-3">
-              <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-mint/30 bg-mint/[0.09] transition group-hover:border-mint/65 group-hover:bg-mint/[0.14]">
+              <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-md border border-mint/35 bg-mint/[0.09] transition group-hover:border-mint/65 group-hover:bg-mint/[0.14]">
                 <Activity className="h-[18px] w-[18px] text-mint" />
-                <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-ink bg-mint" />
+                <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-ink bg-amber" />
               </span>
               <span>
-                <span className="block text-sm font-semibold tracking-[0.08em] text-white">{site.name}</span>
+                <span className="block font-display text-lg font-extrabold leading-none tracking-[-0.035em] text-white">{site.name}</span>
                 <span className="hidden font-mono text-[9px] uppercase tracking-[0.15em] text-white/38 sm:block">agent continuity layer</span>
               </span>
             </Link>
-            <nav aria-label="Site navigation" className="hidden items-center rounded-full border border-line bg-white/[0.025] px-1 py-1 text-sm text-white/68 xl:flex">
-              {site.nav.map((item) => (
-                <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-full px-3 py-1.5 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint">
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+            <SiteNavigation />
             <GitHubNavigation githubUrl={githubUrl} />
           </div>
         </header>
         <div id="main-content" tabIndex={-1}>{children}</div>
-        <footer className="border-t border-line px-4 py-7 text-sm leading-relaxed text-white/55 sm:px-5 sm:py-10">
-          <div className="mx-auto flex max-w-7xl flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <p>ContextKit turns agent state into durable memory and proven work into cloneable skill repositories.</p>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <footer className="ck-site-footer border-t border-line px-4 py-7 text-sm leading-relaxed text-white/65 sm:px-5 sm:py-9 [body:has(.dashboard-frame)_&]:hidden">
+          <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-md">
+              <p className="flex items-center gap-2 font-display text-xl font-bold text-white"><Activity aria-hidden="true" className="h-4 w-4 text-amber" /> ContextKit</p>
+              <p className="mt-1">Durable agent context and verified, cloneable skills.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <Link href="/docs" className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">Docs</Link>
+              <Link href="/marketplace" className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">Marketplace</Link>
+              <Link href="/x402" className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">Bankr x402</Link>
               <CookiePreferencesButton />
-              <p>Evidence-gated. Bankr-native. x402-powered.</p>
             </div>
           </div>
         </footer>

@@ -187,7 +187,7 @@ export default function ExamplesPage() {
 
 function ExampleCard({ title, code }: { title: string; code: string }) {
   return (
-    <article className="min-w-0 rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
+    <article className="ck-surface min-w-0 p-3 sm:p-5">
       <h3 className="text-lg font-semibold text-white">{title}</h3>
       <div className="mt-4">
         <CodeBlock code={code} />
@@ -197,5 +197,5 @@ function ExampleCard({ title, code }: { title: string; code: string }) {
 }
 
 function RepositoryFact({ title, text }: { title: string; text: string }) {
-  return <div className="rounded-xl border border-mint/20 bg-mint/[0.045] p-4"><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">{title}</p><p className="mt-2 text-sm leading-6 text-white/56">{text}</p></div>;
+  return <div className="ck-heading-frame p-4"><p className="ck-kicker text-mint">{title}</p><p className="mt-2 text-sm leading-6 text-white/65">{text}</p></div>;
 }

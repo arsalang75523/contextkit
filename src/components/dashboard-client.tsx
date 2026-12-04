@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, CheckCircle2, ChevronDown, CircleGauge, Eye, EyeOff, KeyRound, LockKeyhole, PackageCheck, Star, Store, Zap } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
-import { dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
+import { accountIdentity, dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
 import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-profile";
+import { DashboardDetails, DashboardFirstView } from "@/components/dashboard-first-view";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
 import { WalletCreditCheckout, type CreditInvoicePayload } from "@/components/wallet-credit-checkout";
+import { WalletProvider } from "@/components/wallet-provider";
+import { dashboardSummaryFacts, dashboardSummaryLabels } from "@/lib/dashboard-summary";
 
 type View = DashboardViewName;
 type ApiData = Record<string, unknown>;
@@ -28,18 +31,107 @@ const endpoints: Record<Exclude<View, "profile">, string> = {
 };
 
 const allScopes = ["context:write", "analytics:read", "webhooks:write", "keys:read"] as const;
-const dashboardInput = "block h-11 w-full min-w-0 rounded-md border border-line bg-ink/80 px-3 text-base text-white outline-none focus:border-mint sm:text-sm";
+const dashboardInput = "ck-field block w-full min-w-0 px-3 text-base sm:text-sm";
 const browserKeyStorage = "contextkit_api_key";
 
-export function DashboardClient({ view = "overview" }: { view?: View }) {
+export function DashboardClient({ view }: { view: View }) {
+  const [session, setSession] = useState<DashboardSession>({ status: "loading" });
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  const sessionRequest = useRef<AbortController | null>(null);
+  const principal = dashboardPrincipal(session);
+
+  const loadMe = useCallback(async (background = false) => {
+    sessionRequest.current?.abort();
+    const request = new AbortController();
+    sessionRequest.current = request;
+    try {
+      const response = await fetch("/api/dashboard/me", { cache: "no-store", signal: request.signal });
+      const next = response.status === 401 ? { status: "signed-out" } as const
+        : response.ok ? parseDashboardSession(await response.json()) : { status: "error" } as const;
+      if (request.signal.aborted) return;
+      if (!background || next.status !== "error") setSession(next);
+      return next;
+    } catch {
+      if (!request.signal.aborted && !background) setSession({ status: "error" });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMe();
+    const checkOnReturn = () => {
+      if (document.visibilityState === "visible") void loadMe(true);
+    };
+    document.addEventListener("visibilitychange", checkOnReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", checkOnReturn);
+      sessionRequest.current?.abort();
+    };
+  }, [loadMe]);
+
+  async function refresh() {
+    const next = await loadMe(true);
+    if (next && next.status !== "error" && dashboardPrincipal(next) === principal) {
+      setRefreshVersion((version) => version + 1);
+    }
+  }
+
+  async function logout() {
+    setSigningOut(true);
+    setLogoutError(false);
+    try {
+      const response = await fetch("/api/dashboard/logout", { method: "POST" });
+      if (!response.ok) throw new Error();
+      storeKey("", "");
+      window.location.replace("/dashboard/login");
+    } catch {
+      setLogoutError(true);
+      setSigningOut(false);
+    }
+  }
+
+  async function saveProfile(changes: ProfileChanges) {
+    if (session.status !== "account") return;
+    const response = await fetch("/api/dashboard/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes)
+    });
+    const payload = await response.json().catch(() => null) as ApiData | null;
+    if (response.status === 401) throw new Error("Your session expired. Sign in again before saving.");
+    if (!response.ok || !payload?.ok) throw new Error(apiErrorMessage(payload ?? {}, "Couldn’t save your profile. Please try again."));
+    const updated = parseDashboardSession({ authenticated: true, account: payload.account });
+    if (updated.status !== "account" || updated.id !== session.id) throw new Error("Your account session changed. Reload this page before making more edits.");
+    sessionRequest.current?.abort();
+    setSession((current) => current.status === "account" && current.id === updated.id ? updated : current);
+  }
+
+  return (
+    <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={refreshing}>
+      {(heading) => view === "profile" ? (
+        <ProfileView heading={heading} session={session} onRetry={() => loadMe()} onLogout={logout} onSave={saveProfile} signingOut={signingOut} logoutError={logoutError} />
+      ) : (
+        <DashboardPanel key={`${view}:${principal || session.status}`} heading={heading} view={view} session={session} onRefresh={refresh} refreshVersion={refreshVersion} onLoading={setRefreshing} />
+      )}
+    </DashboardWorkspace>
+  );
+}
+
+function DashboardPanel({ heading, view, session, onRefresh, refreshVersion, onLoading }: {
+  heading: ReactNode;
+  view: Exclude<View, "profile">;
+  session: DashboardSession;
+  onRefresh: () => Promise<void>;
+  refreshVersion: number;
+  onLoading: (loading: boolean) => void;
+}) {
   const [credential, setCredential] = useState<DashboardBrowserKey | null>(null);
   const [keyDraft, setKeyDraft] = useState("");
-  const [session, setSession] = useState<DashboardSession>({ status: "loading" });
   const [resource, setResource] = useState<DataState>({ data: null, loading: true });
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [actionPending, setActionPending] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [logoutError, setLogoutError] = useState(false);
   const [newKey, setNewKey] = useState<Record<string, unknown> | null>(null);
   const [keyName, setKeyName] = useState("Production key");
   const [environment, setEnvironment] = useState<"test" | "live">("live");
@@ -49,37 +141,15 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
   const [replayEventId, setReplayEventId] = useState("");
   const [webhookView, setWebhookView] = useState<WebhookView>("deliveries");
   const [topUpAmount, setTopUpAmount] = useState("10");
-  const sessionRequest = useRef<AbortController | null>(null);
   const dataRequest = useRef<AbortController | null>(null);
+  const lastRefresh = useRef(refreshVersion);
   const owner = session.status === "account";
   const principal = dashboardPrincipal(session);
   const apiKey = credential?.principal === principal ? credential.key : "";
   const sessionPending = session.status === "loading";
   const acceptsApiKey = view === "webhooks" || view === "overview" || view === "usage" || view === "payments" || view === "credits";
 
-  const loadMe = useCallback(async (initial = false) => {
-    sessionRequest.current?.abort();
-    const request = new AbortController();
-    sessionRequest.current = request;
-    if (initial) setSession({ status: "loading" });
-    try {
-      const response = await fetch("/api/dashboard/me", { cache: "no-store", signal: request.signal });
-      const next = response.status === 401 ? { status: "signed-out" } as const
-        : response.ok ? parseDashboardSession(await response.json()) : { status: "error" } as const;
-      if (request.signal.aborted) return;
-      setSession(next);
-      return next;
-    } catch {
-      if (!request.signal.aborted) {
-        const next = { status: "error" } as const;
-        setSession(next);
-        return next;
-      }
-    }
-  }, []);
-
   const requestData = useCallback(async (key: string, webhookTarget: WebhookView, reset = false) => {
-    if (view === "profile") return;
     dataRequest.current?.abort();
     const request = new AbortController();
     dataRequest.current = request;
@@ -104,19 +174,7 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
   }, [acceptsApiKey, principal, view]);
 
   useEffect(() => {
-    void loadMe(true);
-    const checkOnReturn = () => {
-      if (document.visibilityState === "visible") void loadMe();
-    };
-    document.addEventListener("visibilitychange", checkOnReturn);
-    return () => {
-      document.removeEventListener("visibilitychange", checkOnReturn);
-      sessionRequest.current?.abort();
-    };
-  }, [loadMe]);
-
-  useEffect(() => {
-    if (view === "profile" || sessionPending) return;
+    if (sessionPending) return;
     const stored = readStoredKey(principal);
     setCredential(stored ? { principal, key: stored } : null);
     setKeyDraft("");
@@ -127,10 +185,15 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
     return () => dataRequest.current?.abort();
   }, [principal, requestData, sessionPending, view]);
 
-  async function refresh() {
-    const current = await loadMe();
-    if (current && dashboardPrincipal(current) === principal) await requestData(apiKey, webhookView);
-  }
+  useEffect(() => {
+    if (lastRefresh.current === refreshVersion) return;
+    lastRefresh.current = refreshVersion;
+    void requestData(apiKey, webhookView);
+  }, [apiKey, refreshVersion, requestData, webhookView]);
+
+  useEffect(() => {
+    onLoading(resource.loading);
+  }, [onLoading, resource.loading]);
 
   function rememberKey(key: string) {
     setCredential(key ? { principal, key } : null);
@@ -232,45 +295,6 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
     await requestData(apiKey, webhookView);
   }
 
-  async function logout() {
-    setSigningOut(true);
-    setLogoutError(false);
-    try {
-      const response = await fetch("/api/dashboard/logout", { method: "POST" });
-      if (!response.ok) throw new Error();
-      storeKey("", "");
-      window.location.assign("/dashboard/login");
-    } catch {
-      setLogoutError(true);
-      setSigningOut(false);
-    }
-  }
-
-  async function saveProfile(changes: ProfileChanges) {
-    if (session.status !== "account") return;
-    const response = await fetch("/api/dashboard/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(changes)
-    });
-    const payload = await response.json().catch(() => null) as ApiData | null;
-    if (response.status === 401) throw new Error("Your session expired. Sign in again before saving.");
-    if (!response.ok || !payload?.ok) throw new Error(apiErrorMessage(payload ?? {}, "Couldn’t save your profile. Please try again."));
-    const updated = parseDashboardSession({ authenticated: true, account: payload.account });
-    if (updated.status !== "account" || updated.id !== session.id) throw new Error("Your account session changed. Reload this page before making more edits.");
-    sessionRequest.current?.abort();
-    setSession((current) => current.status === "account" && current.id === updated.id ? updated : current);
-  }
-
-  if (view === "profile") {
-    return (
-      <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={false}>
-        {logoutError ? <p role="alert" className="mb-4 rounded-xl border border-coral/30 p-4 text-sm text-coral">Couldn’t sign out. Please try again.</p> : null}
-        <DashboardProfile session={session} onRetry={() => loadMe(true)} onLogout={logout} onSave={saveProfile} signingOut={signingOut} />
-      </DashboardWorkspace>
-    );
-  }
-
   const dataMatchesSession = !sessionPending && resource.principal === principal;
   const { data, loading, error, status } = dataMatchesSession ? resource : { data: null, loading: true };
   const credentialRejected = status === 401 || status === 403;
@@ -286,8 +310,19 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
     />
   );
 
+  const summaryLabels = dashboardSummaryLabels[view];
+  const summaryStatus = data ? undefined : loading
+    ? "Loading this workspace view."
+    : view === "webhooks" && !apiKey
+      ? "Apply a scoped API key to access webhook records."
+      : credentialRejected
+        ? "This view requires an account session or the appropriate key."
+        : "Data is currently unavailable. Open details to try again.";
+
   return (
-    <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={loading}>
+    <>
+      <DashboardFirstView heading={heading} title={summaryLabels.title} facts={data ? dashboardSummaryFacts(view, data, webhookView) : undefined} status={summaryStatus} detailLabel={summaryLabels.detail} />
+      <DashboardDetails label={`${dashboardSections[view].label} details`}>
       <div className="space-y-4 sm:space-y-5">
         {view === "webhooks" ? (
           <>
@@ -312,7 +347,7 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
             <p role="alert" className="mt-2 text-sm text-white/70">{error}</p>
             <div className="mt-4 flex flex-wrap gap-2">
               {credentialRejected && !owner && view !== "webhooks" ? <Link href="/dashboard/login" className={primaryButton}>Sign in <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link> : null}
-              <button type="button" onClick={refresh} className={quietButton}>Try again</button>
+              <button type="button" onClick={onRefresh} className={quietButton}>Try again</button>
             </div>
           </section>
         ) : data ? (
@@ -419,8 +454,35 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
           </details>
         ) : null}
       </div>
-    </DashboardWorkspace>
+      </DashboardDetails>
+    </>
   );
+}
+
+function ProfileView({ heading, session, onRetry, onLogout, onSave, signingOut, logoutError }: {
+  heading: ReactNode;
+  session: DashboardSession;
+  onRetry: () => void;
+  onLogout: () => void;
+  onSave: (changes: ProfileChanges) => Promise<void>;
+  signingOut: boolean;
+  logoutError: boolean;
+}) {
+  const identity = session.status === "account" ? accountIdentity(session.account) : null;
+  const status = session.status === "loading" ? "Loading your account." : "An account session is required to view a personal profile.";
+
+  return <>
+    <DashboardFirstView heading={heading} title="Account summary" detailLabel="Open profile settings" status={identity ? undefined : status}
+      facts={identity ? [
+        { label: "Name", value: identity.label },
+        { label: identity.email ? "Email" : "Sign-in method", value: identity.email ?? identity.method ?? "Not available" },
+        { label: "Company", value: identity.company || "Not set" }
+      ] : undefined} />
+    <DashboardDetails label="Profile details">
+      {logoutError ? <p role="alert" className="mb-4 rounded-xl border border-coral/30 p-4 text-sm text-coral">Couldn’t sign out. Please try again.</p> : null}
+      <DashboardProfile session={session} onRetry={onRetry} onLogout={onLogout} onSave={onSave} signingOut={signingOut} />
+    </DashboardDetails>
+  </>;
 }
 
 function readStoredKey(principal: string) {
@@ -468,7 +530,7 @@ function ScopedAccess({ apiKey, draft, onDraft, onApply, required, expanded, dis
           </label>
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={disabled || !draft.trim()} className={primaryButton}>Use key</button>
-            {apiKey ? <button type="button" disabled={disabled} onClick={() => onApply("")} className={quietButton}>Remove key</button> : <Link href="/dashboard/keys" className={quietButton}>Go to API keys</Link>}
+            {apiKey ? <button type="button" disabled={disabled} onClick={() => onApply("")} className={quietButton}>Remove key</button> : <Link href="/dashboard/keys" scroll={false} className={quietButton}>Go to API keys</Link>}
           </div>
         </div>
         <p className="mt-3 text-xs text-white/60">Saved keys are only reused for the same account or API key session.</p>
@@ -554,7 +616,7 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)]">
-        <div className="overflow-hidden rounded-[1.25rem] border border-line bg-white/[0.035]">
+        <div className="ck-surface overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
             <div><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/38">Per-skill performance</p><h3 className="mt-1 text-xl font-semibold text-white">Listings</h3></div>
             <PackageCheck className="h-4 w-4 shrink-0 text-mint" />
@@ -569,7 +631,7 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
         <SellerPayoutPanel payout={payout} onRefresh={onRefresh} />
       </div>
 
-      <div className="rounded-[1.25rem] border border-line bg-white/[0.025] p-4 sm:p-5">
+      <div className="ck-surface p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">Recent sales</p><h3 className="mt-1 text-lg font-semibold text-white">Latest install ledger entries</h3></div><Banknote className="h-4 w-4 shrink-0 text-mint" /></div>
         <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
           {recentSales.length ? recentSales.slice(0, 8).map((sale) => (
@@ -695,7 +757,6 @@ function ReadinessData({ data }: { data: ApiData }) {
   return (
     <section className="mt-6 space-y-5">
       <div className="relative overflow-hidden rounded-[1.25rem] border border-aqua/20 bg-aqua/[0.04] p-4 sm:p-6">
-        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-aqua/10 blur-3xl" />
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.17em] text-aqua">
@@ -803,7 +864,7 @@ function OverviewData({ data }: { data: ApiData }) {
           <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">Recorded by ContextKit</p>
           <h2 id="overview-activity" className="mt-1 text-lg font-semibold text-white">API activity</h2>
         </div>
-        <Link href="/dashboard/usage" className={quietButton}>View usage <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        <Link href="/dashboard/usage" scroll={false} className={quietButton}>View usage <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <Metric label="Requests" value={requests === null ? "Unavailable" : count.format(requests)} />
@@ -834,7 +895,7 @@ function OverviewLinks() {
         {shortcuts.map(({ view, label, description }) => {
           const Icon = dashboardSections[view].icon;
           return (
-            <Link key={view} href={dashboardHref(view)} className="group min-w-0 rounded-2xl border border-line bg-carbon/80 p-4 transition hover:border-mint/40 hover:bg-mint/[0.05]">
+            <Link key={view} href={dashboardHref(view)} scroll={false} className="group min-w-0 rounded-2xl border border-line bg-carbon/80 p-4 transition hover:border-mint/40 hover:bg-mint/[0.05]">
               <div className="flex items-center justify-between gap-3">
                 <span className="grid h-9 w-9 place-items-center rounded-lg border border-mint/20 bg-mint/[0.08] text-mint"><Icon aria-hidden="true" className="h-4 w-4" /></span>
                 <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-white/50 group-hover:text-mint" />
@@ -888,7 +949,7 @@ function PaymentsData({ data }: { data: ApiData }) {
   const summary = data.summary && typeof data.summary === "object" ? data.summary as Record<string, unknown> : {};
   const payments = Array.isArray(data.payments) ? data.payments as Array<Record<string, unknown>> : [];
   return (
-    <section className="mt-6 rounded-md border border-line bg-white/[0.035] p-4 sm:p-5">
+    <section className="ck-surface mt-6 p-4 sm:p-5">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
         <Metric label="Tracked revenue" value={`$${Number(summary.paymentTotal ?? 0).toFixed(3)}`} />
         <Metric label="Payment events" value={String(summary.paymentCount ?? payments.length)} />
@@ -935,7 +996,7 @@ function CreditsData({
       </div>
       {owner ? (
         <div className="mt-5">
-          <WalletCreditCheckout amount={topUpAmount} onAmountChange={setTopUpAmount} onCreateInvoice={onCreateTopUpInvoice} onVerifyPayment={onVerifyTopUpInvoice} />
+          <WalletProvider><WalletCreditCheckout amount={topUpAmount} onAmountChange={setTopUpAmount} onCreateInvoice={onCreateTopUpInvoice} onVerifyPayment={onVerifyTopUpInvoice} /></WalletProvider>
         </div>
       ) : (
         <p className="mt-5 flex items-center gap-2 text-sm text-white/70"><LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> An account session is required to add credits.</p>
@@ -978,10 +1039,9 @@ function WebhookData({ data, view }: { data: ApiData; view: WebhookView }) {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-xl border border-line bg-ink/65 p-3 [overflow-wrap:anywhere] transition hover:border-mint/25 sm:p-4">
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-mint/45 to-transparent" />
-      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">{label}</p>
-      <p className="mt-1 text-base font-semibold tabular-nums tracking-[-0.025em] text-white sm:mt-2 sm:text-lg">{value}</p>
+    <div className="ck-console ck-metric flex min-w-0 flex-col justify-between px-3 py-3 [overflow-wrap:anywhere] sm:px-4">
+      <p className="ck-kicker text-white/65">{label}</p>
+      <p className="mt-2 font-display text-lg font-bold leading-tight tabular-nums tracking-[-0.025em] text-white sm:text-2xl">{value}</p>
     </div>
   );
 }
@@ -994,7 +1054,7 @@ function apiErrorMessage(payload: ApiData, fallback: string) {
 function KeyList({ data, onRevoke, busy }: { data: ApiData; onRevoke: (keyId: string) => void; busy: boolean }) {
   const keys = Array.isArray(data.keys) ? data.keys as Array<{ id: string; name: string; maskedKey: string; environment?: string; scopes?: string[]; revokedAt?: string }> : [];
   return (
-    <section className="grid gap-3 rounded-2xl border border-line bg-carbon/80 p-4 sm:p-6" aria-labelledby="key-list-title">
+    <section className="ck-surface grid gap-3 p-4 sm:p-6" aria-labelledby="key-list-title">
       <h2 id="key-list-title" className="text-xl font-semibold text-white">Your API keys</h2>
       {!keys.length ? <p className="text-sm text-white/65">No keys created yet. Create a scoped key above to connect an integration.</p> : null}
       {keys.map((key) => (

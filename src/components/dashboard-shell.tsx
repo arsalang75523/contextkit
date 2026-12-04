@@ -56,7 +56,7 @@ export function DashboardShell({
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-black/75 md:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -64,7 +64,7 @@ export function DashboardShell({
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-ink/95 backdrop-blur-xl transition-transform md:sticky md:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-ink transition-transform md:sticky md:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -102,7 +102,7 @@ export function DashboardShell({
                 className={cn(
                   "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all",
                   isActive(item.href)
-                    ? "bg-mint/10 text-mint shadow-[inset_0_0_20px_rgba(115,243,195,0.05)]"
+                    ? "bg-mint/10 text-mint"
                     : "text-white/50 hover:bg-white/[0.04] hover:text-white/80"
                 )}
               >
@@ -157,7 +157,7 @@ export function DashboardShell({
       {/* Main content */}
       <main className="flex-1 min-w-0">
         {/* Mobile top bar */}
-        <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-ink/80 px-4 backdrop-blur-xl md:hidden">
+        <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-ink px-4 md:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}

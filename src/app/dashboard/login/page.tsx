@@ -6,8 +6,10 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default async function DashboardLoginPage({ searchParams }: { searchParams: Promise<AccountSearchParams> }) {
   const params = await searchParams;
+  const mode = params.method === "api-key" ? "api-key" : "login";
   return <AccountAccess
-    mode={params.method === "api-key" ? "api-key" : "login"}
+    key={mode}
+    mode={mode}
     returnTo={accountReturnTo(params.returnTo, "login")}
     authError={typeof params.authError === "string" ? params.authError : undefined}
     verified={params.verified === "1"}

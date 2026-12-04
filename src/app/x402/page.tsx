@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Architecture } from "@/components/architecture";
 import { CodeBlock } from "@/components/code-block";
-import { Section } from "@/components/section";
 import { bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -23,35 +24,65 @@ const flow = [
   "The agent receives typed context JSON or a complete validated skill repository with checksums."
 ];
 
+const stages = ["Request", "Settlement", "Forwarding", "Compute", "Delivery"] as const;
+
 const command = bankrX402Command("handoff", {
   messages: [{ role: "user", content: "Continue this deployment handoff for another AI agent." }]
 });
 
 export default function X402Page() {
   return (
-    <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
-      <Section eyebrow="x402" title="HTTP-native micro-payments for agent infrastructure.">
-        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-8">
-          <div className="space-y-4 leading-7 text-white/65 lg:space-y-5 lg:text-lg lg:leading-8">
+    <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
+      <header className="ck-masthead grid grid-cols-1 items-end gap-6 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.42fr)]">
+        <div className="min-w-0">
+          <p className="ck-kicker text-aqua">x402 / agent payments</p>
+          <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Payment is part of <span className="text-mint">the request.</span></h1>
+          <p className="mt-4 max-w-xl leading-7 text-white/70">Bankr settles the request in Base USDC before ContextKit runs it. Agents pay for the memory operation or skill they use.</p>
+          <Link href="/pricing" className="ck-button ck-button--primary mt-5">View endpoint pricing <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        </div>
+        <div className="ck-console min-w-0 p-4">
+          <p className="ck-kicker border-b border-line pb-3 text-aqua">Bankr hosted</p>
+          <dl className="divide-y divide-line text-sm">
+            {[{ label: "Payment rail", value: "x402" }, { label: "Settlement", value: "Base USDC" }, { label: "Response", value: "Typed JSON" }].map(({ label, value }) => (
+              <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-white/60">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </header>
+      <section className="mt-8 sm:mt-12">
+        <header className="ck-heading-frame px-4 py-4 sm:px-6 sm:py-5">
+          <p className="ck-kicker text-aqua">01 / Settlement</p>
+          <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-[-0.04em] text-white sm:text-4xl">From payment challenge to typed response.</h2>
+        </header>
+        <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)]">
+          <div className="ck-surface min-w-0 space-y-4 p-4 leading-7 text-white/70 sm:p-6">
             <p>x402 lets AI agents pay for infrastructure at request time instead of relying on accounts, invoices, or monthly SaaS plans.</p>
             <p>For ContextKit, that means an agent can buy memory operations, compile completed work with proof, push immutable source versions, inspect manifests, or clone a validated repository exactly when needed.</p>
             <p>ContextKit does not ask users to paste an x402 password. Bankr-hosted x402 handles payment, then forwards successful requests into ContextKit.</p>
-            <p>The write lane costs $0.01 and creates private drafts first. Public listing requires explicit approval; verified skill installation uses the $0.05 buyer lane.</p>
+            <p className="border-t border-line pt-4 text-sm leading-6 text-white/75">The write lane costs $0.01 and creates private drafts first. Public listing requires explicit approval; verified skill installation uses the $0.05 buyer lane.</p>
           </div>
-          <div className="rounded-xl border border-mint/20 bg-mint/[0.055] p-4 sm:p-5">
-            <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-mint">Payment flow</h3>
-            <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-white/70 marker:font-mono marker:text-mint">
-              {flow.map((step) => <li key={step} className="pl-1">{step}</li>)}
+          <div className="ck-rail min-w-0 overflow-hidden">
+            <h3 className="ck-kicker border-b border-line px-4 py-3 text-aqua sm:px-5">Payment flow</h3>
+            <ol className="divide-y divide-line">
+              {flow.map((step, index) => (
+                <li key={step} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-3 px-4 py-3.5 sm:px-5">
+                  <span aria-hidden="true" className="font-mono text-xs text-mint">{String(index + 1).padStart(2, "0")}</span>
+                  <div><p className="ck-kicker text-aqua">{stages[index]}</p><p className="mt-1 text-sm leading-6 text-white/75">{step}</p></div>
+                </li>
+              ))}
             </ol>
           </div>
         </div>
-        <div className="mt-8">
-          <CodeBlock code={command} />
-        </div>
-        <div className="mt-8 sm:mt-12 sm:max-lg:[&>div]:grid-cols-2">
-          <Architecture />
-        </div>
-      </Section>
+      </section>
+      <section className="ck-console mt-7 min-w-0 p-3 sm:mt-10 sm:p-5">
+        <p className="ck-kicker text-aqua">02 / Terminal example</p>
+        <h2 className="mb-4 mt-2 text-xl font-semibold text-white">Make a paid handoff.</h2>
+        <CodeBlock code={command} />
+      </section>
+      <section className="mt-7 min-w-0 sm:mt-10">
+        <h2 className="ck-kicker mb-3 border-t border-line pt-4 text-aqua">03 / Request architecture</h2>
+        <Architecture />
+      </section>
     </main>
   );
 }

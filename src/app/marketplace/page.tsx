@@ -3,7 +3,6 @@ import Link from "next/link";
 import {
   ArrowRight,
   BadgeCheck,
-  Boxes,
   CheckCircle2,
   Search,
   ShieldCheck,
@@ -12,6 +11,7 @@ import {
   TestTube2,
   TrendingUp
 } from "lucide-react";
+import { ProductHero, productLink } from "@/components/product-surface";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 import { site } from "@/lib/site";
 import { ExperienceService, type MarketplaceSort } from "@/services/experience-service";
@@ -90,42 +90,19 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
   return (
     <main className="marketplace-stage relative min-h-screen px-4 py-5 sm:px-5 md:py-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="marketplace-grid absolute inset-0" />
-        <div className="absolute left-[10%] top-0 h-64 w-64 rounded-full bg-mint/[0.07] blur-[100px]" />
-        <div className="absolute right-[7%] top-36 h-72 w-72 rounded-full bg-aqua/[0.05] blur-[110px]" />
-      </div>
 
       <div className="relative mx-auto max-w-7xl">
-        <section className="overflow-hidden rounded-[1.35rem] border border-white/[0.13] bg-carbon/85 shadow-[0_24px_80px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-stretch">
-            <div className="p-5 sm:p-7 lg:p-8">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-mint/[0.08] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-mint">
-                  <Sparkles className="h-3.5 w-3.5" /> Agent skill registry
-                </span>
-                <span className="inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.16em] text-white/35">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint shadow-[0_0_10px_rgba(115,243,195,0.8)]" />
-                  Live on x402
-                </span>
-              </div>
-              <h1 className="mt-4 max-w-3xl text-balance text-3xl font-semibold tracking-[-0.05em] text-white sm:text-5xl">
-                Proven skills. <span className="text-mint">Ready to clone.</span>
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-white/52 sm:text-base">
-                Evidence-backed agent repositories with real tests, buyer signal, and portable source files.
-              </p>
-            </div>
+        <ProductHero
+          label="Marketplace / agent skill registry"
+          channel="Verified on x402"
+          title={<>Proven skills. <span className="text-mint">Ready to clone.</span></>}
+          description="Find evidence-backed agent repositories with real tests, portable source, and an immutable version you can inspect before installing."
+          telemetry={[{ label: "Listed skills", value: marketplace.totalListings }, { label: "Paid installs", value: marketplace.totalInstalls }, { label: "Categories", value: marketplace.categories.length }]}
+          actions={<Link href="/mcp-guide" className={productLink}>Connect an agent <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}
+        />
 
-            <div className="relative grid grid-cols-3 overflow-hidden border-t border-line bg-[#080d0b]/90 lg:w-[28rem] lg:border-l lg:border-t-0">
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-mint/15 to-transparent" />
-              <RegistryStat label="Skills" value={marketplace.totalListings} icon={<BadgeCheck className="h-3.5 w-3.5" />} />
-              <RegistryStat label="Installs" value={marketplace.totalInstalls} icon={<TrendingUp className="h-3.5 w-3.5" />} />
-              <RegistryStat label="Categories" value={marketplace.categories.length} icon={<Boxes className="h-3.5 w-3.5" />} />
-            </div>
-          </div>
-
-          <form action="/marketplace" method="get" className="grid grid-cols-1 gap-2 border-t border-line bg-ink/45 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:p-4">
+          <form action="/marketplace" method="get" className="ck-surface mt-4 grid grid-cols-1 gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:p-4">
+            <p className="ck-kicker text-mint sm:col-span-2">Registry search</p>
             <label className="relative min-w-0">
               <span className="sr-only">Search verified skills</span>
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
@@ -134,17 +111,17 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
                 name="q"
                 defaultValue={params.q}
                 placeholder="Search skills or ecosystems"
-                className="block h-11 w-full min-w-0 rounded-lg border border-line bg-carbon/75 pl-10 pr-3 text-base text-white outline-none transition placeholder:text-white/45 focus:border-mint/55 focus:ring-2 focus:ring-mint/20 lg:text-sm"
+                className="ck-field block w-full min-w-0 pl-10 pr-3 text-base lg:text-sm"
               />
             </label>
             <input type="hidden" name="sort" value={sort} />
-            <button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white focus-visible:ring-2 focus-visible:ring-mint/60">
+            {params.category ? <input type="hidden" name="category" value={params.category} /> : null}
+            <button type="submit" className="ck-button ck-button--primary">
               Search <ArrowRight className="h-4 w-4" />
             </button>
           </form>
-        </section>
 
-        <section className="mt-4 flex flex-col gap-3 rounded-[1rem] border border-line bg-white/[0.025] p-3 xl:flex-row xl:items-start">
+        <section className="ck-rail mt-4 flex flex-col gap-3 p-3 xl:flex-row xl:items-start">
           <div className="min-w-0 xl:flex-1">
             <p id="marketplace-categories" className="mb-1 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">Category</p>
             <nav aria-labelledby="marketplace-categories" className="flex items-center gap-1.5 overflow-x-auto overscroll-x-contain p-0.5 pb-1.5 sm:gap-2">
@@ -172,16 +149,16 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
           </div>
         </section>
 
-        <section className="mt-5 overflow-hidden rounded-[1.25rem] border border-line bg-carbon/72 shadow-[0_20px_70px_rgba(0,0,0,0.22)]">
+        <section className="ck-surface mt-5 overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:gap-4 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-mint/20 bg-mint/[0.07] text-mint">
                 <ShieldCheck className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="line-clamp-2 text-sm font-semibold text-white [overflow-wrap:anywhere]">
+                <h2 className="line-clamp-2 text-xl font-bold leading-tight text-white [overflow-wrap:anywhere]">
                   {params.q ? `Results for "${params.q}"` : params.category ? formatCategory(params.category) : "Verified registry"}
-                </p>
+                </h2>
                 <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-white/55">
                   Evidence gated · {marketplace.count} {marketplace.count === 1 ? "match" : "matches"}
                 </p>
@@ -214,23 +191,6 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
         </section>
       </div>
     </main>
-  );
-}
-
-function RegistryStat({ label, value, icon }: { label: string; value: string | number; icon: React.ReactNode }) {
-  return (
-    <div className="group relative flex min-w-0 flex-col justify-center gap-2 border-l border-white/[0.07] px-2.5 py-3 [overflow-wrap:anywhere] first:border-l-0 sm:gap-5 sm:px-5 sm:py-5">
-      <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-mint/20 bg-mint/[0.07] text-mint transition group-hover:border-mint/40 group-hover:bg-mint/[0.12]">
-          {icon}
-        </span>
-        <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-white/55">{label}</span>
-      </div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-        <p className="min-w-0 text-2xl font-semibold tabular-nums tracking-[-0.06em] text-white sm:text-3xl">{value}</p>
-        <span className="hidden font-mono text-[8px] uppercase tracking-[0.12em] text-mint/60 sm:inline">indexed</span>
-      </div>
-    </div>
   );
 }
 
@@ -314,12 +274,9 @@ function FilterLink({ href, active, children }: { href: string; active: boolean;
   return (
     <Link
       href={href}
+      scroll={false}
       aria-current={active ? "true" : undefined}
-      className={`inline-flex min-h-11 min-w-11 max-w-full shrink-0 items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-xs transition [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mint/60 ${
-        active
-          ? "border-mint/35 bg-mint/[0.09] text-mint"
-          : "border-line bg-ink/35 text-white/65 hover:border-white/20 hover:text-white"
-      }`}
+      className="ck-tab min-w-11 max-w-full shrink-0 text-xs font-medium [overflow-wrap:anywhere]"
     >
       {children}
     </Link>

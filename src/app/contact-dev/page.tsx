@@ -23,11 +23,7 @@ const contacts = [
 
 export default function ContactDevPage() {
   return (
-    <main className="contact-stage relative px-4 pb-10 pt-4 sm:px-5 sm:py-8 md:py-10">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-clip">
-        <div className="contact-grid absolute inset-0" />
-        <div className="contact-sun absolute -right-28 top-12 h-[31rem] w-[31rem] rounded-full" />
-      </div>
+    <main className="relative px-4 pb-10 pt-4 sm:px-5 sm:py-8 md:py-10">
       <div className="relative mx-auto max-w-7xl">
         <section className="contact-hero overflow-hidden rounded-[1.75rem] border border-white/[0.14]">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-white/10 px-4 py-3 font-mono text-[10px] uppercase tracking-[0.14em] text-white/45 sm:px-7 sm:tracking-[0.18em]">
@@ -44,9 +40,9 @@ export default function ContactDevPage() {
               <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 font-mono text-[10px] uppercase tracking-[0.15em] text-white/45 sm:mt-8 sm:gap-x-6 sm:gap-y-3 sm:tracking-[0.17em]"><span>Independent builder</span><span className="text-mint">ContextKit founder</span><span>Bankr native</span></div>
             </div>
             <div className="contact-monogram relative flex min-w-0 flex-col justify-between gap-6 overflow-hidden border-t border-white/10 p-5 sm:min-h-[360px] sm:p-7 lg:border-l lg:border-t-0 lg:p-10">
-              <div aria-hidden="true" className="contact-rings pointer-events-none absolute inset-0" />
+              <div aria-hidden="true" className="contact-rings pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
               <div className="relative flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.17em] text-white/48"><span>Operator profile</span><span>AG / 2026</span></div>
-              <div aria-hidden="true" className="contact-mark relative select-none text-[clamp(5.5rem,24vw,9rem)] font-semibold leading-[0.68] tracking-[-0.14em] text-white sm:text-[clamp(9rem,22vw,13rem)] lg:text-[clamp(9rem,20vw,17rem)]">AG</div>
+              <div aria-hidden="true" className="relative select-none text-[clamp(5.5rem,24vw,9rem)] font-semibold leading-[0.68] tracking-[-0.14em] text-mint sm:text-[clamp(9rem,22vw,13rem)] lg:text-[clamp(9rem,20vw,17rem)]">AG</div>
               <div className="relative max-w-xs border-l border-mint/50 pl-4 text-sm leading-6 text-white/65">I care about the moment an agent stops being a chat window and starts becoming an operator.</div>
             </div>
           </div>

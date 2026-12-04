@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import "./openapi-theme.css";
 
 const specUrl = "/openapi.json";
 const swaggerAssets = "https://unpkg.com/swagger-ui-dist@5.36.0";
@@ -29,13 +30,17 @@ type ViewerGlobals = Window & {
       theme: {
         breakpoints: { small: string; medium: string };
         spacing: { sectionHorizontal: number };
+        colors: { primary: { main: string }; text: { primary: string; secondary: string } };
+        sidebar: { backgroundColor: string; textColor: string; activeTextColor: string };
+        rightPanel: { backgroundColor: string; textColor: string };
+        codeBlock: { backgroundColor: string };
       };
     }, element: HTMLElement, onLoaded: (error?: Error) => void) => void;
   };
 };
 
-const viewerSurface = "mx-auto max-w-[100rem] min-w-0 overflow-x-clip bg-white text-black [overflow-wrap:anywhere] [&_pre]:max-w-full [&_pre]:overflow-x-auto";
-const swaggerSurface = "max-sm:[&_.swagger-ui_.wrapper]:px-3 max-sm:[&_.swagger-ui_.opblock-section-header]:flex-wrap max-sm:[&_.swagger-ui_.opblock-section-header]:gap-2 max-sm:[&_.swagger-ui_.parameters-container]:overflow-x-auto max-sm:[&_.swagger-ui_.responses-inner]:overflow-x-auto max-sm:[&_.swagger-ui_.responses-inner]:px-3";
+const viewerSurface = "mx-auto max-w-[100rem] min-w-0 overflow-x-clip border-y border-line bg-carbon text-white [overflow-wrap:anywhere] [&_pre]:max-w-full [&_pre]:overflow-x-auto";
+const swaggerSurface = "openapi-swagger max-sm:[&_.swagger-ui_.wrapper]:px-3 max-sm:[&_.swagger-ui_.opblock-section-header]:flex-wrap max-sm:[&_.swagger-ui_.opblock-section-header]:gap-2 max-sm:[&_.swagger-ui_.parameters-container]:overflow-x-auto max-sm:[&_.swagger-ui_.responses-inner]:overflow-x-auto max-sm:[&_.swagger-ui_.responses-inner]:px-3";
 const linkStyle = "inline-flex min-h-11 items-center rounded-lg border border-line bg-ink/50 px-3 text-sm text-white/80 transition hover:border-mint/40 hover:text-mint focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint";
 
 export function OpenApiViewer({ viewer }: { viewer: Viewer }) {
@@ -87,7 +92,11 @@ export function OpenApiViewer({ viewer }: { viewer: Viewer }) {
           scrollYOffset: "body > header",
           theme: {
             breakpoints: { small: "64rem", medium: "85rem" },
-            spacing: { sectionHorizontal: 20 }
+            spacing: { sectionHorizontal: 20 },
+            colors: { primary: { main: "#f1bc73" }, text: { primary: "#fbf3e6", secondary: "#c9bdac" } },
+            sidebar: { backgroundColor: "#211e1a", textColor: "#c9bdac", activeTextColor: "#f1bc73" },
+            rightPanel: { backgroundColor: "#151413", textColor: "#fbf3e6" },
+            codeBlock: { backgroundColor: "#2b261f" }
           }
         }, container, (error) => complete(error ? "failed" : "ready"));
         return;

@@ -97,8 +97,7 @@ export function WalletCreditCheckout({
 
   if (!isConnected) {
     return (
-      <div className="relative min-w-0 overflow-hidden rounded-2xl border border-mint/25 bg-gradient-to-br from-mint/[0.12] via-carbon/95 to-aqua/[0.06] p-4 [overflow-wrap:anywhere] sm:p-6">
-        <div aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-32 w-32 rounded-full bg-mint/10 blur-3xl" />
+      <div className="relative min-w-0 overflow-hidden rounded-2xl border border-mint/25 bg-carbon p-4 [overflow-wrap:anywhere] sm:p-6">
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:gap-4">
             <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/30 bg-mint/10 text-mint sm:h-12 sm:w-12">
