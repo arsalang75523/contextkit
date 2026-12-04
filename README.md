@@ -305,6 +305,14 @@ Dashboard authentication supports email/password, Google OpenID Connect, and
 Ethereum-compatible wallet message signatures. Google authentication requests
 only `openid email profile`, never access to Gmail messages.
 
+Use `/dashboard/signup` to register and `/dashboard/login` to sign in to an
+existing account. The signup flow opens `/dashboard/profile` once the user
+authenticates. Email signup still requires email verification. A signed-in
+account can update its display name and company from Profile. Its email,
+wallet and sign-in method are displayed when available and cannot be
+changed from that form. Google, wallet and email accounts are not linked
+automatically.
+
 Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the canonical
 `CONTEXTKIT_BASE_URL`. Register the exact Google redirect URI:
 `https://contextkit.pro/api/dashboard/auth/google/callback` (replace the origin

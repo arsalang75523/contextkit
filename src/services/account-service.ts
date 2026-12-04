@@ -19,6 +19,16 @@ export type AccountRecord = {
   walletAddress?: string;
 };
 
+export type SocialAuthIntent = "login" | "signup";
+export type SocialIdentity = NonNullable<AccountRecord["identity"]> & { email?: string; name?: string };
+type AccountProfile = { name?: string; company?: string };
+
+export class SocialAccountNotFoundError extends Error {
+  constructor() {
+    super("social_account_not_found");
+  }
+}
+
 export class AccountService {
   private readonly kv: AppKV;
 
@@ -70,7 +80,7 @@ export class AccountService {
     if (!account.emailVerifiedAt) {
       throw new Error("email_not_verified");
     }
-    return publicAccount(account);
+    return this.toPublicAccount(account);
   }
 
   async resendVerification(emailInput: string) {
@@ -109,7 +119,7 @@ export class AccountService {
       this.kv.set(`account:${account.id}`, verified),
       this.kv.set(`email-verification:${tokenHash}`, { ...verification, usedAt: new Date().toISOString() }, 1)
     ]);
-    return publicAccount(verified);
+    return this.toPublicAccount(verified);
   }
 
   private async verifyEmailCode(emailInput: string, code: string) {
@@ -138,7 +148,7 @@ export class AccountService {
       this.kv.set(`account:${account.id}`, verified),
       this.kv.set(`email-verification-code:${email}`, { accountId, usedAt: new Date().toISOString() }, 1)
     ]);
-    return publicAccount(verified);
+    return this.toPublicAccount(verified);
   }
 
   async createPasswordReset(emailInput: string) {
@@ -229,20 +239,36 @@ export class AccountService {
 
   async get(id: string) {
     const account = await this.kv.get<AccountRecord>(`account:${id}`);
-    return account ? publicAccount(account) : null;
+    return account ? this.toPublicAccount(account) : null;
+  }
+
+  async updateProfile(id: string, input: AccountProfile) {
+    const account = await this.kv.get<AccountRecord>(`account:${id}`);
+    if (!account) return null;
+    // Keep profile writes separate from credentials and session version changes.
+    const key = `account-profile:${id}`;
+    const existing = await this.kv.get<AccountProfile>(key);
+    const profile = { name: input.name ?? existing?.name, company: input.company ?? existing?.company };
+    await this.kv.set(key, profile);
+    return publicAccount(account, profile);
+  }
+
+  private async toPublicAccount(account: AccountRecord) {
+    return publicAccount(account, await this.kv.get<AccountProfile>(`account-profile:${account.id}`));
   }
 
   // Identity accounts deliberately have no password or email index. Linking an
   // existing password account requires a separate, authenticated linking flow.
-  async socialLogin(identity: { provider: "google" | "wallet"; subject: string; email?: string; name?: string }) {
+  async socialLogin(identity: SocialIdentity, intent?: SocialAuthIntent) {
     const id = `acct_${await sha256(`social-v1:${identity.provider}:${identity.subject}`)}`;
     const existing = await this.kv.get<AccountRecord>(`account:${id}`);
     if (existing) {
       if (existing.identity?.provider !== identity.provider || existing.identity.subject !== identity.subject) {
         throw new Error("identity_mismatch");
       }
-      return publicAccount(existing);
+      return this.toPublicAccount(existing);
     }
+    if (intent === "login") throw new SocialAccountNotFoundError();
     const account: AccountRecord = {
       id,
       email: identity.email ? normalizeEmail(identity.email) : "",
@@ -313,15 +339,16 @@ export class AccountService {
   }
 }
 
-function publicAccount(account: AccountRecord) {
+function publicAccount(account: AccountRecord, profile?: AccountProfile | null) {
   return {
     id: account.id,
     email: account.email,
-    name: account.name,
-    company: account.company,
+    name: profile?.name ?? account.name,
+    company: (profile?.company ?? account.company) || undefined,
     createdAt: account.createdAt,
     emailVerifiedAt: account.emailVerifiedAt,
     defaultEnvironment: account.defaultEnvironment,
+    authProvider: account.identity?.provider ?? "email",
     walletAddress: account.walletAddress
   };
 }

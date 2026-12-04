@@ -1,35 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, BarChart3, CheckCircle2, CircleGauge, CreditCard, Eye, EyeOff, KeyRound, LockKeyhole, LogOut, PackageCheck, RefreshCw, ShieldCheck, Star, Store, Wallet, Webhook, Zap } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, CheckCircle2, ChevronDown, CircleGauge, Eye, EyeOff, KeyRound, LockKeyhole, PackageCheck, Star, Store, Zap } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
+import { dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
+import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-profile";
+import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
 import { WalletCreditCheckout, type CreditInvoicePayload } from "@/components/wallet-credit-checkout";
 
-type View = "overview" | "skills" | "readiness" | "keys" | "usage" | "webhooks" | "payments" | "credits";
+type View = DashboardViewName;
 type ApiData = Record<string, unknown>;
+type WebhookView = "deliveries" | "endpoints";
+type DataState = { data: ApiData | null; loading: boolean; principal?: string; error?: string; status?: number };
+type Feedback = { message: string; error?: boolean; secret?: string };
 
-const routes: Array<[View, string, string]> = [
-  ["overview", "Overview", "/api/analytics/overview"],
-  ["skills", "Seller", "/api/dashboard/skills"],
-  ["readiness", "Readiness", "/api/public/launch-readiness"],
-  ["keys", "API Keys", "/api/auth/my-keys"],
-  ["usage", "Usage", "/api/analytics/usage"],
-  ["webhooks", "Webhooks", "/api/webhooks/deliveries"],
-  ["payments", "Payments", "/api/analytics/payments"],
-  ["credits", "Credits", "/api/auth/credits"]
-];
+const endpoints: Record<Exclude<View, "profile">, string> = {
+  overview: "/api/analytics/overview",
+  skills: "/api/dashboard/skills",
+  readiness: "/api/public/launch-readiness",
+  keys: "/api/auth/my-keys",
+  usage: "/api/analytics/usage",
+  webhooks: "/api/webhooks/deliveries",
+  payments: "/api/analytics/payments",
+  credits: "/api/auth/credits"
+};
 
 const allScopes = ["context:write", "analytics:read", "webhooks:write", "keys:read"] as const;
 const dashboardInput = "block h-11 w-full min-w-0 rounded-md border border-line bg-ink/80 px-3 text-base text-white outline-none focus:border-mint sm:text-sm";
+const browserKeyStorage = "contextkit_api_key";
 
 export function DashboardClient({ view = "overview" }: { view?: View }) {
-  const [apiKey, setApiKey] = useState("");
-  const [data, setData] = useState<ApiData | null>(null);
-  const [account, setAccount] = useState<ApiData | null>(null);
-  const [message, setMessage] = useState("");
-  const [actionResult, setActionResult] = useState<ApiData | null>(null);
+  const [credential, setCredential] = useState<DashboardBrowserKey | null>(null);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [session, setSession] = useState<DashboardSession>({ status: "loading" });
+  const [resource, setResource] = useState<DataState>({ data: null, loading: true });
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [actionPending, setActionPending] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [newKey, setNewKey] = useState<Record<string, unknown> | null>(null);
   const [keyName, setKeyName] = useState("Production key");
   const [environment, setEnvironment] = useState<"test" | "live">("live");
@@ -37,216 +47,307 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookEvents, setWebhookEvents] = useState("payment.received,request.completed,handoff.generated");
   const [replayEventId, setReplayEventId] = useState("");
+  const [webhookView, setWebhookView] = useState<WebhookView>("deliveries");
   const [topUpAmount, setTopUpAmount] = useState("10");
-  const route = routes.find(([key]) => key === view) ?? routes[0];
+  const sessionRequest = useRef<AbortController | null>(null);
+  const dataRequest = useRef<AbortController | null>(null);
+  const owner = session.status === "account";
+  const principal = dashboardPrincipal(session);
+  const apiKey = credential?.principal === principal ? credential.key : "";
+  const sessionPending = session.status === "loading";
+  const acceptsApiKey = view === "webhooks" || view === "overview" || view === "usage" || view === "payments" || view === "credits";
+
+  const loadMe = useCallback(async (initial = false) => {
+    sessionRequest.current?.abort();
+    const request = new AbortController();
+    sessionRequest.current = request;
+    if (initial) setSession({ status: "loading" });
+    try {
+      const response = await fetch("/api/dashboard/me", { cache: "no-store", signal: request.signal });
+      const next = response.status === 401 ? { status: "signed-out" } as const
+        : response.ok ? parseDashboardSession(await response.json()) : { status: "error" } as const;
+      if (request.signal.aborted) return;
+      setSession(next);
+      return next;
+    } catch {
+      if (!request.signal.aborted) {
+        const next = { status: "error" } as const;
+        setSession(next);
+        return next;
+      }
+    }
+  }, []);
+
+  const requestData = useCallback(async (key: string, webhookTarget: WebhookView, reset = false) => {
+    if (view === "profile") return;
+    dataRequest.current?.abort();
+    const request = new AbortController();
+    dataRequest.current = request;
+    const endpoint = view === "webhooks" ? `/api/webhooks/${webhookTarget}` : endpoints[view];
+    setResource((current) => ({ data: reset || current.principal !== principal ? null : current.data, loading: true, principal }));
+    try {
+      const response = await fetch(endpoint, {
+        headers: acceptsApiKey && key ? { Authorization: `Bearer ${key}` } : undefined,
+        cache: "no-store",
+        signal: request.signal
+      });
+      const payload = await response.json().catch(() => null) as ApiData | null;
+      if (request.signal.aborted) return;
+      if (!response.ok || !payload || typeof payload !== "object" || payload.error) {
+        setResource({ data: null, loading: false, principal, status: response.status, error: apiErrorMessage(payload ?? {}, "ContextKit couldn’t load this data.") });
+        return;
+      }
+      setResource({ data: payload, loading: false, principal });
+    } catch {
+      if (!request.signal.aborted) setResource({ data: null, loading: false, principal, error: "The request failed. Check your connection and try again." });
+    }
+  }, [acceptsApiKey, principal, view]);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("contextkit_api_key") ?? "";
-    setApiKey(stored);
-    void (async () => {
-      await loadMe();
-      await load(stored);
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view]);
+    void loadMe(true);
+    const checkOnReturn = () => {
+      if (document.visibilityState === "visible") void loadMe();
+    };
+    document.addEventListener("visibilitychange", checkOnReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", checkOnReturn);
+      sessionRequest.current?.abort();
+    };
+  }, [loadMe]);
 
-  async function loadMe() {
-    const response = await fetch("/api/dashboard/me");
-    const payload = (await response.json()) as { account?: ApiData };
-    setAccount(payload.account ?? null);
+  useEffect(() => {
+    if (view === "profile" || sessionPending) return;
+    const stored = readStoredKey(principal);
+    setCredential(stored ? { principal, key: stored } : null);
+    setKeyDraft("");
+    setNewKey(null);
+    setFeedback(null);
+    setWebhookView("deliveries");
+    void requestData(stored, "deliveries", true);
+    return () => dataRequest.current?.abort();
+  }, [principal, requestData, sessionPending, view]);
+
+  async function refresh() {
+    const current = await loadMe();
+    if (current && dashboardPrincipal(current) === principal) await requestData(apiKey, webhookView);
   }
 
-  async function load(keyOverride?: string) {
-    const key = keyOverride ?? apiKey;
-    window.localStorage.setItem("contextkit_api_key", key);
-    const headers: Record<string, string> = key ? { Authorization: `Bearer ${key}` } : {};
-    if (view === "keys") {
-      const response = await fetch("/api/auth/my-keys");
-      setData(await response.json());
-      return;
+  function rememberKey(key: string) {
+    setCredential(key ? { principal, key } : null);
+    if (principal) storeKey(key, principal);
+  }
+
+  function applyKey(key: string) {
+    const value = key.trim();
+    rememberKey(value);
+    setKeyDraft("");
+    setFeedback(null);
+    void requestData(value, webhookView, true);
+  }
+
+  async function runAction(fallback: string, action: () => Promise<void>) {
+    setActionPending(true);
+    setFeedback(null);
+    try {
+      await action();
+    } catch (error) {
+      setFeedback({ error: true, message: error instanceof Error && !(error instanceof TypeError) ? error.message : fallback });
+    } finally {
+      setActionPending(false);
     }
-    const response = await fetch(route[2], { headers });
-    setData(await response.json());
+  }
+
+  async function post(path: string, body: ApiData, fallback: string, key?: string) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify(body)
+    });
+    const payload = await response.json().catch(() => null) as ApiData | null;
+    if (!response.ok || !payload || payload.error) throw new Error(apiErrorMessage(payload ?? {}, fallback));
+    return payload;
   }
 
   async function createKey() {
-    const response = await fetch("/api/dashboard/create-key", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: keyName, environment, scopes })
-    });
-    const payload = (await response.json()) as Record<string, unknown>;
-    setMessage("");
-    setActionResult(null);
-    if (typeof payload.key === "string") {
-      window.localStorage.setItem("contextkit_api_key", payload.key);
-      setApiKey(payload.key);
+    const fail = "Couldn’t create an API key.";
+    await runAction(fail, async () => {
+      const payload = await post("/api/dashboard/create-key", { name: keyName, environment, scopes }, fail);
+      if (typeof payload.key !== "string") throw new Error(fail);
       setNewKey(payload);
-    }
-    await load(typeof payload.key === "string" ? payload.key : undefined);
+      rememberKey(payload.key);
+      await requestData(payload.key, webhookView);
+    });
   }
 
   async function revokeKey(keyId: string) {
-    const response = await fetch("/api/auth/revoke-own-key", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keyId })
+    const fail = "Couldn’t revoke this API key.";
+    await runAction(fail, async () => {
+      const payload = await post("/api/auth/revoke-own-key", { keyId }, fail);
+      if (!payload.revoked) throw new Error(fail);
+      setFeedback({ message: "API key revoked." });
+      setNewKey(null);
+      await requestData(apiKey, webhookView);
     });
-    const payload = await response.json() as ApiData;
-    setMessage("Key revocation request completed.");
-    setActionResult(payload);
-    setNewKey(null);
-    await load();
   }
 
   async function registerWebhook() {
-    const response = await fetch("/api/webhooks/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
+    const fail = "Couldn’t register the webhook.";
+    await runAction(fail, async () => {
+      const payload = await post("/api/webhooks/register", {
         url: webhookUrl,
         events: webhookEvents.split(",").map((event) => event.trim()).filter(Boolean)
-      })
+      }, fail, apiKey);
+      setFeedback({ message: "Webhook endpoint registered.", secret: typeof payload.secret === "string" ? payload.secret : undefined });
+      setWebhookUrl("");
+      await changeWebhookView("endpoints");
     });
-    const payload = await response.json() as ApiData;
-    setMessage("Webhook registration request completed.");
-    setActionResult(payload);
-    await loadWebhookEndpoints();
   }
 
-  async function loadWebhookEndpoints() {
-    const response = await fetch("/api/webhooks/endpoints", {
-      headers: { Authorization: `Bearer ${apiKey}` }
-    });
-    setData(await response.json());
+  async function changeWebhookView(next: WebhookView) {
+    setWebhookView(next);
+    await requestData(apiKey, next, next !== webhookView);
   }
 
   async function replayWebhook() {
-    const response = await fetch("/api/webhooks/replay", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ eventId: replayEventId })
+    const fail = "Couldn’t replay the webhook event.";
+    await runAction(fail, async () => {
+      const payload = await post("/api/webhooks/replay", { eventId: replayEventId.trim() }, fail, apiKey);
+      if (!payload.replayed) throw new Error(fail);
+      setFeedback({ message: "Webhook replay completed." });
+      await changeWebhookView("deliveries");
     });
-    const payload = await response.json() as ApiData;
-    setMessage("Webhook replay request completed.");
-    setActionResult(payload);
   }
 
   async function createTopUpInvoice() {
-    const response = await fetch("/api/dashboard/credits/top-up", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amountUsd: Number(topUpAmount) })
-    });
-    const payload = await response.json() as ApiData;
-    if (!response.ok) {
-      const error = apiErrorMessage(payload, "Credit invoice request failed.");
-      setMessage(error);
-      setActionResult(payload);
-      throw new Error(error);
-    }
+    const payload = await post("/api/dashboard/credits/top-up", { amountUsd: Number(topUpAmount) }, "Credit invoice request failed.");
     const invoice = payload.invoice && typeof payload.invoice === "object" ? payload.invoice as Record<string, unknown> : null;
     if (!invoice?.id || !invoice.payTo || !invoice.tokenContract || !invoice.amountUnits) {
       throw new Error("Credit invoice returned incomplete payment details.");
     }
-    setMessage("Secure USDC invoice created. Confirm the exact transfer in your wallet.");
-    setActionResult(payload);
     return payload as CreditInvoicePayload;
   }
 
   async function verifyTopUpInvoice(invoiceId: string, txHash: string) {
-    const response = await fetch("/api/dashboard/credits/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId, txHash })
-    });
-    const payload = await response.json() as ApiData;
-    setActionResult(payload);
-    if (!response.ok) {
-      const error = apiErrorMessage(payload, "Credit top-up verification failed.");
-      setMessage(error);
-      throw new Error(error);
-    }
-    setMessage("USDC payment verified. Credit balance updated automatically.");
-    await load();
+    await post("/api/dashboard/credits/verify", { invoiceId, txHash }, "Credit top-up verification failed.");
+    await requestData(apiKey, webhookView);
   }
 
   async function logout() {
-    await fetch("/api/dashboard/logout", { method: "POST" }).catch(() => null);
-    window.localStorage.removeItem("contextkit_api_key");
-    setApiKey("");
-    setAccount(null);
-    setData({ status: "Logged out." });
+    setSigningOut(true);
+    setLogoutError(false);
+    try {
+      const response = await fetch("/api/dashboard/logout", { method: "POST" });
+      if (!response.ok) throw new Error();
+      storeKey("", "");
+      window.location.assign("/dashboard/login");
+    } catch {
+      setLogoutError(true);
+      setSigningOut(false);
+    }
   }
 
+  async function saveProfile(changes: ProfileChanges) {
+    if (session.status !== "account") return;
+    const response = await fetch("/api/dashboard/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes)
+    });
+    const payload = await response.json().catch(() => null) as ApiData | null;
+    if (response.status === 401) throw new Error("Your session expired. Sign in again before saving.");
+    if (!response.ok || !payload?.ok) throw new Error(apiErrorMessage(payload ?? {}, "Couldn’t save your profile. Please try again."));
+    const updated = parseDashboardSession({ authenticated: true, account: payload.account });
+    if (updated.status !== "account" || updated.id !== session.id) throw new Error("Your account session changed. Reload this page before making more edits.");
+    sessionRequest.current?.abort();
+    setSession((current) => current.status === "account" && current.id === updated.id ? updated : current);
+  }
+
+  if (view === "profile") {
+    return (
+      <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={false}>
+        {logoutError ? <p role="alert" className="mb-4 rounded-xl border border-coral/30 p-4 text-sm text-coral">Couldn’t sign out. Please try again.</p> : null}
+        <DashboardProfile session={session} onRetry={() => loadMe(true)} onLogout={logout} onSave={saveProfile} signingOut={signingOut} />
+      </DashboardWorkspace>
+    );
+  }
+
+  const dataMatchesSession = !sessionPending && resource.principal === principal;
+  const { data, loading, error, status } = dataMatchesSession ? resource : { data: null, loading: true };
+  const credentialRejected = status === 401 || status === 403;
+  const scopedAccess = (
+    <ScopedAccess
+      apiKey={apiKey}
+      draft={keyDraft}
+      onDraft={setKeyDraft}
+      onApply={applyKey}
+      required={view === "webhooks"}
+      expanded={view === "webhooks" ? !apiKey || credentialRejected : credentialRejected && !owner}
+      disabled={actionPending}
+    />
+  );
+
   return (
-    <main className="relative min-h-screen min-w-0 px-3 py-4 sm:px-5 sm:py-8 md:py-10 [&_:is(a,button):focus-visible]:outline [&_:is(a,button):focus-visible]:outline-2 [&_:is(a,button):focus-visible]:-outline-offset-2 [&_:is(a,button):focus-visible]:outline-mint">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="agent-grid absolute inset-0 opacity-50" />
-        <div className="absolute -left-48 top-24 h-[38rem] w-[38rem] rounded-full bg-mint/[0.08] blur-[110px]" />
-        <div className="absolute -right-52 top-80 h-[30rem] w-[30rem] rounded-full bg-aqua/[0.07] blur-[110px]" />
-      </div>
-      <div className="relative mx-auto max-w-7xl">
-        <section className="overflow-hidden rounded-[1.5rem] border border-white/[0.13] bg-carbon/75 shadow-[0_24px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3 font-mono text-[10px] uppercase tracking-[0.1em] text-white/60 sm:px-7 sm:tracking-[0.16em]">
-            <span className="flex items-center gap-2"><span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-mint" /> ContextKit operations / online</span>
-            <span className="hidden text-white/35 sm:inline">account-scoped control plane</span>
-            <span className="text-mint">{account?.email ? "Authenticated" : "No session"}</span>
-          </div>
-          <div className="flex flex-col gap-4 px-4 py-5 sm:gap-6 sm:px-7 sm:py-7 md:flex-row md:items-end md:justify-between md:py-9">
-            <div className="min-w-0">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-mint">Developer dashboard</p>
-              <h1 className="mt-2 text-balance text-2xl font-semibold tracking-[-0.045em] text-white sm:mt-3 sm:text-4xl">Operate agent memory and verified skills.</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60 sm:mt-3 sm:text-base sm:leading-7">Create scoped keys, monitor usage, fund proof-gated skill compilation, and keep every agent integration observable.</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/dashboard/login" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-ink/40 px-3.5 text-sm text-white/75 transition hover:border-mint/45 hover:text-white"><ShieldCheck className="h-4 w-4 shrink-0 text-mint" /> Login / sign up</Link>
-              <button type="button" onClick={logout} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-coral/20 px-3.5 text-sm text-white/65 transition hover:border-coral/50 hover:bg-coral/[0.06] hover:text-coral"><LogOut className="h-4 w-4 shrink-0" /> Logout</button>
-            </div>
-          </div>
-          <nav aria-label="Dashboard sections" className="grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-4 xl:grid-cols-8">
-            {routes.map(([key, label]) => (
-              <Link key={key} href={key === "overview" ? "/dashboard" : `/dashboard/${key}`} aria-current={view === key ? "page" : undefined} className={`group flex min-h-11 min-w-0 items-center gap-2 px-3 py-2 text-sm transition sm:min-h-14 ${view === key ? "bg-[#13261e] font-semibold text-mint" : "bg-carbon text-white/70 hover:bg-alloy hover:text-white"}`}>
-                <span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${view === key ? "border-mint/30 bg-mint/10 text-mint" : "border-line bg-ink/40 text-white/55 group-hover:text-white"}`}><DashboardIcon view={key} /></span>
-                <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-              </Link>
-            ))}
-          </nav>
-        </section>
+    <DashboardWorkspace view={view} session={session} onRefresh={refresh} refreshing={loading}>
+      <div className="space-y-4 sm:space-y-5">
+        {view === "webhooks" ? (
+          <>
+            {scopedAccess}
+            {apiKey ? (
+              <div className="flex flex-wrap gap-2" aria-label="Webhook records" role="group">
+                {(["deliveries", "endpoints"] as const).map((target) => (
+                  <button key={target} type="button" onClick={() => changeWebhookView(target)} aria-pressed={target === webhookView} disabled={actionPending} className={target === webhookView ? primaryButton : quietButton}>
+                    {target === "deliveries" ? "Deliveries" : "Endpoints"}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </>
+        ) : null}
 
-        <section className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
-          <div className="rounded-[1.25rem] border border-line bg-white/[0.03] p-4 sm:p-6">
-            <div className="flex items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">Session control</p><h2 className="mt-2 text-xl font-semibold text-white">Connect a scoped API key.</h2></div><span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/[0.07]"><KeyRound className="h-4 w-4 text-mint" /></span></div>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-              <label className="min-w-0 flex-1 text-sm text-white/70">
-                Scoped API key (optional)
-                <input value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="ck_live_..." autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1 font-mono`} />
-              </label>
-              <button type="button" onClick={() => load()} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-mint px-5 text-sm font-semibold text-ink transition hover:bg-white"><RefreshCw className="h-4 w-4 shrink-0" /> Refresh data</button>
+        {loading && !data ? (
+          <div role="status" className="rounded-2xl border border-line bg-carbon/80 p-5 text-sm text-white/65">Loading {dashboardSections[view].label.toLowerCase()}…</div>
+        ) : error && !(view === "webhooks" && !apiKey && credentialRejected) ? (
+          <section className="rounded-2xl border border-line bg-carbon/80 p-5" aria-labelledby="dashboard-data-error">
+            <h2 id="dashboard-data-error" className="font-semibold text-white">{credentialRejected ? "Access required" : "Couldn’t load this view"}</h2>
+            <p role="alert" className="mt-2 text-sm text-white/70">{error}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {credentialRejected && !owner && view !== "webhooks" ? <Link href="/dashboard/login" className={primaryButton}>Sign in <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link> : null}
+              <button type="button" onClick={refresh} className={quietButton}>Try again</button>
             </div>
-            <p className="mt-3 text-sm text-white/55">The dashboard session remains browser-local. Use a scoped live key only when an endpoint requires it.</p>
+          </section>
+        ) : data ? (
+          <DashboardView
+            view={view}
+            data={data}
+            webhookView={webhookView}
+            owner={owner}
+            topUpAmount={topUpAmount}
+            setTopUpAmount={setTopUpAmount}
+            onCreateTopUpInvoice={createTopUpInvoice}
+            onVerifyTopUpInvoice={verifyTopUpInvoice}
+            onRefresh={() => requestData(apiKey, webhookView)}
+          />
+        ) : null}
+
+        {view === "overview" ? <OverviewLinks /> : null}
+
+        {dataMatchesSession && feedback ? (
+          <div className={`rounded-xl border p-4 text-sm ${feedback.error ? "border-coral/30 bg-coral/[0.05] text-coral" : "border-mint/25 bg-mint/[0.06] text-mint"}`}>
+            <p role={feedback.error ? "alert" : "status"}>{feedback.message}</p>
+            {feedback.secret ? (
+              <div className="mt-3">
+                <p className="mb-2 text-white/75">Copy the signing secret now. It won’t be shown in the endpoint list.</p>
+                <CodeBlock code={feedback.secret} />
+                <button type="button" onClick={() => setFeedback(null)} className={`${quietButton} mt-3`}>I saved this secret</button>
+              </div>
+            ) : null}
           </div>
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[1.25rem] border border-line bg-line sm:grid-cols-3">
-            <DashboardStat wide label="Account" value={account?.email ? String(account.email) : "No session"} />
-            <DashboardStat label="Active key" value={apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : "Not set"} />
-            <DashboardStat label="Current view" value={route[1]} />
-          </dl>
-        </section>
+        ) : null}
 
-        <DashboardView
-          view={view}
-          data={data}
-          topUpAmount={topUpAmount}
-          setTopUpAmount={setTopUpAmount}
-          onCreateTopUpInvoice={createTopUpInvoice}
-          onVerifyTopUpInvoice={verifyTopUpInvoice}
-          onRefresh={() => load()}
-        />
-
-        {view === "keys" ? (
-          <section className="mt-6 rounded-[1.25rem] border border-line bg-white/[0.035] p-4 sm:p-6">
+        {view === "keys" && (owner || data) ? (
+          <section className="rounded-2xl border border-line bg-white/[0.035] p-4 sm:p-6">
             <h2 className="text-xl font-semibold text-white">Create scoped API key</h2>
-            {newKey ? (
+            {dataMatchesSession && newKey ? (
               <div className="mt-4 rounded-md border border-mint/30 bg-mint/10 p-3 sm:p-4">
                 <p className="text-sm font-semibold text-mint">New API key created. Copy it now; it will not be shown again.</p>
                 <div className="mt-3">
@@ -278,71 +379,109 @@ export function DashboardClient({ view = "overview" }: { view?: View }) {
                 ))}
               </div>
             </fieldset>
-            <button type="button" onClick={createKey} className="mt-4 min-h-11 w-full rounded-md bg-mint px-5 text-sm font-medium text-ink sm:w-auto">Create key</button>
-            <KeyList data={data} onRevoke={revokeKey} />
+            <button type="button" onClick={createKey} disabled={actionPending || !keyName.trim() || !scopes.length} className={`${primaryButton} mt-4 w-full sm:w-auto`}>Create key</button>
           </section>
         ) : null}
 
-        {view === "webhooks" ? (
-          <section className="mt-6 rounded-[1.25rem] border border-line bg-white/[0.035] p-4 sm:p-6">
-            <h2 className="text-xl font-semibold text-white">Webhook endpoints</h2>
-            <div className="mt-4 grid grid-cols-1 gap-3">
+        {view === "keys" && data ? <KeyList data={data} busy={actionPending} onRevoke={revokeKey} /> : null}
+
+        {view === "webhooks" && apiKey && !credentialRejected ? (
+          <section className="grid gap-5 rounded-2xl border border-line bg-white/[0.035] p-4 sm:p-6 xl:grid-cols-2">
+            <form onSubmit={(event) => { event.preventDefault(); void registerWebhook(); }} className="grid content-start gap-3">
+              <h2 className="text-lg font-semibold text-white">Register endpoint</h2>
               <label className="text-sm text-white/70">
                 Endpoint URL
-                <input value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://your-agent.com/contextkit/events" inputMode="url" autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1`} />
+                <input type="url" required value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://your-agent.com/contextkit/events" autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1`} />
               </label>
               <label className="text-sm text-white/70">
                 Events (comma-separated)
                 <input value={webhookEvents} onChange={(event) => setWebhookEvents(event.target.value)} placeholder="payment.received,request.completed" autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1`} />
               </label>
-              <div className="flex flex-wrap gap-3">
-                <button type="button" onClick={registerWebhook} className="min-h-11 flex-1 rounded-md bg-mint px-3 text-sm font-medium text-ink sm:flex-none sm:px-5">Register webhook</button>
-                <button type="button" onClick={loadWebhookEndpoints} className="min-h-11 flex-1 rounded-md border border-line px-3 text-sm text-white/70 sm:flex-none sm:px-5">List endpoints</button>
-              </div>
-            </div>
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <button type="submit" disabled={actionPending || !webhookEvents.trim()} className={`${primaryButton} justify-self-start`}>Register webhook</button>
+            </form>
+            <form onSubmit={(event) => { event.preventDefault(); void replayWebhook(); }} className="grid content-start gap-3 border-t border-line pt-5 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
+              <h2 className="text-lg font-semibold text-white">Replay delivery</h2>
               <label className="text-sm text-white/70">
-                Event ID to replay
-                <input value={replayEventId} onChange={(event) => setReplayEventId(event.target.value)} placeholder="evt_..." autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1`} />
+                Event ID
+                <input required value={replayEventId} onChange={(event) => setReplayEventId(event.target.value)} placeholder="evt_..." autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1`} />
               </label>
-              <button type="button" onClick={replayWebhook} className="min-h-11 rounded-md border border-line px-5 text-sm text-white/70">Replay event</button>
-            </div>
+              <button type="submit" disabled={actionPending || !replayEventId.trim()} className={`${quietButton} justify-self-start`}>Replay event</button>
+            </form>
           </section>
         ) : null}
 
-        <section className="mt-6 overflow-hidden rounded-[1.25rem] border border-line bg-carbon/70">
-          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">Live data stream</h2><p className="mt-1 text-sm text-white/60">{view === "readiness" ? "Public launch-gate telemetry. No token launch is active." : "Raw account-scoped API response."}</p></div><Zap aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /></div>
-          <div className="p-3 sm:p-5"><CodeBlock code={JSON.stringify(actionResult ? { message, actionResult, data } : data ?? { status: "Loading live dashboard data..." }, null, 2)} /></div>
-        </section>
+        {acceptsApiKey && view !== "webhooks" ? scopedAccess : null}
+
+        {data ? (
+          <details className="group rounded-2xl border border-line bg-carbon/75">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-2.5 text-sm text-white/70 hover:text-white [&::-webkit-details-marker]:hidden"><Zap aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> Inspect API response <ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 group-open:rotate-180" /></summary>
+            <div className="border-t border-line p-3 sm:p-4"><CodeBlock code={JSON.stringify(data, null, 2)} /></div>
+          </details>
+        ) : null}
       </div>
-    </main>
+    </DashboardWorkspace>
   );
 }
 
-function DashboardIcon({ view }: { view: View }) {
-  const props = { className: "h-4 w-4" };
-  if (view === "skills") return <Store {...props} />;
-  if (view === "readiness") return <CircleGauge {...props} />;
-  if (view === "keys") return <KeyRound {...props} />;
-  if (view === "usage") return <Activity {...props} />;
-  if (view === "webhooks") return <Webhook {...props} />;
-  if (view === "payments") return <CreditCard {...props} />;
-  if (view === "credits") return <Wallet {...props} />;
-  return <BarChart3 {...props} />;
+function readStoredKey(principal: string) {
+  try {
+    return matchingBrowserKey(window.localStorage.getItem(browserKeyStorage), principal);
+  } catch {
+    return "";
+  }
 }
 
-function DashboardStat({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
+function storeKey(key: string, principal: string) {
+  try {
+    if (key && principal) window.localStorage.setItem(browserKeyStorage, JSON.stringify({ principal, key } satisfies DashboardBrowserKey));
+    else window.localStorage.removeItem(browserKeyStorage);
+  } catch {
+    // Keep the key usable for the current view when browser storage is disabled.
+  }
+}
+
+function ScopedAccess({ apiKey, draft, onDraft, onApply, required, expanded, disabled }: {
+  apiKey: string;
+  draft: string;
+  onDraft: (value: string) => void;
+  onApply: (value: string) => void;
+  required: boolean;
+  expanded: boolean;
+  disabled: boolean;
+}) {
+  const keyLabel = apiKey ? `${apiKey.slice(0, 7)}…${apiKey.length > 11 ? apiKey.slice(-4) : ""}` : undefined;
   return (
-    <div className={`min-w-0 bg-carbon/90 p-3 [overflow-wrap:anywhere] sm:p-4 ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
-      <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/55">{label}</dt>
-      <dd className="mt-1 text-sm font-medium text-white sm:mt-2">{value}</dd>
-    </div>
+    <details open={expanded || undefined} className="group min-w-0 rounded-2xl border border-line bg-carbon/75">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2.5 gap-y-1 rounded-2xl px-4 py-2.5 text-sm text-white/80 hover:text-white [&::-webkit-details-marker]:hidden">
+        <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> {required ? "Webhook access" : "Scoped API key access"}
+        <span className="ml-auto font-mono text-[11px] text-white/65">{keyLabel ?? (required ? "Key required" : "Optional")}</span>
+        <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open:rotate-180" />
+      </summary>
+      <form onSubmit={(event) => { event.preventDefault(); onApply(draft); }} className="border-t border-line p-4 sm:p-5">
+        <p className="text-sm leading-6 text-white/70">{required
+          ? <>Use a key with the <code className="text-mint">webhooks:write</code> scope to manage and inspect webhooks.</>
+          : "Account sessions take priority. Use a scoped key to load supported data when you don’t have an account session."}</p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="min-w-0 flex-1 text-sm text-white/80">
+            {apiKey ? "Replace scoped API key" : "Scoped API key"}
+            <input type="password" value={draft} onChange={(event) => onDraft(event.target.value)} placeholder="ck_live_..." autoComplete="off" autoCapitalize="none" spellCheck={false} className={`${dashboardInput} mt-1 font-mono`} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={disabled || !draft.trim()} className={primaryButton}>Use key</button>
+            {apiKey ? <button type="button" disabled={disabled} onClick={() => onApply("")} className={quietButton}>Remove key</button> : <Link href="/dashboard/keys" className={quietButton}>Go to API keys</Link>}
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-white/60">Saved keys are only reused for the same account or API key session.</p>
+      </form>
+    </details>
   );
 }
 
 function DashboardView({
   view,
   data,
+  webhookView,
+  owner,
   topUpAmount,
   setTopUpAmount,
   onCreateTopUpInvoice,
@@ -350,20 +489,15 @@ function DashboardView({
   onRefresh
 }: {
   view: View;
-  data: ApiData | null;
+  data: ApiData;
+  webhookView: WebhookView;
+  owner: boolean;
   topUpAmount: string;
   setTopUpAmount: (value: string) => void;
   onCreateTopUpInvoice: () => Promise<CreditInvoicePayload>;
   onVerifyTopUpInvoice: (invoiceId: string, txHash: string) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
-  if (!data) {
-    return (
-      <section className="mt-6 rounded-md border border-line bg-white/[0.035] p-4 text-sm text-white/55 sm:p-5">
-        Loading real {view} data from ContextKit storage.
-      </section>
-    );
-  }
   if (view === "overview") return <OverviewData data={data} />;
   if (view === "skills") return <SkillsData data={data} onRefresh={onRefresh} />;
   if (view === "readiness") return <ReadinessData data={data} />;
@@ -373,6 +507,7 @@ function DashboardView({
     return (
       <CreditsData
         data={data}
+        owner={owner}
         topUpAmount={topUpAmount}
         setTopUpAmount={setTopUpAmount}
         onCreateTopUpInvoice={onCreateTopUpInvoice}
@@ -380,7 +515,7 @@ function DashboardView({
       />
     );
   }
-  if (view === "webhooks") return <WebhookData data={data} />;
+  if (view === "webhooks") return <WebhookData data={data} view={webhookView} />;
   return null;
 }
 
@@ -390,19 +525,6 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
   const beta = data.beta && typeof data.beta === "object" ? data.beta as Record<string, unknown> : {};
   const listings = Array.isArray(data.listings) ? data.listings as Array<Record<string, unknown>> : [];
   const recentSales = Array.isArray(data.recentSales) ? data.recentSales as Array<Record<string, unknown>> : [];
-  const authError = data.error && typeof data.error === "object" ? data.error as Record<string, unknown> : null;
-
-  if (authError) {
-    return (
-      <section className="mt-6 rounded-[1.25rem] border border-amber/25 bg-amber/[0.06] p-4 sm:p-6">
-        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber">Seller access</p>
-        <h2 className="mt-2 text-2xl font-semibold text-white">Log in to see your skill economy.</h2>
-        <p className="mt-3 max-w-xl text-sm leading-6 text-white/52">Published skills, paid installs, reviews, revenue, and the next payout window are account-scoped.</p>
-        <Link href="/dashboard/login" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-mint px-4 text-sm font-semibold text-ink">Login / sign up <ArrowRight className="h-4 w-4" /></Link>
-      </section>
-    );
-  }
-
   return (
     <section className="mt-6 space-y-5">
       <div className="overflow-hidden rounded-[1.25rem] border border-mint/20 bg-mint/[0.045] p-4 sm:p-6">
@@ -672,12 +794,57 @@ function formatGateLabel(value: string) {
 }
 
 function OverviewData({ data }: { data: ApiData }) {
+  const requests = typeof data.totalRequests === "number" ? data.totalRequests : null;
+  const count = new Intl.NumberFormat("en");
   return (
-    <section className="mt-6 grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4">
-      <Metric label="Requests" value={String(data.totalRequests ?? 0)} />
-      <Metric label="Saved tokens" value={String(data.savedTokens ?? 0)} />
-      <Metric label="Avg latency" value={`${data.averageLatencyMs ?? 0}ms`} />
-      <Metric label="Tracked x402" value={`$${Number(data.paymentTotal ?? 0).toFixed(3)}`} />
+    <section aria-labelledby="overview-activity" className="rounded-2xl border border-line bg-carbon/80 p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-mint">Recorded by ContextKit</p>
+          <h2 id="overview-activity" className="mt-1 text-lg font-semibold text-white">API activity</h2>
+        </div>
+        <Link href="/dashboard/usage" className={quietButton}>View usage <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+        <Metric label="Requests" value={requests === null ? "Unavailable" : count.format(requests)} />
+        <Metric label="Saved tokens" value={typeof data.savedTokens === "number" ? count.format(data.savedTokens) : "Unavailable"} />
+        <Metric label="Avg latency" value={requests === 0 ? "No requests" : typeof data.averageLatencyMs === "number" ? `${count.format(data.averageLatencyMs)} ms` : "Unavailable"} />
+        <Metric label="Tracked x402" value={typeof data.paymentTotal === "number" ? `$${data.paymentTotal.toFixed(3)}` : "Unavailable"} />
+      </div>
+      {requests === 0 ? (
+        <div className="mt-4 flex gap-3 rounded-xl border border-dashed border-line p-3.5 sm:p-4">
+          <Activity aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-mint" />
+          <div><p className="text-sm font-medium text-white">No requests recorded yet</p><p className="mt-1 text-sm leading-6 text-white/65">Connect an integration with a scoped key. Once it makes its first API call, activity will appear here.</p></div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function OverviewLinks() {
+  const shortcuts = [
+    { view: "keys", label: "Manage API keys", description: "Create credentials for an SDK, agent, or MCP host." },
+    { view: "skills", label: "Open seller workspace", description: "Review listings, sales, and payout status." },
+    { view: "credits", label: "Check credits", description: "View your balance and fund developer calls." }
+  ] as const;
+  return (
+    <section aria-labelledby="overview-tools">
+      <h2 id="overview-tools" className="mb-3 px-1 text-lg font-semibold text-white">Workspace tools</h2>
+      <div className="grid gap-3 md:grid-cols-3">
+        {shortcuts.map(({ view, label, description }) => {
+          const Icon = dashboardSections[view].icon;
+          return (
+            <Link key={view} href={dashboardHref(view)} className="group min-w-0 rounded-2xl border border-line bg-carbon/80 p-4 transition hover:border-mint/40 hover:bg-mint/[0.05]">
+              <div className="flex items-center justify-between gap-3">
+                <span className="grid h-9 w-9 place-items-center rounded-lg border border-mint/20 bg-mint/[0.08] text-mint"><Icon aria-hidden="true" className="h-4 w-4" /></span>
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-white/50 group-hover:text-mint" />
+              </div>
+              <h3 className="mt-3 text-sm font-semibold text-white">{label}</h3>
+              <p className="mt-1 text-sm leading-6 text-white/65">{description}</p>
+            </Link>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -742,12 +909,14 @@ function PaymentsData({ data }: { data: ApiData }) {
 
 function CreditsData({
   data,
+  owner,
   topUpAmount,
   setTopUpAmount,
   onCreateTopUpInvoice,
   onVerifyTopUpInvoice
 }: {
   data: ApiData;
+  owner: boolean;
   topUpAmount: string;
   setTopUpAmount: (value: string) => void;
   onCreateTopUpInvoice: () => Promise<CreditInvoicePayload>;
@@ -764,9 +933,13 @@ function CreditsData({
       <div className="mt-5 rounded-md border border-aqua/25 bg-aqua/10 p-4 text-sm leading-6 text-white/65">
         SDK and MCP users can run core memory tools plus the $0.01 evidence-gated skill compiler when this balance covers the endpoint price. Public skill listing still requires explicit approval; buyers use the $0.05 install lane. Insufficient balance returns the normal x402 payment challenge.
       </div>
-      <div className="mt-5">
-        <WalletCreditCheckout amount={topUpAmount} onAmountChange={setTopUpAmount} onCreateInvoice={onCreateTopUpInvoice} onVerifyPayment={onVerifyTopUpInvoice} />
-      </div>
+      {owner ? (
+        <div className="mt-5">
+          <WalletCreditCheckout amount={topUpAmount} onAmountChange={setTopUpAmount} onCreateInvoice={onCreateTopUpInvoice} onVerifyPayment={onVerifyTopUpInvoice} />
+        </div>
+      ) : (
+        <p className="mt-5 flex items-center gap-2 text-sm text-white/70"><LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> An account session is required to add credits.</p>
+      )}
       <div className="mt-5 grid gap-3">
         {events.slice(0, 10).map((event) => (
           <div key={String(event.id)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
@@ -779,19 +952,17 @@ function CreditsData({
             </p>
           </div>
         ))}
-        {!events.length ? <p className="text-sm text-white/45">No credit events yet. Connect a wallet above to fund SDK and MCP calls with Base USDC.</p> : null}
+        {!events.length ? <p className="text-sm text-white/65">No credit events yet.{owner ? " Connect a wallet above to fund SDK and MCP calls with Base USDC." : ""}</p> : null}
       </div>
     </section>
   );
 }
 
-function WebhookData({ data }: { data: ApiData }) {
-  const deliveries = Array.isArray(data.deliveries) ? data.deliveries as Array<Record<string, unknown>> : [];
-  const endpoints = Array.isArray(data.endpoints) ? data.endpoints as Array<Record<string, unknown>> : [];
-  const rows = deliveries.length ? deliveries : endpoints;
+function WebhookData({ data, view }: { data: ApiData; view: WebhookView }) {
+  const rows = Array.isArray(data[view]) ? data[view] as Array<Record<string, unknown>> : [];
   return (
     <section className="mt-6 rounded-md border border-line bg-white/[0.035] p-4 sm:p-5">
-      <h2 className="font-semibold text-white">{deliveries.length ? "Recent webhook deliveries" : "Webhook endpoints"}</h2>
+      <h2 className="font-semibold text-white">{view === "deliveries" ? "Recent webhook deliveries" : "Webhook endpoints"}</h2>
       <div className="mt-4 grid gap-3">
         {rows.slice(0, 10).map((row, index) => (
           <div key={String(row.id ?? index)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
@@ -799,7 +970,7 @@ function WebhookData({ data }: { data: ApiData }) {
             <p className="mt-2 text-white/55">status {String(row.status ?? "active")} · attempts {String(row.attempts ?? 0)} · {String(row.createdAt ?? row.deliveredAt ?? "")}</p>
           </div>
         ))}
-        {!rows.length ? <p className="text-sm text-white/45">No webhook endpoints or deliveries recorded yet. Register a real endpoint above to start collecting delivery logs.</p> : null}
+        {!rows.length ? <p className="text-sm text-white/65">{view === "deliveries" ? "No webhook deliveries recorded yet. Delivery attempts will appear here after a subscribed event fires." : "No webhook endpoints registered yet."}</p> : null}
       </div>
     </section>
   );
@@ -820,20 +991,22 @@ function apiErrorMessage(payload: ApiData, fallback: string) {
   return typeof error.message === "string" && error.message ? error.message : fallback;
 }
 
-function KeyList({ data, onRevoke }: { data: ApiData | null; onRevoke: (keyId: string) => void }) {
-  const keys = Array.isArray(data?.keys) ? data.keys as Array<{ id: string; name: string; maskedKey: string; revokedAt?: string }> : [];
-  if (!keys.length) return null;
+function KeyList({ data, onRevoke, busy }: { data: ApiData; onRevoke: (keyId: string) => void; busy: boolean }) {
+  const keys = Array.isArray(data.keys) ? data.keys as Array<{ id: string; name: string; maskedKey: string; environment?: string; scopes?: string[]; revokedAt?: string }> : [];
   return (
-    <div className="mt-5 grid gap-3">
+    <section className="grid gap-3 rounded-2xl border border-line bg-carbon/80 p-4 sm:p-6" aria-labelledby="key-list-title">
+      <h2 id="key-list-title" className="text-xl font-semibold text-white">Your API keys</h2>
+      {!keys.length ? <p className="text-sm text-white/65">No keys created yet. Create a scoped key above to connect an integration.</p> : null}
       {keys.map((key) => (
-        <div key={key.id} className="flex flex-col justify-between gap-3 rounded border border-line bg-ink/70 p-3 sm:flex-row sm:items-center sm:p-4">
+        <div key={key.id} className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-ink/70 p-3 sm:flex-row sm:items-center sm:p-4">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="font-semibold text-white">{key.name}</p>
-            <p className="mt-1 font-mono text-xs text-white/55">{key.maskedKey} {key.revokedAt ? "(revoked)" : ""}</p>
+            <p className="mt-1 font-mono text-xs text-white/65">{[key.maskedKey, key.environment, key.revokedAt ? "revoked" : null].filter(Boolean).join(" · ")}</p>
+            {key.scopes?.length ? <p className="mt-1 text-xs text-white/60">{key.scopes.join(", ")}</p> : null}
           </div>
-          <button type="button" onClick={() => onRevoke(key.id)} className="min-h-11 shrink-0 self-start rounded-md border border-coral/40 px-4 text-sm text-coral sm:self-auto">Revoke</button>
+          {!key.revokedAt ? <button type="button" disabled={busy} onClick={() => onRevoke(key.id)} aria-label={`Revoke ${key.name}`} className="min-h-11 shrink-0 self-start rounded-md border border-coral/40 px-4 text-sm text-coral disabled:opacity-50 sm:self-auto">Revoke</button> : null}
         </div>
       ))}
-    </div>
+    </section>
   );
 }

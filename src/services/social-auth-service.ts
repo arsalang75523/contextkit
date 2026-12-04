@@ -3,20 +3,26 @@ import { createSiweMessage } from "viem/siwe";
 import { db, hasDatabaseUrl } from "@/db/client";
 import { kvStore } from "@/db/schema";
 import { readEnv } from "@/lib/env";
-import { AccountService } from "@/services/account-service";
+import { AccountService, SocialAccountNotFoundError, type SocialAuthIntent, type SocialIdentity } from "@/services/account-service";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { randomSecret, sha256 } from "@/utils/crypto";
 
 const ttl = 600;
 const callbackPath = "/api/dashboard/auth/google/callback";
-type Challenge = { origin: string; browserHash: string; expiresAt: number };
+type Challenge = { origin: string; browserHash: string; expiresAt: number; intent?: SocialAuthIntent };
 type GoogleChallenge = Challenge & { verifier: string; nonce: string; returnTo: string };
 type WalletChallenge = Challenge & { address: Hex; message: string };
 
 export class SocialAuthError extends Error {
   constructor(public readonly code: string, public readonly status: 400 | 401 | 403 | 503 = 401) {
     super(code);
+  }
+}
+
+export class GoogleCallbackError extends Error {
+  constructor(public readonly intent: SocialAuthIntent, public readonly returnTo: string, cause: unknown) {
+    super("Google callback failed", { cause });
   }
 }
 
@@ -80,24 +86,27 @@ export class SocialAuthService {
     }
   }
 
-  private async check(challenge: Challenge | null, requestUrl: string, browser: string) {
+  private async check<T extends Challenge>(challenge: T | null, requestUrl: string, browser: string) {
     if (!challenge || !browser || challenge.expiresAt <= Date.now() ||
       challenge.origin !== this.origin(requestUrl) || challenge.browserHash !== await sha256(browser)) {
       throw new SocialAuthError("invalid_challenge");
     }
+    return challenge;
   }
 
-  async startGoogle(requestUrl: string, returnTo = "/dashboard") {
+  async startGoogle(requestUrl: string, returnTo = "/dashboard", intent?: SocialAuthIntent) {
     this.requireAtomicStorage();
     const origin = this.origin(requestUrl);
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
-    const safeReturnTo = safeDashboardReturnTo(returnTo, origin);
+    const approvedReturnTo = safeDashboardReturnTo(returnTo, origin);
+    const safeReturnTo = intent === "signup" && !isMcpReturnTo(approvedReturnTo)
+      ? defaultDashboardReturnTo(intent) : approvedReturnTo;
     const state = randomSecret(32);
     const browser = randomSecret(32);
     const verifier = randomSecret(48);
     const nonce = randomSecret(32);
     await this.kv.set(`social-google:${await sha256(state)}`, {
-      origin, browserHash: await sha256(browser), verifier, nonce, returnTo: safeReturnTo,
+      origin, browserHash: await sha256(browser), verifier, nonce, returnTo: safeReturnTo, intent,
       expiresAt: Date.now() + ttl * 1000
     } satisfies GoogleChallenge, ttl);
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -109,14 +118,30 @@ export class SocialAuthService {
     return { url: url.toString(), browser };
   }
 
-  async finishGoogle(requestUrl: string, state: string, code: string, browser: string) {
+  async finishGoogle(requestUrl: string, state: string, code: string, browser: string, authorizationDenied = false) {
+    const denial = authorizationDenied ? new SocialAuthError("google_authorization_denied") : undefined;
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(state) || !browser) throw denial ?? new SocialAuthError("invalid_challenge");
     this.requireAtomicStorage();
+    const stored = await this.kv.get<GoogleChallenge>(`social-google:${await sha256(state)}`);
+    const challenge = await this.check(stored, requestUrl, browser).catch((error) => {
+      if (denial && error instanceof SocialAuthError && error.code === "invalid_challenge") throw denial;
+      throw error;
+    });
+    if (denial && !challenge.intent) throw denial;
+    try {
+      if (!denial && (!code || code.length > 4096)) throw new SocialAuthError("invalid_challenge");
+      await this.consume("google", state);
+      if (denial) throw denial;
+      const account = await this.exchangeGoogleCode(challenge, code);
+      return { account, returnTo: challenge.returnTo, intent: challenge.intent };
+    } catch (error) {
+      if (challenge.intent) throw new GoogleCallbackError(challenge.intent, challenge.returnTo, error);
+      throw error;
+    }
+  }
+
+  private async exchangeGoogleCode(challenge: GoogleChallenge, code: string) {
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
-    if (!/^[A-Za-z0-9_-]{32,128}$/.test(state) || !code || code.length > 4096) throw new SocialAuthError("invalid_challenge");
-    const challenge = await this.kv.get<GoogleChallenge>(`social-google:${await sha256(state)}`);
-    await this.check(challenge, requestUrl, browser);
-    if (!challenge) throw new SocialAuthError("invalid_challenge");
-    await this.consume("google", state);
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", signal: AbortSignal.timeout(10000),
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -130,13 +155,12 @@ export class SocialAuthService {
     const tokens = await response.json() as { id_token?: unknown };
     if (typeof tokens.id_token !== "string") throw new SocialAuthError("invalid_google_token");
     const claims = await verifyGoogleIdToken(tokens.id_token, this.config.googleClientId, challenge.nonce);
-    const account = await new AccountService(this.env).socialLogin({
+    return this.authenticateIdentity({
       provider: "google", subject: claims.sub, email: claims.email, name: claims.name
-    });
-    return { account, returnTo: challenge.returnTo };
+    }, challenge.intent);
   }
 
-  async walletChallenge(requestUrl: string, addressInput: string, browser?: string) {
+  async walletChallenge(requestUrl: string, addressInput: string, browser?: string, intent?: SocialAuthIntent) {
     this.requireAtomicStorage();
     const origin = this.origin(requestUrl);
     let address: Hex;
@@ -151,7 +175,7 @@ export class SocialAuthService {
       issuedAt: new Date(), expirationTime: new Date(expiresAt)
     });
     await this.kv.set(`social-wallet:${await sha256(challengeId)}`, {
-      origin, browserHash: await sha256(browserSecret), expiresAt, address, message
+      origin, browserHash: await sha256(browserSecret), expiresAt, address, message, intent
     } satisfies WalletChallenge, ttl);
     return { challengeId, message, browser: browserSecret };
   }
@@ -161,15 +185,32 @@ export class SocialAuthService {
     if (!/^[A-Za-z0-9_-]{32,128}$/.test(challengeId) || !/^0x[0-9a-fA-F]{130}$/.test(signature)) {
       throw new SocialAuthError("invalid_wallet_signature", 400);
     }
-    const challenge = await this.kv.get<WalletChallenge>(`social-wallet:${await sha256(challengeId)}`);
-    await this.check(challenge, requestUrl, browser);
-    if (!challenge) throw new SocialAuthError("invalid_challenge");
+    const stored = await this.kv.get<WalletChallenge>(`social-wallet:${await sha256(challengeId)}`);
+    const challenge = await this.check(stored, requestUrl, browser);
     // Verify the exact server-issued SIWE bytes, not a client-supplied message.
     const valid = await verifyMessage({ address: challenge.address, message: challenge.message, signature: signature as Hex }).catch(() => false);
     if (!valid) throw new SocialAuthError("invalid_wallet_signature");
     await this.consume("wallet", challengeId);
-    return new AccountService(this.env).socialLogin({ provider: "wallet", subject: challenge.address.toLowerCase() });
+    const account = await this.authenticateIdentity({ provider: "wallet", subject: challenge.address.toLowerCase() }, challenge.intent);
+    return { account, returnTo: challenge.intent && defaultDashboardReturnTo(challenge.intent) };
   }
+
+  private async authenticateIdentity(identity: SocialIdentity, intent?: SocialAuthIntent) {
+    try {
+      return await new AccountService(this.env).socialLogin(identity, intent);
+    } catch (error) {
+      if (error instanceof SocialAccountNotFoundError) throw new SocialAuthError("social_account_not_found");
+      throw error;
+    }
+  }
+}
+
+function defaultDashboardReturnTo(intent: SocialAuthIntent) {
+  return intent === "signup" ? "/dashboard/profile" : "/dashboard";
+}
+
+export function isMcpReturnTo(value: string) {
+  return value.startsWith("/oauth/authorize?");
 }
 
 export function safeDashboardReturnTo(value: string, origin: string) {

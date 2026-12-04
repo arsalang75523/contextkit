@@ -59,11 +59,15 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  const publicAuthPaths = new Set(["/dashboard/login", "/dashboard/verify-email", "/dashboard/reset-password"]);
-  if (request.nextUrl.pathname.startsWith("/dashboard") && !publicAuthPaths.has(request.nextUrl.pathname)) {
+  const publicAuthPaths = new Set(["/dashboard/login", "/dashboard/signup", "/dashboard/verify-email", "/dashboard/reset-password"]);
+  if ((request.nextUrl.pathname === "/dashboard" || request.nextUrl.pathname.startsWith("/dashboard/")) && !publicAuthPaths.has(request.nextUrl.pathname)) {
     const session = request.cookies.get("ck_session")?.value;
     if (!session) {
-      return NextResponse.redirect(new URL("/dashboard/login", request.url));
+      const loginUrl = new URL("/dashboard/login", request.url);
+      if (request.nextUrl.pathname !== "/dashboard") {
+        loginUrl.searchParams.set("returnTo", request.nextUrl.pathname + request.nextUrl.search);
+      }
+      return NextResponse.redirect(loginUrl);
     }
   }
 
