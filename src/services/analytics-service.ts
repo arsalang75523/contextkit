@@ -148,7 +148,7 @@ export class AnalyticsService {
   }
 
   async endpointStats() {
-    const requests = await this.requests() as Array<RequestLogInput & { completedAt?: string; reductionPercent?: number }>;
+    const requests = await new AppKV(this.env.CONTEXTKIT_KV).getMany<RequestLogInput & { completedAt?: string }>("request:");
     const stats = new Map<string, {
       endpoint: string;
       requests: number;

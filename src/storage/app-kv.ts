@@ -166,6 +166,14 @@ export class AppKV {
   }
 
   async getMany<T extends StoredValue>(prefix: string): Promise<T[]> {
+    if (!this.kv && hasDatabaseUrl()) {
+      const rows = await db()
+        .select({ value: kvStore.value })
+        .from(kvStore)
+        .where(and(like(kvStore.key, `${prefix}%`), or(isNull(kvStore.expiresAt), gt(kvStore.expiresAt, new Date()))));
+      return rows.flatMap(({ value }) => value === null ? [] : [value as T]);
+    }
+
     const keys = await this.list(prefix);
     const values: T[] = [];
     for (const key of keys) {

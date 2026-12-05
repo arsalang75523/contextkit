@@ -16,7 +16,7 @@ const telegramHref = "https://t.me/Arsalang75";
 
 const contacts = [
   { index: "01", label: "ContextKit dispatch", value: "@contextkitpro", href: "https://x.com/contextkitpro", description: "Product releases, demos, and public build signals.", icon: Radio, tone: "mint" },
-  { index: "02", label: "Founder signal", value: "@ArsalanG75523", href: "https://x.com/ArsalanG75523", description: "Build notes, sharp takes, and direct project conversation.", icon: Fingerprint, tone: "aqua" },
+  { index: "02", label: "Founder signal", value: "@chefmfer", href: "https://x.com/chefmfer", description: "Build notes, sharp takes, and direct project conversation.", icon: Fingerprint, tone: "aqua" },
   { index: "03", label: "Onchain frequency", value: "arsalang.eth", href: "https://farcaster.xyz/arsalang.eth", description: "Bankr, Base, and autonomous-agent ecosystem threads.", icon: BadgeCheck, tone: "amber" },
   { index: "04", label: "Fast lane", value: "@Arsalang75", href: telegramHref, description: "Direct integration questions and urgent collaboration.", icon: MessageCircle, tone: "coral" }
 ] as const;

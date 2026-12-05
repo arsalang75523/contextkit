@@ -47,14 +47,39 @@ test("a stale Bankr handler cannot perform compute at the old price", async (t) 
 });
 
 test("pricing metrics use actual lanes on the first render, with no fabricated zero", () => {
+  const metric = { requests: 1, inputTokens: 60, outputTokens: 20, savedTokens: 40, averageLatencyMs: 75, paymentTotal: 0.99 };
+  const lastRequestAt = "2026-12-05T13:30:00.000Z";
   const snapshot = pricingUsageSnapshot([
-    { endpoint: "summarize", requests: 2, averageLatencyMs: 100 },
-    { endpoint: "handoff", requests: 1, averageLatencyMs: 400 },
-    { endpoint: "experience/buy", requests: 1, averageLatencyMs: 75 }
+    { ...metric, endpoint: "summarize", requests: 2, inputTokens: 100, averageLatencyMs: 100, savedTokens: 80, paymentTotal: 0.002 },
+    { ...metric, endpoint: "handoff", averageLatencyMs: 400, paymentTotal: 0.19, lastRequestAt },
+    { ...metric, endpoint: "extract-profile", inputTokens: 20, outputTokens: 30, savedTokens: 0, averageLatencyMs: 200, paymentTotal: 0, lastRequestAt: "2026-12-01T09:15:00.000Z" },
+    { ...metric, endpoint: "experience/buy" },
+    { ...metric, endpoint: "experience/consider" },
+    { ...metric, endpoint: "experience/publish", requests: 4 },
+    { ...metric, endpoint: "skills/validate", requests: 2 },
+    { ...metric, endpoint: "unrelated", requests: 999 }
   ]);
-  assert.deepEqual(snapshot["contextkit-core"], { requests: 3, averageLatencyMs: 200 });
-  assert.deepEqual(snapshot["contextkit-experience-buy"], { requests: 1, averageLatencyMs: 75 });
+  assert.deepEqual(snapshot["contextkit-core"], {
+    requests: 4, inputTokens: 180, outputTokens: 70, savedTokens: 120,
+    averageReductionPercent: 61, averageLatencyMs: 200, paymentTotal: 0.192, lastRequestAt
+  });
+  assert.equal(snapshot["contextkit-experience-buy"]?.paymentTotal, 0.99);
+  assert.equal(snapshot["contextkit-skill-compile"]?.requests, 1);
+  assert.equal(snapshot["contextkit-experience-write"]?.requests, 6);
   assert.equal(snapshot["contextkit-experience-search"], undefined);
-  assert.doesNotMatch(renderToStaticMarkup(createElement(PricingEndpointStats, {})), />0|0 ms/);
-  assert.match(renderToStaticMarkup(createElement(PricingEndpointStats, { usage: snapshot["contextkit-core"] })), /200 ms/);
+  const empty = renderToStaticMarkup(createElement(PricingEndpointStats, {}));
+  const unavailable = renderToStaticMarkup(createElement(PricingEndpointStats, { usage: null }));
+  assert.match(empty, /No requests recorded yet/);
+  assert.match(unavailable, /Usage stats unavailable/);
+  assert.doesNotMatch(empty + unavailable, />0|0 ms/);
+
+  const html = renderToStaticMarkup(createElement(PricingEndpointStats, { usage: snapshot["contextkit-core"] }));
+  for (const label of ["Recorded requests", "Recorded payments", "Input tokens", "Output tokens", "Saved tokens", "Token reduction", "Average latency", "Last request"]) {
+    assert.ok(html.includes(label), `Missing first-render metric: ${label}`);
+  }
+  assert.match(html, />4</);
+  assert.match(html, /200 ms/);
+  assert.match(html, /\$0\.192/);
+  assert.match(html, /61%/);
+  assert.ok(html.includes(`dateTime="${lastRequestAt}"`));
 });

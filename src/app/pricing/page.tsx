@@ -5,16 +5,15 @@ import { bankrEndpoints } from "@/content/docs";
 import { PricingEndpointStats } from "@/components/pricing-live";
 import { ProductHero, productLink } from "@/components/product-surface";
 import { unstable_cache } from "next/cache";
+import { connection } from "next/server";
 import { hasDatabaseUrl } from "@/db/client";
 import { AnalyticsService } from "@/services/analytics-service";
 import { formatPrice, skillBuyPriceUsd, skillReviewPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
 import { pricingUsageSnapshot } from "@/lib/pricing-usage";
 
-export const revalidate = 60;
-
 const loadUsageSnapshot = unstable_cache(async () => {
-  return hasDatabaseUrl() ? pricingUsageSnapshot(await new AnalyticsService().endpointStats()) : {};
-}, ["pricing-usage-v2"], { revalidate: 60 });
+  return pricingUsageSnapshot(await new AnalyticsService().endpointStats());
+}, ["pricing-usage-v3"], { revalidate: 60 });
 
 export const metadata: Metadata = {
   title: "Pricing: Pay Per Agent Context Call",
@@ -36,7 +35,9 @@ const laneLabels: Record<string, { title: string; tone: string }> = {
 };
 
 export default async function PricingPage() {
-  const usage: ReturnType<typeof pricingUsageSnapshot> = await loadUsageSnapshot().catch(() => ({}));
+  // Docker provides the analytics database at runtime, not during the build.
+  await connection();
+  const usage = hasDatabaseUrl() ? await loadUsageSnapshot().catch(() => null) : null;
   return (
     <main className="px-4 py-6 sm:px-5 sm:py-8 md:py-10">
       <section className="mx-auto max-w-7xl">
@@ -70,7 +71,7 @@ export default async function PricingPage() {
                       <span key={mode} className="ck-console min-w-0 px-2 py-1 font-mono text-[11px] text-muted-ink">{mode}</span>
                     ))}
                   </div>
-                  <PricingEndpointStats usage={usage[endpoint.slug]} />
+                  <PricingEndpointStats usage={usage === null ? null : usage[endpoint.slug]} />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end sm:border-0 sm:pt-0 lg:col-start-3">
                   <p className="font-display text-[2.25rem] font-extrabold leading-none tabular-nums tracking-tight text-white">{endpoint.price}</p>
@@ -87,6 +88,7 @@ export default async function PricingPage() {
               <p className="self-center text-3xl font-bold tabular-nums text-white sm:text-right">{formatPrice(skillReviewPriceUsd)}</p>
             </article>
           </div>
+          <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted-ink sm:px-6">Usage reflects ContextKit request logs. Recorded payments are not a Bankr settlement or payout report.</p>
         </section>
 
         <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line sm:mt-8 sm:grid-cols-2 lg:grid-cols-4">
