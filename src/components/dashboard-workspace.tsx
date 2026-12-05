@@ -145,7 +145,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
                     {identity ? <span className="hidden text-[11px] text-muted-ink min-[385px]:block">Signed in as</span> : null}
                     <span className="block max-w-[18rem] truncate text-xs font-semibold leading-tight text-white sm:text-sm">{identity?.label ?? "API key session"}</span>
                   </div>
-                  {identity ? <AccountAvatar identity={identity} /> : null}
+                  {identity ? <AccountAvatar isWallet={identity.isWallet} /> : null}
                 </Link>
                 <button type="button" onClick={onLogout} disabled={signingOut} aria-label={signingOut ? "Logging out…" : "Log out"} title="Log out" className={`${quietButton} ck-button--compact min-w-[2.75rem] shrink-0 hover:!border-coral/55 hover:!bg-coral/[0.06]`}>
                   {signingOut ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin text-coral motion-reduce:animate-none" /> : <LogOut aria-hidden="true" className="h-4 w-4 text-coral" />}

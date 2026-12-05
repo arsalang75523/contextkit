@@ -9,11 +9,11 @@ const secondaryButton = "ck-button ck-button--secondary";
 const profileInput = "ck-field mt-1 block w-full min-w-0 px-3 text-base sm:text-sm";
 export type ProfileChanges = { name?: string; company?: string };
 
-export function AccountAvatar({ identity, large = false }: { identity: ReturnType<typeof accountIdentity>; large?: boolean }) {
-  const Icon = identity.isWallet ? Wallet : UserRound;
+export function AccountAvatar({ isWallet, large = false }: { isWallet: boolean; large?: boolean }) {
+  const Icon = isWallet ? Wallet : UserRound;
   return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-xl border border-mint/25 bg-mint/10 font-semibold text-mint ${large ? "h-14 w-14 text-xl sm:h-16 sm:w-16" : "h-9 w-9 text-xs"}`}>
-      {identity.initials || <Icon className={large ? "h-7 w-7" : "h-4 w-4"} />}
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-md border border-mint/25 bg-alloy text-mint ${large ? "h-14 w-14 sm:h-16 sm:w-16" : "h-9 w-9"}`}>
+      <Icon className={large ? "h-7 w-7" : "h-4 w-4"} strokeWidth={1.75} />
     </span>
   );
 }
@@ -57,7 +57,7 @@ export function DashboardProfile({ session, onRetry, onSave }: {
       <section className="ck-heading-frame relative isolate overflow-hidden" aria-label="Account summary">
         <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-7">
           <div className="flex min-w-0 items-center gap-4">
-            <AccountAvatar identity={identity} large />
+            <AccountAvatar isWallet={identity.isWallet} large />
             <div className="min-w-0">
               <p className={eyebrow}>Your account</p>
               <h2 className="mt-1 text-3xl font-bold leading-none tracking-[-0.045em] [overflow-wrap:anywhere] sm:text-[2.65rem]">{identity.label}</h2>

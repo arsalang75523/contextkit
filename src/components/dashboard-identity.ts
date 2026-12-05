@@ -79,11 +79,9 @@ export function accountIdentity(account: DashboardAccount) {
     : walletAddress;
   const method = isWallet ? "Wallet" : provider === "google" ? "Google" : provider === "password" || provider === "email" ? "Email and password" : undefined;
   const label = displayName ?? email ?? (isWallet ? "Wallet account" : "ContextKit account");
-  const initialsFrom = displayName ?? email;
-  const initials = initialsFrom?.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]?.toUpperCase()).join("");
 
   return {
-    displayName, company, walletAddress, shortWallet, email, isWallet, method, label, initials,
+    displayName, company, walletAddress, shortWallet, email, isWallet, method, label,
     secondary: email && email !== label ? email : shortWallet ?? company,
     joined: formatAccountDate(createdAt),
     verified: email ? formatAccountDate(emailVerifiedAt) : undefined
