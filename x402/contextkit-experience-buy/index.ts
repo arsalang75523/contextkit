@@ -13,8 +13,11 @@ async function forwardToContextKit(req: Request, body: string, path: string, ser
     "Content-Type": "application/json",
     Authorization: `Bearer ${token}`,
     "X-ContextKit-X402-Hosted": "bankr",
-    "X-ContextKit-X402-Service": service
+    "X-ContextKit-X402-Service": service,
+    "X-ContextKit-X402-Amount-Micros": "990000"
   };
+  const payer = req.headers.get("x-402-payer");
+  if (payer) headers["X-ContextKit-X402-Payer"] = payer;
   const delegation = req.headers.get("X-ContextKit-Delegation");
   const paymentId = req.headers.get("X-ContextKit-X402-Payment-Id");
   if (delegation) headers["X-ContextKit-Delegation"] = delegation;
@@ -26,7 +29,16 @@ async function forwardToContextKit(req: Request, body: string, path: string, ser
     body
   });
 
-  return new Response(await response.text(), {
+  const result = await response.text();
+  if (response.ok) {
+    try {
+      const purchaseId = JSON.parse(result)?.purchase?.id;
+      if (typeof purchaseId === "string" && /^buy_[0-9a-f]{24}$/.test(purchaseId)) console.log(`ContextKit purchase ${purchaseId}`);
+    } catch {
+      // Settlement still follows Bankr's response status.
+    }
+  }
+  return new Response(result, {
     status: response.status,
     headers: { "Content-Type": response.headers.get("Content-Type") ?? "application/json" }
   });

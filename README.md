@@ -141,10 +141,15 @@ Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https:
 
 | Direct API operations | Bankr service | Purpose | Price |
 | --- | --- | --- | ---: |
-| summarize, compress, handoff, profile | `contextkit-core` | All context operations selected by `endpoint`/`mode` | `$0.03` |
-| `POST /api/skills/compile`, `/validate`, `/push`, `/publish` | `contextkit-experience-write` | Compile proof, validate files, push immutable semver, explicitly publish | `$0.01` |
-| `POST /api/skills/search`, `/inspect` | `contextkit-experience-search` | Search previews or inspect digest, manifest, and validation | `$0.01` |
-| `POST /api/skills/buy`, `/clone` | `contextkit-experience-buy` | Buy or clone a complete repository bundle | `$0.05` |
+| summarize, compress, handoff, profile | `contextkit-core` | All context operations selected by `endpoint`/`mode` | `$0.19` |
+| `POST /api/skills/compile` | `contextkit-skill-compile` | Compile proof into a private draft | `$0.29` |
+| `POST /api/skills/push`, `/publish` | `contextkit-experience-write` | Push immutable semver or explicitly publish | `$0.01` each |
+| `POST /api/skills/validate` | ContextKit API | Static repository validation without storing files | Free with an API key |
+| `POST /api/skills/review` | ContextKit account credits | [Independent public review](docs/skill-review.md) of a pinned Skill bundle, when enabled | `$0.49` standard |
+| `POST /api/skills/search`, `/inspect` | `contextkit-experience-search` | Search previews or inspect digest, manifest, and validation | `$0.05` |
+| `POST /api/skills/buy`, `/clone` | `contextkit-experience-buy` | One-time purchase of a complete bundle; seller earns `$0.80` after settlement | `$0.99` |
+
+Use the [pricing rollout checklist](docs/pricing-rollout.md) to switch both the app and Bankr contracts together.
 
 Utility endpoints such as token estimates, credit reads, analytics, keys, and webhooks are not paid compute and do not call Bankr x402.
 
@@ -200,7 +205,7 @@ bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd82
 Compile completed work into a private skill draft:
 
 ```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
+bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-skill-compile \
   -X POST \
   -d '{"mode":"skill-compile","messages":[{"role":"user","content":"Fix the Bankr x402 timeout without changing the response contract."},{"role":"assistant","content":"Compared origin and gateway latency, precomputed the long request, and verified HTTP 200."}]}'
 ```
@@ -221,19 +226,21 @@ The root files are `SKILL.md`, `skill.json`, and `LICENSE`. Executable public bu
 ```bash
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
   -X POST \
-  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","userApproved":true,"priceUsd":0.05}'
+  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","userApproved":true,"priceUsd":0.99}'
 ```
 
-Search, inspect, and paid-clone verified repositories:
+Search and paid-clone verified repositories. New public skills are available through the same search endpoint without a Bankr redeploy. Bankr reviews the endpoint itself for [public Discovery](https://help.bankr.bot/article/x402-endpoint-not-in-marketplace); ContextKit does not publish a separate Bankr card per skill or control the review. Until listed, share the direct URLs below, or use the [public catalog](https://contextkit.pro/api/public/marketplace) to browse without paying.
+
+Pass `results[].id` from search (or `results[].id` from the catalog) as `skillId` for inspect and clone:
 
 ```bash
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-search \
   -X POST \
-  -d '{"mode":"skill-search","query":"x402 timeout","ecosystems":["x402"],"compatibility":["codex"],"verifiedOnly":true}'
+  -d '{"mode":"skill-search","query":"x402 timeout","ecosystems":["x402"],"compatibility":["codex"],"verifiedOnly":true,"includePrivate":false}'
 
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-search \
   -X POST \
-  -d '{"mode":"skill-inspect","skillId":"exp_REPLACE_ME"}'
+  -d '{"mode":"skill-inspect","skillId":"exp_REPLACE_ME","includePrivate":false}'
 
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-buy \
   -X POST \

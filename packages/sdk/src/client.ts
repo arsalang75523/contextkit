@@ -79,7 +79,7 @@ export class ContextKit {
     return this.post<SkillCompileResponse>("/api/skills/compile", request);
   }
 
-  publishSkill(request: { skillId: string; priceUsd?: 0.05; publishToken?: string }) {
+  publishSkill(request: { skillId: string; priceUsd?: 0.99; publishToken?: string }) {
     return this.post<{ experience: SkillRecord; marketplace: { listed: true; priceUsd: number; access: string } }>("/api/skills/publish", { ...request, userApproved: true });
   }
 
@@ -100,7 +100,7 @@ export class ContextKit {
   }
 
   publishSkillVersion(request: SkillVersionPublishRequest) {
-    return this.post<SkillVersionPublishResponse>("/api/skills/publish", { ...request, mode: "skill-repository-publish", userApproved: true, priceUsd: 0.05 });
+    return this.post<SkillVersionPublishResponse>("/api/skills/publish", { ...request, mode: "skill-repository-publish", userApproved: true, priceUsd: 0.99 });
   }
 
   inspectSkillRepository(request: SkillRepositoryInspectRequest) {

@@ -4,7 +4,7 @@
   "services": {
     "contextkit-core": {
       "description": "Run core ContextKit operations with modes: summarize, compress-context, handoff, extract-profile, or memory-enrichment.",
-      "price": "0.03",
+      "price": "0.19",
       "methods": ["POST"],
       "category": "ai-infrastructure",
       "tags": ["ai-agents", "context", "summarization", "compression", "handoff", "profile", "bankr"],
@@ -58,8 +58,42 @@
         }
       }
     },
+    "contextkit-skill-compile": {
+      "description": "Compile completed work and source-grounded PASS evidence into a private Skill draft. Compilation does not publish.",
+      "price": "0.29",
+      "methods": ["POST"],
+      "category": "ai-infrastructure",
+      "tags": ["contextkit", "skills", "compiler", "mcp", "ai-agents"],
+      "schema": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": { "role": { "type": "string" }, "content": { "type": "string" } },
+                "required": ["role", "content"]
+              }
+            },
+            "contextId": { "type": "string", "description": "Stored ContextKit transcript ID; use this or messages." },
+            "minConfidence": { "type": "number", "minimum": 0.5, "maximum": 0.95 },
+            "autoSave": { "type": "boolean" }
+          }
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "shouldSave": { "type": "boolean" },
+            "experience": { "type": "object" },
+            "publishToken": { "type": "string" },
+            "validation": { "type": "object" }
+          }
+        }
+      }
+    },
     "contextkit-experience-write": {
-      "description": "Compile verified skills, validate/push immutable source bundles, or publish executable skill repository versions.",
+      "description": "Push immutable source bundles or publish approved Skill repository versions. Compile new drafts with contextkit-skill-compile.",
       "price": "0.01",
       "methods": ["POST"],
       "category": "ai-infrastructure",
@@ -70,8 +104,8 @@
           "properties": {
             "mode": {
               "type": "string",
-              "description": "Compile a draft, validate/push its versioned file bundle, or publish an approved executable repository version.",
-              "enum": ["skill-compile", "skill-validate", "skill-push", "skill-publish", "skill-repository-publish", "experience-consider", "experience-save", "experience-publish", "consider", "save", "publish"]
+              "description": "Validate or push a versioned file bundle, save a supplied record, or publish an approved executable repository version.",
+              "enum": ["skill-validate", "skill-push", "skill-publish", "skill-repository-publish", "experience-save", "experience-publish", "save", "publish"]
             },
             "experience": {
               "type": "object",
@@ -106,14 +140,6 @@
             "contextId": {
               "type": "string",
               "description": "Optional uploaded ContextKit context ID for large payloads."
-            },
-            "minConfidence": {
-              "type": "number",
-              "description": "Minimum confidence required for experience-consider to save a private draft."
-            },
-            "autoSave": {
-              "type": "boolean",
-              "description": "Whether skill-compile should save a private SKILL.md draft when completed reusable work passes evidence checks."
             },
             "skillId": {
               "type": "string",
@@ -152,8 +178,8 @@
             },
             "priceUsd": {
               "type": "number",
-              "enum": [0.05],
-              "description": "Fixed v1 marketplace price for a verified skill."
+              "enum": [0.99],
+              "description": "Fixed one-time buyer price for a verified Skill. Separate from the publish request fee."
             }
           },
           "required": []
@@ -174,43 +200,44 @@
       }
     },
     "contextkit-experience-search": {
-      "description": "Search or inspect verified ContextKit skill repositories without exposing paid source files.",
-      "price": "0.01",
+      "description": "Find public, verified AI agent skills in ContextKit by task, or inspect a repository manifest. Search returns metadata, not paid source files. Use a result's id as skillId in contextkit-experience-buy to clone it.",
+      "price": "0.05",
       "methods": ["POST"],
       "category": "ai-infrastructure",
-      "tags": ["ai-agents", "verified-skill-search", "skill-md", "marketplace", "mcp", "bankr"],
+      "tags": ["contextkit", "ai-agents", "skill-marketplace", "verified-skills", "mcp"],
       "schema": {
         "input": {
           "type": "object",
           "properties": {
             "mode": { "type": "string", "enum": ["skill-search", "skill-inspect"], "description": "Search the marketplace or inspect one skill manifest." },
             "skillId": { "type": "string", "description": "Required for skill-inspect." },
-            "query": { "type": "string", "description": "Search query or current agent problem." },
+            "query": { "type": "string", "description": "Search by task or keyword. Omit to browse recent matching skills." },
             "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags to filter by." },
             "ecosystems": { "type": "array", "items": { "type": "string" }, "description": "Filter by Bankr, x402, Base, MCP, wallet, DeFi, automation, LLM gateway, or agent infrastructure." },
             "compatibility": { "type": "array", "items": { "type": "string" }, "description": "Filter by Bankr, Claude Code, Codex, OpenClaw, Cursor, or another compatible host." },
-            "limit": { "type": "integer", "description": "Maximum results to return." },
-            "visibility": { "type": "string", "description": "private, public, or all.", "enum": ["private", "public", "all"] },
-            "contextId": { "type": "string", "description": "Optional uploaded ContextKit context ID to search from." }
+            "limit": { "type": "integer", "description": "Return 1 to 20 results. Defaults to 10." },
+            "verifiedOnly": { "type": "boolean", "description": "Defaults to true. Keep enabled when looking for verified skills." },
+            "includePrivate": { "type": "boolean", "description": "Set false for public results only. Private drafts require an authenticated ContextKit account." }
           },
           "required": []
         },
         "output": {
           "type": "object",
           "properties": {
+            "count": { "type": "integer", "description": "Number of matches returned." },
             "results": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "experienceId": { "type": "string" },
-                  "skill": { "type": "object" },
-                  "validation": { "type": "object" },
-                  "listingId": { "type": "string" },
+                  "id": { "type": "string", "description": "Use this exp_ ID as skillId when inspecting or purchasing." },
                   "title": { "type": "string" },
-                  "lesson": { "type": "string" },
+                  "summary": { "type": "string" },
                   "score": { "type": "number" },
-                  "priceUsd": { "type": "number" }
+                  "priceUsd": { "type": "number" },
+                  "skill": { "type": "object", "description": "Skill metadata. Does not include SKILL.md." },
+                  "validation": { "type": "object" },
+                  "repository": { "type": "object", "description": "Version, digest and file manifest when available. No paid file contents." }
                 }
               }
             }
@@ -220,17 +247,17 @@
     },
     "contextkit-experience-buy": {
       "description": "Buy or clone a verified skill repository through Bankr x402, including all files and SHA-256 checksums.",
-      "price": "0.05",
+      "price": "0.99",
       "methods": ["POST"],
       "category": "ai-infrastructure",
-      "tags": ["ai-agents", "verified-skill-marketplace", "buy", "skill-md", "mcp", "bankr"],
+      "tags": ["contextkit", "ai-agents", "skill-marketplace", "skill-clone", "mcp"],
       "schema": {
         "input": {
           "type": "object",
           "properties": {
             "mode": { "type": "string", "enum": ["skill-buy", "skill-clone"], "description": "Both modes settle access and return the full installable bundle when available." },
             "listingId": { "type": "string", "description": "Marketplace listing ID." },
-            "skillId": { "type": "string", "description": "Verified skill ID. Either skillId or listingId is accepted." },
+            "skillId": { "type": "string", "description": "Pass results[].id from contextkit-experience-search. Either skillId or listingId is accepted." },
             "buyerId": { "type": "string", "description": "Required stable pseudonymous buyer identity, for example agent:team-42. Reuse it for permanent access; never send an email, secret, or spoofed ContextKit account ID." },
             "buyerContext": { "type": "string", "description": "Optional current task context for matching." },
             "contextId": { "type": "string", "description": "Optional uploaded ContextKit context ID for buyer context." }
@@ -240,7 +267,8 @@
         "output": {
           "type": "object",
           "properties": {
-            "experienceId": { "type": "string" },
+            "experience": { "type": "object", "description": "Purchased listing, including its ContextKit ID." },
+            "purchase": { "type": "object", "description": "ContextKit purchase record. Not an on-chain settlement receipt." },
             "skill": { "type": "object", "description": "Full verified skill record." },
             "installBundle": { "type": "object", "description": "Legacy SKILL.md or a complete versioned repository containing every file, manifest, checksums, and safe materialization instructions." },
             "license": { "type": "object" }

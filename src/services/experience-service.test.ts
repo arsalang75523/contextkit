@@ -1,5 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { generatePrivateKey } from "viem/accounts";
+import { app } from "@/app-api";
+import { AccountService } from "@/services/account-service";
+import { ApiKeyService } from "@/services/api-key-service";
+import { CreditService } from "@/services/credit-service";
+import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService } from "./experience-service";
 
 function memoryNamespace() {
@@ -160,7 +169,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
       ],
       minConfidence: 0.72,
       autoSave: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, owner);
 
     assert.equal(compiled.shouldSave, true);
@@ -174,7 +183,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
     assert.match(skillId ?? "", /^exp_[a-f0-9]{24}$/);
 
     await assert.rejects(
-      () => service.publish({ skillId, priceUsd: 0.05, visibility: "public", userApproved: true }, owner),
+      () => service.publish({ skillId, priceUsd: 0.99, visibility: "public", userApproved: true }, owner),
       /experience_forbidden/
     );
 
@@ -182,7 +191,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
       () => service.publish({
         skillId,
         publishToken: compiled.publishToken,
-        priceUsd: 0.05,
+        priceUsd: 0.99,
         visibility: "public",
         userApproved: true
       }, owner),
@@ -193,126 +202,260 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
   }
 });
 
-test("pushes, publishes, and clones a complete immutable skill repository", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: JSON.stringify(llmCandidate()) } }] });
+test("two accounts publish, buy through simulated Bankr x402, and install a verified repository", async (t) => {
+  const kv = memoryNamespace();
+  const env = {
+    CONTEXTKIT_KV: kv,
+    BANKR_LLM_KEY: "bk_test_server_only",
+    BANKR_LLM_BASE_URL: "https://llm.test/v1",
+    CONTEXTKIT_INTERNAL_TOKEN: "marketplace-integration-test-only-secret",
+    CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY: generatePrivateKey(),
+    CONTEXTKIT_MARKETPLACE_BETA_MODE: "true",
+    RESEND_API_KEY: ""
+  };
+  const service = new ExperienceService(env);
+  const accounts = new AccountService(env);
+  const keys = new ApiKeyService(env);
+  const credits = new CreditService(env);
+  const seller = await accounts.signup({ email: "seller@example.invalid", name: "Fixture Seller", password: "fixture-only-password" });
+  const buyer = await accounts.signup({ email: "buyer@example.invalid", name: "Fixture Buyer", password: "fixture-only-password" });
+  await service.setSellerBetaAccess(seller.id, true, "fixture-admin");
+  const owner = { ownerId: seller.id };
+  const buyerSession = await accounts.createSession(buyer.id);
+  const sellerSession = await accounts.createSession(seller.id);
+  const keyInput = { name: "Marketplace integration", environment: "test" as const, scopes: ["context:write" as const] };
+  const { key: sellerKey } = await keys.create(keyInput, seller.id);
+  const { key: buyerKey } = await keys.create(keyInput, buyer.id);
+  await credits.grant({ ownerId: seller.id, amountUsd: 1 });
+  await credits.grant({ ownerId: buyer.id, amountUsd: 1 });
 
-  try {
-    const service = new ExperienceService({
-      CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
-    });
-    const owner = { ownerId: "bankr-hosted" };
-    const compiled = await service.consider({
-      messages: [
-        { role: "user", content: "Repair this Bankr x402 timeout without changing the response." },
-        { role: "assistant", content: "Origin returned HTTP 200. Paid endpoint returned HTTP 200. Schema comparison test passed." }
-      ],
-      minConfidence: 0.72,
-      autoSave: true,
-      priceUsd: 0.05
-    }, owner);
-    if (!compiled.experience || !("id" in compiled.experience) || !compiled.experience.skill?.skillMarkdown) {
-      assert.fail("Expected a compiled private skill with SKILL.md.");
+  const writeLane = "contextkit-experience-write";
+  const buyLane = "contextkit-experience-buy";
+  const callbacks = {
+    "skill-compile": { path: "/api/internal/experience/consider", lane: "contextkit-skill-compile", amount: "290000" },
+    "skill-push": { path: "/api/internal/skills/push", lane: writeLane, amount: "10000" },
+    "skill-repository-publish": { path: "/api/internal/experience/publish", lane: writeLane, amount: "10000" },
+    "skill-clone": { path: "/api/internal/experience/buy", lane: buyLane, amount: "990000" }
+  } as const;
+  const challenged = new Set<string>();
+  const forwarded: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin === "https://llm.test") {
+      assert.equal(url.pathname, "/v1/chat/completions");
+      return Response.json({ choices: [{ message: { content: JSON.stringify(llmCandidate()) } }] });
     }
 
-    const skillId = compiled.experience.id;
-    const repository = compiled.experience.skill.name;
-    const version = compiled.experience.skill.version;
-    const bundleFiles = [
-      { path: "SKILL.md", content: compiled.experience.skill.skillMarkdown, encoding: "utf8" as const, mode: 420 as const },
-      { path: "LICENSE", content: "Apache License 2.0\n", encoding: "utf8" as const, mode: 420 as const },
-      { path: "skill.json", content: JSON.stringify({ schemaVersion: 1, name: repository, version, runtime: "node>=20", entrypoint: "src/index.ts", testCommand: "npm test" }), encoding: "utf8" as const, mode: 420 as const },
-      { path: "package.json", content: JSON.stringify({ name: repository, version, scripts: { test: "node --test" } }), encoding: "utf8" as const, mode: 420 as const },
-      { path: "package-lock.json", content: JSON.stringify({ name: repository, version, lockfileVersion: 3, packages: {} }), encoding: "utf8" as const, mode: 420 as const },
-      { path: "config.schema.json", content: JSON.stringify({ type: "object", additionalProperties: false }), encoding: "utf8" as const, mode: 420 as const },
-      { path: "src/index.ts", content: "export function recover() { return 'ok'; }\n", encoding: "utf8" as const, mode: 420 as const },
-      { path: "tests/recovery.test.ts", content: "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('recovers', () => assert.equal(1, 1));\n", encoding: "utf8" as const, mode: 420 as const },
-      { path: "examples/basic.ts", content: "import { recover } from '../src/index';\nrecover();\n", encoding: "utf8" as const, mode: 420 as const }
-    ];
+    // No real HTTP requests can leave this test, including when payment headers are signed.
+    assert.equal(url.origin, "https://x402.bankr.bot");
+    const body = await request.text();
+    const { mode } = JSON.parse(body) as { mode: keyof typeof callbacks };
+    assert.ok(Object.hasOwn(callbacks, mode), `Unexpected Bankr mode: ${mode}`);
+    const { path, lane, amount } = callbacks[mode];
+    assert.equal(url.pathname.split("/").at(-1), lane);
+    const paymentId = request.headers.get("X-ContextKit-X402-Payment-Id");
+    const delegation = request.headers.get("X-ContextKit-Delegation");
+    assert.ok(paymentId && delegation);
+    if (!request.headers.has("Payment-Signature")) {
+      challenged.add(paymentId);
+      const challenge = {
+        x402Version: 2,
+        resource: { url: request.url, description: lane, mimeType: "application/json" },
+        accepts: [{
+          scheme: "exact", network: "eip155:8453", amount, maxTimeoutSeconds: 60,
+          asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          payTo: "0x0000000000000000000000000000000000000001",
+          extra: { name: "USD Coin", version: "2" }
+        }]
+      };
+      return new Response(null, { status: 402, headers: {
+        "Payment-Required": Buffer.from(JSON.stringify(challenge)).toString("base64")
+      } });
+    }
 
-    const pushed = await service.pushBundle({
+    assert.ok(challenged.delete(paymentId), "Bankr must issue a challenge before the signed retry");
+    forwarded.push(mode);
+    return app.request(path, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.CONTEXTKIT_INTERNAL_TOKEN}`,
+        "Content-Type": "application/json",
+        "X-ContextKit-Delegation": delegation,
+        "X-ContextKit-X402-Hosted": "bankr",
+        "X-ContextKit-X402-Payment-Id": paymentId,
+        "X-ContextKit-X402-Service": lane,
+        "X-ContextKit-X402-Amount-Micros": amount,
+        "X-ContextKit-X402-Payer": "0x0000000000000000000000000000000000000002"
+      },
+      body
+    }, env);
+  });
+
+  const post = (path: string, key: string, body: unknown) => app.request(`/api/skills/${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  }, env);
+  const dashboard = (path: string, session: string) => app.request(`/api/dashboard/skills${path}`, {
+    headers: { Cookie: `ck_session=${session}` }
+  }, env);
+
+  const compileResponse = await post("compile", sellerKey, {
+    messages: [
+      { role: "user", content: "Repair this Bankr x402 timeout without changing the response." },
+      { role: "assistant", content: "Origin returned HTTP 200. Paid endpoint returned HTTP 200. Schema comparison test passed." }
+    ],
+    minConfidence: 0.72,
+    autoSave: true,
+    priceUsd: 0.99
+  });
+  assert.equal(compileResponse.status, 200);
+  const compiled = await compileResponse.json() as Awaited<ReturnType<ExperienceService["consider"]>>;
+  if (!compiled.experience || !("id" in compiled.experience) || !compiled.experience.skill?.skillMarkdown) {
+    assert.fail("Expected a compiled private skill with SKILL.md.");
+  }
+
+  const skillId = compiled.experience.id;
+  const repository = compiled.experience.skill.name;
+  const version = compiled.experience.skill.version;
+  const bundleFiles = [
+    { path: "SKILL.md", content: compiled.experience.skill.skillMarkdown, encoding: "utf8" as const, mode: 420 as const },
+    { path: "LICENSE", content: "Apache License 2.0\n", encoding: "utf8" as const, mode: 420 as const },
+    { path: "skill.json", content: JSON.stringify({ schemaVersion: 1, name: repository, version, runtime: "node>=20", entrypoint: "src/index.ts", testCommand: "npm test" }), encoding: "utf8" as const, mode: 420 as const },
+    { path: "package.json", content: JSON.stringify({ name: repository, version, scripts: { test: "node --test" } }), encoding: "utf8" as const, mode: 420 as const },
+    { path: "package-lock.json", content: JSON.stringify({ name: repository, version, lockfileVersion: 3, packages: {} }), encoding: "utf8" as const, mode: 420 as const },
+    { path: "config.schema.json", content: JSON.stringify({ type: "object", additionalProperties: false }), encoding: "utf8" as const, mode: 420 as const },
+    { path: "src/index.ts", content: "export function recover() { return 'ok'; }\n", encoding: "utf8" as const, mode: 420 as const },
+    { path: "tests/recovery.test.ts", content: "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('recovers', () => assert.equal(1, 1));\n", encoding: "utf8" as const, mode: 420 as const },
+    { path: "examples/basic.ts", content: "import { recover } from '../src/index';\nrecover();\n", encoding: "utf8" as const, mode: 420 as const }
+  ];
+
+  assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
+  const pushResponse = await post("push", sellerKey, {
+    mode: "skill-push",
+    skillId,
+    publishToken: compiled.publishToken,
+    repository,
+    version,
+    files: bundleFiles
+  });
+  assert.equal(pushResponse.status, 201);
+  const pushed = await pushResponse.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
+  assert.equal(pushed.stored, true);
+  assert.equal(pushed.validation.publishEligible, true);
+  assert.match(pushed.repository.digest, /^sha256:[a-f0-9]{64}$/);
+
+  await assert.rejects(
+    () => service.pushBundle({
       mode: "skill-push",
       skillId,
       publishToken: compiled.publishToken,
       repository,
       version,
-      files: bundleFiles
-    }, owner);
-    assert.equal(pushed.stored, true);
-    assert.equal(pushed.validation.publishEligible, true);
-    assert.match(pushed.repository.digest, /^sha256:[a-f0-9]{64}$/);
+      files: bundleFiles.map((file) => file.path === "src/index.ts" ? { ...file, content: "export const changed = true;\n" } : file)
+    }, owner),
+    /skill_version_immutable/
+  );
 
-    await assert.rejects(
-      () => service.pushBundle({
-        mode: "skill-push",
-        skillId,
-        publishToken: compiled.publishToken,
-        repository,
-        version,
-        files: bundleFiles.map((file) => file.path === "src/index.ts" ? { ...file, content: "export const changed = true;\n" } : file)
-      }, owner),
-      /skill_version_immutable/
-    );
+  const publishResponse = await post("publish", sellerKey, {
+    mode: "skill-repository-publish",
+    skillId,
+    publishToken: compiled.publishToken,
+    priceUsd: 0.99,
+    visibility: "public",
+    userApproved: true
+  });
+  assert.equal(publishResponse.status, 201);
+  const published = await publishResponse.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
+  assert.equal(published.experience.repository?.validation.publishEligible, true);
+  assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 200);
 
-    const published = await service.publish({
-      mode: "skill-repository-publish",
-      skillId,
-      publishToken: compiled.publishToken,
-      priceUsd: 0.05,
-      visibility: "public",
-      userApproved: true
-    }, owner);
-    assert.equal(published.experience.repository?.validation.publishEligible, true);
+  const inspected = await service.search({
+    mode: "skill-inspect",
+    skillId,
+    verifiedOnly: true,
+    includePrivate: false,
+    limit: 1
+  });
+  assert.equal(inspected.count, 1);
+  assert.equal(inspected.results[0]?.repository?.manifest.digest, pushed.repository.digest);
+  assert.equal("content" in (inspected.results[0]?.repository?.manifest.files[0] ?? {}), false);
 
-    const inspected = await service.search({
-      mode: "skill-inspect",
-      skillId,
-      verifiedOnly: true,
-      includePrivate: false,
-      limit: 1
-    });
-    assert.equal(inspected.count, 1);
-    assert.equal(inspected.results[0]?.repository?.manifest.digest, pushed.repository.digest);
-    assert.equal("content" in (inspected.results[0]?.repository?.manifest.files[0] ?? {}), false);
-
-    const purchase = await service.buy({ mode: "skill-clone", skillId }, "repository-buyer", 0.05);
-    assert.equal(purchase.installBundle.format, "contextkit-skill-repository/v1");
-    if (!("files" in purchase.installBundle) || !("materialize" in purchase.installBundle)) assert.fail("Expected repository install bundle.");
-    const installBundle = purchase.installBundle as { files: Array<{ path: string }>; materialize: { overwrite: boolean } };
-    assert.ok(installBundle.files.some((file) => file.path === "src/index.ts"));
-    assert.ok(installBundle.files.some((file) => file.path === "checksums.json"));
-    assert.equal(installBundle.materialize.overwrite, false);
-
-    const review = await service.review(skillId, {
-      rating: 5,
-      title: "Reproducible recovery path",
-      body: "The verified recovery sequence was clear and reusable."
-    }, {
-      ownerId: "repository-buyer",
-      name: "Repository Buyer"
-    });
-    assert.equal(review.review.verifiedPurchase, true);
-    assert.equal(review.summary.average, 5);
-    assert.equal(review.summary.count, 1);
-
-    const marketplace = await service.marketplace({ sort: "trending", limit: 10 });
-    assert.equal(marketplace.count, 1);
-    assert.equal(marketplace.results[0]?.id, skillId);
-    assert.equal(marketplace.results[0]?.installCount, 1);
-    assert.equal(marketplace.results[0]?.reviewCount, 1);
-    assert.equal(marketplace.results[0]?.category, "x402");
-
-    const seller = await service.sellerDashboard("bankr-hosted");
-    assert.equal(seller.totals.sales, 1);
-    assert.equal(seller.totals.installs, 1);
-    assert.equal(seller.totals.revenueUsd, 0.05);
-    assert.equal(seller.payout.pendingUsd, 0.05);
-    assert.equal(seller.recentSales.length, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
+  assert.equal((await post("clone", sellerKey, { skillId })).status, 403);
+  const buyResponse = await post("clone", buyerKey, { skillId });
+  assert.equal(buyResponse.status, 200);
+  assert.equal(buyResponse.headers.get("X-ContextKit-Credit-Charged"), "0.990000");
+  const purchase = await buyResponse.json() as Awaited<ReturnType<ExperienceService["buy"]>>;
+  assert.equal(purchase.purchase.amountUsd, 0.99);
+  assert.equal(purchase.purchase.sellerAmountUsd, 0.80);
+  const installBundle = purchase.installBundle;
+  if (!installBundle.materialize || installBundle.format !== "contextkit-skill-repository/v1") {
+    assert.fail("Expected repository install bundle.");
   }
+  const { materialize: { root, overwrite, verifyChecksums }, ...repositoryBundle } = installBundle;
+  if (overwrite !== false || verifyChecksums !== true) assert.fail("Expected checksum verification without overwriting files.");
+  const cloneFolder = await mkdtemp(join(tmpdir(), "contextkit-marketplace-"));
+  t.after(() => rm(cloneFolder, { recursive: true, force: true }));
+  const cloned = await materializeSkillBundle(cloneFolder, { ...repositoryBundle, materialize: { root, overwrite, verifyChecksums } });
+  assert.equal(cloned.digest, pushed.repository.digest);
+  assert.equal(cloned.filesWritten, bundleFiles.length + 1);
+  for (const file of bundleFiles) {
+    assert.equal(await readFile(join(cloneFolder, file.path), "utf8"), file.content, file.path);
+  }
+  assert.equal((await post("clone", buyerKey, { skillId })).status, 409);
+  assert.equal(await credits.balance(buyer.id), 0.01);
+  assert.deepEqual(forwarded, ["skill-compile", "skill-push", "skill-repository-publish", "skill-clone"]);
+  assert.equal(challenged.size, 0);
+  assert.equal(await kv.get("analytics:payment-count", "json"), 4);
+
+  assert.equal((await post("access", buyerKey, { skillId })).status, 404);
+  const pending = await service.sellerDashboard(seller.id);
+  assert.equal(pending.payout.availableUsd, 0);
+  assert.equal(pending.payout.pendingSettlementUsd, 0.80);
+  const saleKey = `seller-sale:${seller.id}:${purchase.purchase.id}`;
+  const pendingSale = await kv.get<Record<string, unknown>>(saleKey, "json");
+  assert.ok(pendingSale);
+  await kv.put(saleKey, JSON.stringify({ ...pendingSale, settledTxHash: `0x${"a".repeat(64)}` }));
+
+  const download = await post("access", buyerKey, { skillId });
+  assert.equal(download.status, 200);
+  const access = await download.json() as Awaited<ReturnType<ExperienceService["access"]>>;
+  assert.deepEqual(access.installBundle, purchase.installBundle);
+  assert.equal((await post("access", sellerKey, { skillId })).status, 404);
+
+  const review = await service.review(skillId, {
+    rating: 5,
+    title: "Reproducible recovery path",
+    body: "The verified recovery sequence was clear and reusable."
+  }, {
+    ownerId: buyer.id,
+    name: "Repository Buyer"
+  });
+  assert.equal(review.review.verifiedPurchase, true);
+  assert.equal(review.summary.average, 5);
+  assert.equal(review.summary.count, 1);
+
+  const marketplace = await service.marketplace({ sort: "trending", limit: 10 });
+  assert.equal(marketplace.count, 1);
+  assert.equal(marketplace.results[0]?.id, skillId);
+  assert.equal(marketplace.results[0]?.installCount, 1);
+  assert.equal(marketplace.results[0]?.reviewCount, 1);
+  assert.equal(marketplace.results[0]?.category, "x402");
+
+  const revenue = await dashboard("", sellerSession);
+  assert.equal(revenue.status, 200);
+  const paid = await revenue.json() as Awaited<ReturnType<ExperienceService["sellerDashboard"]>>;
+  assert.equal(paid.totals.sales, 1);
+  assert.equal(paid.totals.installs, 1);
+  assert.equal(paid.totals.revenueUsd, 0.80);
+  assert.equal(paid.payout.pendingUsd, 0.80);
+  assert.equal(paid.recentSales.length, 1);
+  const library = await dashboard("/library", buyerSession);
+  assert.equal(library.status, 200);
+  const inventory = await library.json() as Awaited<ReturnType<ExperienceService["buyerLibrary"]>>;
+  assert.equal(inventory.count, 1);
+  assert.equal(inventory.results[0]?.skill.id, skillId);
 });
 
 test("never publishes an uncompiled legacy note", async () => {
@@ -332,7 +475,7 @@ test("never publishes an uncompiled legacy note", async () => {
   await assert.rejects(
     () => service.publish({
       experienceId: saved.experience.id,
-      priceUsd: 0.05,
+      priceUsd: 0.99,
       visibility: "public",
       userApproved: true
     }, owner),
@@ -357,7 +500,7 @@ test("skips incomplete legacy public skills instead of crashing marketplace", as
     confidence: 0.7,
     source: "legacy",
     visibility: "public",
-    priceUsd: 0.05,
+    priceUsd: 0.99,
     sales: 0,
     earnedUsd: 0,
     createdAt: now,
@@ -407,7 +550,7 @@ test("writes a private draft with one grounded passing test but blocks public pu
       ],
       minConfidence: 0.72,
       autoSave: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, owner);
 
     assert.equal(compiled.shouldSave, true);
@@ -421,7 +564,7 @@ test("writes a private draft with one grounded passing test but blocks public pu
     await assert.rejects(
       () => service.publish({
         skillId,
-        priceUsd: 0.05,
+        priceUsd: 0.99,
         visibility: "public",
         userApproved: true
       }, owner),
@@ -451,7 +594,7 @@ test("compiles the compact LLM wire format without losing validation", async () 
       ],
       minConfidence: 0.72,
       autoSave: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, { ownerId: "bankr-hosted" });
 
     assert.equal(compiled.shouldSave, true);
@@ -500,7 +643,7 @@ test("normalizes common test field aliases from skill compiler models", async ()
       ],
       minConfidence: 0.72,
       autoSave: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, { ownerId: "bankr-hosted" });
 
     assert.equal(compiled.shouldSave, true);
@@ -543,7 +686,7 @@ test("grounds concise technical evidence excerpts from the source conversation",
       ],
       minConfidence: 0.72,
       autoSave: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, { ownerId: "bankr-hosted" });
 
     assert.equal(compiled.shouldSave, true);
@@ -584,7 +727,7 @@ test("supplies exact source evidence candidates to the skill compiler", async ()
       ],
       minConfidence: 0.72,
       autoSave: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, { ownerId: "bankr-hosted" });
 
     assert.match(requestBody, /evidenceCandidates/);
@@ -630,7 +773,7 @@ test("retries skill compilation with the primary model when the configured model
       ],
       minConfidence: 0.72,
       autoSave: false,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }, { ownerId: "bankr-hosted" });
 
     assert.equal(calls, 2);

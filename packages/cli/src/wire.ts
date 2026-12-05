@@ -70,7 +70,7 @@ export type RepositoryRequest = {
 export type RepositoryClient = {
   validateSkillBundle(request: RepositoryRequest): Promise<unknown>;
   pushSkillBundle(request: RepositoryRequest): Promise<unknown>;
-  publishSkillVersion(request: { skillId: string; publishToken?: string; userApproved: true; priceUsd: 0.05 }): Promise<unknown>;
+  publishSkillVersion(request: { skillId: string; publishToken?: string; userApproved: true; priceUsd: 0.99 }): Promise<unknown>;
   inspectSkillRepository(request: { skillId: string }): Promise<unknown>;
   searchSkillRepositories(request: Record<string, unknown>): Promise<unknown>;
   buySkillVersion(request: { skillId: string }): Promise<RepositoryPurchaseResponse>;

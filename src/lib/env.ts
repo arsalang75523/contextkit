@@ -13,6 +13,9 @@ export function readEnv(c?: { env?: Record<string, unknown> }) {
     bankrLlmBaseUrl: get("BANKR_LLM_BASE_URL", "https://llm.bankr.bot/v1"),
     bankrLlmModel,
     bankrSkillLlmModel: get("BANKR_SKILL_LLM_MODEL", bankrLlmModel),
+    skillReviewRequired: get("CONTEXTKIT_SKILL_REVIEW_REQUIRED").toLowerCase() === "true",
+    skillReviewWorkerUrl: get("CONTEXTKIT_SKILL_REVIEW_WORKER_URL"),
+    skillReviewWorkerToken: get("CONTEXTKIT_SKILL_REVIEW_WORKER_TOKEN"),
     contextkitBaseUrl: get("CONTEXTKIT_BASE_URL"),
     googleClientId: get("GOOGLE_CLIENT_ID"),
     googleClientSecret: get("GOOGLE_CLIENT_SECRET"),
@@ -25,6 +28,8 @@ export function readEnv(c?: { env?: Record<string, unknown> }) {
     x402FacilitatorUrl: get("X402_FACILITATOR_URL", "https://facilitator.x402.org"),
     creditBaseRpcUrl: get("CREDIT_BASE_RPC_URL", "https://mainnet.base.org"),
     creditUsdcContract: get("CREDIT_USDC_CONTRACT", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"),
+    bankrSkillPayoutAddress: get("CONTEXTKIT_BANKR_BUY_PAYOUT_ADDRESS"),
+    bankrSkillFeeRouterAddress: get("CONTEXTKIT_BANKR_BUY_FEE_ROUTER_ADDRESS"),
     marketplaceBetaMode: get("CONTEXTKIT_MARKETPLACE_BETA_MODE").toLowerCase() === "true",
     betaSellers: get("CONTEXTKIT_BETA_SELLERS")
       .split(",")

@@ -18,6 +18,33 @@ export type CreditEvent = {
   createdAt: string;
 };
 
+type CreditMutation = Omit<CreditEvent, "id" | "createdAt" | "balanceAfterUsd">;
+type CreditTransaction = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
+
+export async function mutatePostgresCredits(tx: CreditTransaction, input: CreditMutation) {
+  const id = createId("cred");
+  const key = balanceKey(input.ownerId);
+  // PostgreSQL rechecks the balance predicate after waiting for a competing write.
+  await tx.insert(kvStore).values({ key, value: 0 }).onConflictDoNothing();
+  const current = sql`CASE WHEN ${kvStore.expiresAt} <= NOW() THEN 0
+    ELSE round((${kvStore.value} #>> '{}')::numeric, 6) END`;
+  const next = sql`round((${current}) + ${input.amountUsd}::numeric, 6)`;
+  const [row] = await tx.update(kvStore).set({
+    value: sql`to_jsonb(${next})`,
+    expiresAt: null,
+    updatedAt: sql`NOW()`
+  }).where(and(eq(kvStore.key, key), sql`${next} >= 0`))
+    .returning({ value: kvStore.value });
+  if (!row) throw new Error("insufficient_credits");
+
+  const event: CreditEvent = { ...input, id, createdAt: new Date().toISOString(), balanceAfterUsd: Number(row.value) };
+  await tx.insert(kvStore).values([
+    { key: `credit-event:${id}`, value: event },
+    { key: `credit-event-index:${input.ownerId}:${id}`, value: { id } }
+  ]);
+  return event;
+}
+
 export class CreditService {
   private readonly kv: AppKV;
 
@@ -88,33 +115,14 @@ export class CreditService {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  private async mutate(input: Omit<CreditEvent, "id" | "createdAt" | "balanceAfterUsd">) {
+  private async mutate(input: CreditMutation) {
+    if (!this.env.CONTEXTKIT_KV && hasDatabaseUrl()) {
+      return db().transaction((tx) => mutatePostgresCredits(tx, input));
+    }
+
     const id = createId("cred");
     const createdAt = new Date().toISOString();
     const key = balanceKey(input.ownerId);
-    if (!this.env.CONTEXTKIT_KV && hasDatabaseUrl()) {
-      return db().transaction(async (tx) => {
-        // Establish a row even for a first-time owner; concurrent inserts serialize.
-        await tx.insert(kvStore).values({ key, value: 0 }).onConflictDoNothing();
-        const current = sql`CASE WHEN ${kvStore.expiresAt} <= NOW() THEN 0
-          ELSE round((${kvStore.value} #>> '{}')::numeric, 6) END`;
-        const next = sql`round((${current}) + ${input.amountUsd}::numeric, 6)`;
-        // PostgreSQL rechecks this predicate after waiting for a concurrent update.
-        const [row] = await tx.update(kvStore).set({
-          value: sql`to_jsonb(${next})`,
-          expiresAt: null,
-          updatedAt: sql`NOW()`
-        }).where(and(eq(kvStore.key, key), sql`${next} >= 0`))
-          .returning({ value: kvStore.value });
-        if (!row) throw new Error("insufficient_credits");
-        const event: CreditEvent = { ...input, id, createdAt, balanceAfterUsd: Number(row.value) };
-        await tx.insert(kvStore).values([
-          { key: `credit-event:${id}`, value: event },
-          { key: `credit-event-index:${input.ownerId}:${id}`, value: { id } }
-        ]);
-        return event;
-      });
-    }
 
     const production = process.env.NODE_ENV === "production";
     const test = process.env.NODE_ENV === "test" || Boolean(process.env.NODE_TEST_CONTEXT);

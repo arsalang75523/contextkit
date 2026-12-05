@@ -19,6 +19,9 @@ import {
   skillBundlePushSchema,
   skillLifecycleSchema,
   skillModerationSchema,
+  skillReviewRequestSchema,
+  skillReviewStatusSchema,
+  skillReviewTargetSchema,
   tokenEstimateSchema,
   webhookRegistrationSchema,
   webhookReplaySchema
@@ -429,8 +432,8 @@ routes.forEach(([path, summary, responseSchema, price]) => {
 });
 
 const skillRoutes = [
-  ["/api/skills/compile", "Compile completed work into a private verified-skill draft", experienceConsiderSchema, endpointPricing["experience-save"]],
-  ["/api/skills/validate", "Validate a complete skill repository bundle without storing it", skillBundlePushSchema, endpointPricing["experience-save"]],
+  ["/api/skills/compile", "Compile completed work into a private verified-skill draft", experienceConsiderSchema, endpointPricing["skill-compile"]],
+  ["/api/skills/validate", "Validate a complete skill repository bundle without storing it (free)", skillBundlePushSchema, 0],
   ["/api/skills/push", "Push an immutable content-addressed skill repository version", skillBundlePushSchema, endpointPricing["experience-save"]],
   ["/api/skills/publish", "Publish an approved validation-eligible skill or executable repository version", experiencePublishSchema, endpointPricing["experience-publish"]],
   ["/api/skills/search", "Search verified skill previews", experienceSearchSchema, endpointPricing["experience-search"]],
@@ -444,9 +447,9 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
     method: "post",
     path,
     summary,
-    description: `Requires a Bearer API key with context:write scope and ${formatUsd(price)} in account credits or verified x402 payment. Generic notes, plans, placeholders, project diaries, and plain assertions are rejected. Private skill writes require at least one source-grounded executed PASS. Repository pushes are immutable and SHA-256 addressed; unsafe paths, credentials, install hooks, incomplete source/tests/examples, and identity mismatches are rejected. Public repository publishing requires three grounded PASS results, score 75+, an executable validated bundle, safety checks, and userApproved=true.`,
+    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle.`,
     tags: ["Verified Skills"],
-    security: [{ ApiKeyAuth: [], X402Payment: [] }],
+    security: price ? [{ ApiKeyAuth: [], X402Payment: [] }] : [{ ApiKeyAuth: [] }],
     request: {
       body: {
         content: {
@@ -458,12 +461,47 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
       200: response("Successful verified-skill operation.", z.record(z.unknown())),
       201: response("Skill draft or public listing created.", z.record(z.unknown())),
       401: response("Invalid API key.", errorSchema),
-      402: response("Credits or x402 payment required.", errorSchema),
+      ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),
       422: response("Validation or skill eligibility failed.", errorSchema)
     }
   });
 });
+
+const skillReviewResponse = z.object({
+  digest: z.string(),
+  policy: z.string(),
+  status: z.enum(["not_reviewed", "quoted", "custom_quote_required", "running", "completed", "failed"]),
+  chargedUsd: z.number(),
+  priceUsd: z.number().nullable().optional(),
+  publishApproved: z.boolean().optional(),
+  reviewId: z.string().optional(),
+  report: z.object({
+    digest: z.string(), policy: z.string(), requestId: z.string(), costMicros: z.number(),
+    modelApproved: z.boolean(), testsPassed: z.boolean(), testsRun: z.number(), findings: z.array(z.string())
+  }).optional()
+});
+
+for (const [path, summary, requestSchema] of [
+  ["/api/skills/review/quote", "Get a free public review quote for an owned pushed bundle", skillReviewTargetSchema],
+  ["/api/skills/review", "Submit an immutable Skill for a 0.49 USDC review (account credits)", skillReviewRequestSchema],
+  ["/api/skills/review/status", "Get the review report or recover an expired reservation by digest (free)", skillReviewStatusSchema]
+] as const) {
+  registry.registerPath({
+    method: "post", path, summary, tags: ["Verified Skills"],
+    security: [{ ApiKeyAuth: [] }],
+    request: { body: { content: { "application/json": { schema: requestSchema } } } },
+    responses: {
+      200: response("Quote, status, or final report. A recorded report is never charged twice.", skillReviewResponse),
+      202: response("Review is already in progress. Poll status with its digest.", skillReviewResponse),
+      401: response("Invalid API key.", errorSchema),
+      402: response("Insufficient ContextKit account credits.", errorSchema),
+      409: response("Digest changed, price not accepted, or a custom quote is required.", errorSchema),
+      502: response("Reviewer failed; no review fee was kept.", errorSchema),
+      503: response("Public review is not available in this deployment.", errorSchema)
+    }
+  });
+}
 
 registry.registerPath({
   method: "post",

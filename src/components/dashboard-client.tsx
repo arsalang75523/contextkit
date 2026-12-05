@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -624,6 +625,9 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
         <Metric label="Revenue" value={`$${Number(totals.revenueUsd ?? 0).toFixed(3)}`} />
         <Metric label="Avg rating" value={Number(totals.averageRating ?? 0) ? `${totals.averageRating}/5` : "No reviews"} />
       </div>
+      {Number(payout.pendingSettlementUsd ?? 0) > 0 ? (
+        <p className="text-sm text-amber">{formatPrice(Number(payout.pendingSettlementUsd))} awaiting Base settlement.</p>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)]">
         <div className="ck-surface overflow-hidden">
@@ -648,7 +652,9 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
             <div key={String(sale.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-lg border border-line bg-ink/60 p-3 text-xs">
               <span className="col-span-2 font-mono text-white/75 [overflow-wrap:anywhere]">{String(sale.skillId)}</span>
               <span className="text-muted-ink">{new Date(String(sale.createdAt)).toLocaleDateString()}</span>
-              <span className="font-mono tabular-nums text-mint">${Number(sale.amountUsd ?? 0).toFixed(3)}</span>
+              <span className={`font-mono tabular-nums ${sale.settlement === "pending" ? "text-amber" : "text-mint"}`}>
+                {formatPrice(Number(sale.sellerAmountUsd ?? sale.amountUsd ?? 0))}{sale.settlement === "pending" ? " pending" : ""}
+              </span>
             </div>
           )) : <p className="text-sm text-muted-ink">No sale event recorded yet.</p>}
         </div>
@@ -1002,7 +1008,7 @@ function CreditsData({
         <Metric label="SDK mode" value="API key credits" />
       </div>
       <div className="mt-5 rounded-md border border-aqua/25 bg-aqua/10 p-4 text-sm leading-6 text-muted-ink">
-        SDK and MCP users can run core memory tools plus the $0.01 evidence-gated skill compiler when this balance covers the endpoint price. Public skill listing still requires explicit approval; buyers use the $0.05 install lane. Insufficient balance returns the normal x402 payment challenge.
+        SDK and MCP users can run core memory tools plus the {formatPrice(skillCompilePriceUsd)} evidence-gated Skill compiler when this balance covers the endpoint price. Public skill listing still requires explicit approval; buyers use the {formatPrice(skillBuyPriceUsd)} install lane. Insufficient balance returns the normal x402 payment challenge.
       </div>
       {owner ? (
         <div className="mt-5">

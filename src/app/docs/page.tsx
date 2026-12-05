@@ -1,3 +1,4 @@
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd, skillSearchPriceUsd, skillWritePriceUsd } from "@/lib/pricing";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -148,7 +149,7 @@ const skillRepositoryPublish = bankrX402Command("skill-repository-publish", {
   skillId: "exp_REPLACE_ME",
   publishToken: "pub_REPLACE_ME",
   userApproved: true,
-  priceUsd: 0.05
+  priceUsd: skillBuyPriceUsd
 });
 
 const skillInspect = bankrX402Command("skill-inspect", { mode: "skill-inspect", skillId: "exp_REPLACE_ME" });
@@ -330,7 +331,7 @@ export default function DocsPage() {
           <div className="min-w-0 space-y-10 sm:space-y-12">
             <DocSection id="introduction" title="Introduction">
               <p>
-                ContextKit is payable context and verified-skill infrastructure for autonomous agents. Bankr-hosted x402 exposes four paid lanes: core context operations, skill compilation/publishing, verified-skill search, and skill purchase.
+                ContextKit is payable context and verified-skill infrastructure for autonomous agents. Bankr-hosted x402 covers core context operations, Skill compilation, push and publish, search, and one-time purchase.
               </p>
               <p className="mt-3">
                 The simplest public product path is Bankr-hosted x402. API keys and the SDK are for dashboard operations, server integrations, credit-backed direct calls, MCP hosts, and advanced developer workflows.
@@ -477,7 +478,7 @@ export default function DocsPage() {
                 <InfoCard title="Executable repository" body="Public executable bundles also require package.json, package-lock.json, config.schema.json, meaningful src/, tests/, and examples/. Install lifecycle hooks are forbidden." />
                 <InfoCard title="Content addressed" body="Files receive SHA-256 checksums and a deterministic bundle digest. A published semantic version is immutable; changes require a new version." />
                 <InfoCard title="Security gate" body="ContextKit rejects traversal and absolute paths, secret-like values, private key material, build/vendor directories, unsafe install hooks, incomplete executable contracts, and decoded bundles above 320KB." />
-                <InfoCard title="Paid clone" body="After the $0.05 purchase, skill-clone returns every file with path, content, encoding, size, SHA-256, manifest, validation, license, and safe no-overwrite materialization instructions." />
+                <InfoCard title="Paid clone" body={`After the ${formatPrice(skillBuyPriceUsd)} purchase, skill-clone returns every file with path, content, encoding, size, SHA-256, manifest, validation, license, and safe no-overwrite materialization instructions.`} />
                 <InfoCard title="Legacy compatible" body="Older verified listings still return the evidence-bearing SKILL.md install format. Repository-backed versions add the complete source tree without breaking existing buyers." />
               </div>
               <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 2xl:grid-cols-6">
@@ -501,7 +502,7 @@ export default function DocsPage() {
                 <div><h3 className="mb-2 font-semibold text-white">6. Pay and clone every file</h3><CodeBlock code={skillClone} /></div>
               </div>
               <div className="mt-4 rounded-md border border-amber/25 bg-amber/[0.08] p-4 text-sm leading-6 text-muted-ink">
-                Bankr-hosted drafts use the one-draft <code>publishToken</code> returned by compile for validate, push, and publish. Direct API/MCP owners use their authenticated account ownership. <code>skill-validate</code> never stores files; <code>skill-push</code> stores the immutable content-addressed version; only <code>skill-repository-publish</code> lists it. Write-lane operations cost <code>$0.01</code>; search/inspect cost <code>$0.01</code>; paid clone costs <code>$0.05</code>.
+                Bankr-hosted drafts use the one-draft <code>publishToken</code> returned by compile for validate, push, and publish. Direct API/MCP owners use their authenticated account ownership. <code>skill-validate</code> never stores files; <code>skill-push</code> stores the immutable content-addressed version; only <code>skill-repository-publish</code> lists it. Compile costs <code>{formatPrice(skillCompilePriceUsd)}</code>; push and publish each cost <code>{formatPrice(skillWritePriceUsd)}</code>; search or inspect costs <code>{formatPrice(skillSearchPriceUsd)}</code>; one-time clone costs <code>{formatPrice(skillBuyPriceUsd)}</code>.
               </div>
             </DocSection>
 

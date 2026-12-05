@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { skillBuyPriceUsd } from "@/lib/pricing";
 
 export const messageSchema = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -111,7 +112,7 @@ export const experiencePublishSchema = experienceWriteBaseSchema.extend({
   skillId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
   publishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
   userApproved: z.literal(true),
-  priceUsd: z.literal(0.05).default(0.05),
+  priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   visibility: z.enum(["public"]).default("public")
 }).refine((value) => Boolean(value.experienceId || value.skillId) || hasExperienceContent(value) || Boolean(value.messages?.length || value.contextId || value.content), {
   message: "Provide experienceId, non-empty experience content, messages, contextId, or content."
@@ -138,7 +139,7 @@ export const experienceConsiderSchema = z.object({
   contextId: contextIdSchema.optional(),
   minConfidence: z.number().min(0.5).max(0.95).default(0.72),
   autoSave: z.boolean().default(true),
-  priceUsd: z.literal(0.05).default(0.05),
+  priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   creatorId: z.string().min(1).max(120).optional(),
   metadata: z.record(z.string(), z.unknown()).optional()
 }).refine((value) => Boolean(value.contextId) || Boolean(value.messages?.length), {
@@ -207,6 +208,19 @@ export const skillBundleFileSchema = z.object({
   content: z.string().max(450_000),
   encoding: z.enum(["utf8", "base64"]).default("utf8"),
   mode: z.union([z.literal(420), z.literal(493)]).default(420)
+});
+
+export const skillReviewTargetSchema = z.object({
+  skillId: z.string().regex(/^exp_[a-f0-9]{24}$/)
+});
+
+export const skillReviewStatusSchema = z.object({
+  digest: z.string().regex(/^sha256:[a-f0-9]{64}$/)
+});
+
+export const skillReviewRequestSchema = skillReviewTargetSchema.extend({
+  expectedDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  maxPriceUsd: z.number().finite().nonnegative().max(1_000)
 });
 
 export const skillBundlePushSchema = z.object({
@@ -327,7 +341,7 @@ export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 export type PlaygroundRunInput = z.infer<typeof playgroundRunSchema>;
 
 export type ContextEndpoint = "summarize" | "compress-context" | "handoff" | "extract-profile" | "memory-enrichment";
-export type ExperienceEndpoint = "experience-save" | "experience-publish" | "experience-search" | "experience-buy";
+export type ExperienceEndpoint = "skill-compile" | "experience-save" | "experience-publish" | "experience-search" | "experience-buy";
 export type BillableEndpoint = ContextEndpoint | ExperienceEndpoint;
 export type ExperienceSaveInput = z.infer<typeof experienceSaveSchema>;
 export type ExperiencePublishInput = z.infer<typeof experiencePublishSchema>;

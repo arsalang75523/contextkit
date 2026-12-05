@@ -1,3 +1,4 @@
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, CheckCircle2, KeyRound, Laptop, LockKeyhole, Network, ShieldCheck, Sparkles, Workflow, Wrench } from "lucide-react";
@@ -377,7 +378,7 @@ export default function McpGuidePage() {
                 <SellerJourneyStep index="03" label="Compile" tool="skill_compile" icon={<Sparkles className="h-4 w-4" />} title="Private evidence draft" text="Trivial work is rejected; qualifying work becomes a private draft with grounded proof." tone="mint" />
                 <SellerJourneyStep index="04" label="Package" tool="validate_bundle" icon={<Workflow className="h-4 w-4" />} title="Build the repository" text="Add SKILL.md, manifest, license, source, tests, examples, and checksums." tone="aqua" />
                 <SellerJourneyStep index="05" label="Store" tool="skill_push" icon={<ShieldCheck className="h-4 w-4" />} title="Validate + push" text="ContextKit checks safety and reproducibility, then stores one immutable version." tone="amber" />
-                <SellerJourneyStep index="06" label="Market" tool="publish → clone" icon={<ArrowRight className="h-4 w-4" />} title="Approve, sell, earn" text="You approve the $0.05 listing; a buyer pays and clones the complete file tree." tone="amber" />
+                <SellerJourneyStep index="06" label="Market" tool="publish → clone" icon={<ArrowRight className="h-4 w-4" />} title="Approve, sell, earn" text={`You approve the ${formatPrice(skillBuyPriceUsd)} listing; a buyer pays once and clones the complete file tree.`} tone="amber" />
               </div>
             </div>
 
@@ -406,7 +407,7 @@ export default function McpGuidePage() {
                     <SellerMetric value="75+" label="quality score" />
                     <SellerMetric value="3" label="grounded PASS tests" />
                     <SellerMetric value="0" label="secrets / private paths" />
-                    <SellerMetric value="$0.05" label="buyer clone price" />
+                    <SellerMetric value={formatPrice(skillBuyPriceUsd)} label="buyer clone price" />
                   </div>
                   <p className="mt-4 text-sm leading-6 text-muted-ink">The report must pass both skill and bundle validation. ContextKit accepts verbatim command output, test logs, HTTP responses, and artifact evidence—not claims like “it works.”</p>
                 </div>
@@ -515,7 +516,7 @@ export default function McpGuidePage() {
           </div>
         </section>
 
-        <section className="ck-heading-frame mt-12 flex flex-col gap-5 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div className="min-w-0"><p className="ck-kicker text-aqua">Account credits</p><h2 className="mt-2 text-xl font-semibold text-white">Need credits before the agent runs paid tools?</h2><p className="mt-2 max-w-2xl leading-7 text-muted-ink">OAuth, bearer MCP tools, and evidence-gated skill compilation spend the same ContextKit account credits as direct API requests. Compile costs $0.01; no adapter can publish without approval.</p></div><Link href="/dashboard/credits" className="ck-button ck-button--primary shrink-0 self-start sm:self-center">Open Credits <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></section>
+        <section className="ck-heading-frame mt-12 flex flex-col gap-5 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div className="min-w-0"><p className="ck-kicker text-aqua">Account credits</p><h2 className="mt-2 text-xl font-semibold text-white">Need credits before the agent runs paid tools?</h2><p className="mt-2 max-w-2xl leading-7 text-muted-ink">OAuth, bearer MCP tools, and evidence-gated skill compilation spend the same ContextKit account credits as direct API requests. Compile costs {formatPrice(skillCompilePriceUsd)}; no adapter can publish without approval.</p></div><Link href="/dashboard/credits" className="ck-button ck-button--primary shrink-0 self-start sm:self-center">Open Credits <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></section>
           </div>
         </div>
       </div>

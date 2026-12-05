@@ -136,7 +136,7 @@ export function createContextKitMcpServer(options: ContextKitMcpOptions) {
     "contextkit_skill_compile",
     {
       title: "Compile completed work into a verified skill draft",
-      description: "Paid ContextKit write call ($0.01). Creates a private draft only. Include raw successful terminal/test/tool-result excerpts in messages; summarized claims such as 'tests pass' are not evidence. Public eligibility needs three distinct grounded PASS excerpts. After compile, create the complete bundle and call contextkit_skill_validate_bundle then contextkit_skill_push before requesting approval for contextkit_skill_repository_publish.",
+      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Creates a private draft only. Include raw successful terminal/test/tool-result excerpts in messages; summarized claims such as 'tests pass' are not evidence. Public eligibility needs three distinct grounded PASS excerpts. After compile, create the complete bundle and call contextkit_skill_validate_bundle then contextkit_skill_push before requesting approval for contextkit_skill_repository_publish.`,
       inputSchema: {
         ...conversationInput,
         minConfidence: z.number().min(0.5).max(0.95).default(0.72),
@@ -158,7 +158,7 @@ export function createContextKitMcpServer(options: ContextKitMcpOptions) {
       description: "Legacy compatibility publish tool. Do not call it immediately after compile. New public skills require a pushed executable repository bundle, validation.eligible=true, three grounded PASS results, score 75+, safety checks, and explicit user approval; use contextkit_skill_repository_publish after validate and push.",
       inputSchema: {
         skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
-        priceUsd: z.literal(0.05).default(0.05),
+        priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
         userApproved: z.literal(true)
       }
     },
@@ -199,10 +199,10 @@ export function createContextKitMcpServer(options: ContextKitMcpOptions) {
     "contextkit_skill_repository_publish",
     {
       title: "Publish an executable skill repository",
-      description: "Publish a compiled skill only after its immutable executable bundle passes repository validation and the user explicitly approves the public $0.05 Bankr x402 listing.",
+      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price.`,
       inputSchema: {
         skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
-        priceUsd: z.literal(0.05).default(0.05),
+        priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
         userApproved: z.literal(true)
       }
     },
@@ -252,7 +252,7 @@ export function createContextKitMcpServer(options: ContextKitMcpOptions) {
     "contextkit_skill_clone",
     {
       title: "Buy and clone a complete skill repository",
-      description: "Settle the $0.05 Bankr/API-credit purchase and return every immutable repository file. Verify checksums and create a new directory; never overwrite files implicitly.",
+      description: `Pay the one-time ${formatPrice(skillBuyPriceUsd)} Bankr/API-credit purchase and return every immutable repository file. Verify checksums and create a new directory; never overwrite files implicitly.`,
       inputSchema: { skillId: z.string().regex(/^exp_[a-f0-9]{24}$/) }
     },
     async ({ skillId }) => callContextKit(options, "/skills/clone", { skillId, mode: "skill-clone" })
@@ -364,7 +364,7 @@ export function createContextKitMcpServer(options: ContextKitMcpOptions) {
       inputSchema: {
         experienceId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
         skillId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
-        priceUsd: z.literal(0.05).default(0.05),
+        priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
         userApproved: z.literal(true),
         ...conversationInput,
         ...experienceInput
@@ -575,3 +575,4 @@ function toolError(message: string) {
     content: [{ type: "text" as const, text: JSON.stringify({ error: message }) }]
   };
 }
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";

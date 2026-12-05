@@ -1,3 +1,4 @@
+import { skillBuyPriceUsd } from "@/lib/pricing";
 import type { Metadata } from "next";
 import { CodeBlock } from "@/components/code-block";
 import { Section } from "@/components/section";
@@ -92,7 +93,7 @@ const bankrExamples = [
       skillId: "exp_REPLACE_ME",
       publishToken: "pub_REPLACE_ME",
       userApproved: true,
-      priceUsd: 0.05
+      priceUsd: skillBuyPriceUsd
     })
   },
   {

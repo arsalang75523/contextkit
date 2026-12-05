@@ -4,13 +4,7 @@ import { readEnv } from "@/lib/env";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { createId } from "@/utils/id";
-
-type SaleRecord = {
-  id: string;
-  sellerId: string;
-  amountUsd: number;
-  createdAt: string;
-};
+import { sellerEarnings, type SkillSaleRecord } from "@/services/skill-sale-settlement";
 
 export type SellerPayoutRecord = {
   id: string;
@@ -99,7 +93,7 @@ export class SellerPayoutService {
 
   async summary(ownerId: string) {
     const [sales, payouts, wallet, legacyPaid, ownerIndex] = await Promise.all([
-      this.kv.getMany<SaleRecord>(`seller-sale:${ownerId}:`),
+      this.kv.getMany<SkillSaleRecord>(`seller-sale:${ownerId}:`),
       this.kv.getMany<SellerPayoutRecord>(payoutOwnerPrefix(ownerId)),
       this.kv.get<VerifiedWallet>(walletKey(ownerId)),
       this.kv.get<number>(`seller-payout-paid:${ownerId}`),
@@ -108,9 +102,12 @@ export class SellerPayoutService {
     const ownerRecords = await Promise.all(ownerIndex.map((item) =>
       this.kv.get<{ earnedUsd?: number }>(`experience:${item.id}`)
     ));
-    const saleRevenue = sales.reduce((total, sale) => total + sale.amountUsd, 0);
+    const legacyRevenue = sales.filter((sale) => !sale.bankrPayer).reduce((total, sale) => total + sellerEarnings(sale), 0);
+    const settledRevenue = sales.filter((sale) => sale.bankrPayer).reduce((total, sale) => total + sellerEarnings(sale), 0);
+    const pendingSettlementUsd = money(sales.filter((sale) => sale.bankrPayer && !sale.settledTxHash)
+      .reduce((sum, sale) => sum + (sale.sellerAmountUsd ?? 0), 0));
     const recordRevenue = ownerRecords.reduce((total, record) => total + Number(record?.earnedUsd ?? 0), 0);
-    const grossRevenueUsd = money(Math.max(saleRevenue, recordRevenue));
+    const grossRevenueUsd = money(Math.max(legacyRevenue, recordRevenue) + settledRevenue);
     const ledgerPaidUsd = payouts
       .filter((payout) => payout.status === "paid")
       .reduce((total, payout) => total + payout.amountUsd, 0);
@@ -122,6 +119,7 @@ export class SellerPayoutService {
 
     return {
       grossRevenueUsd,
+      pendingSettlementUsd,
       availableUsd,
       reservedUsd,
       paidOutUsd,

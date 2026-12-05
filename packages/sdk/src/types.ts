@@ -91,7 +91,7 @@ export type VerifiedSkill = {
 export type SkillCompileRequest = Pick<ContextRequest, "messages" | "contextId"> & {
   minConfidence?: number;
   autoSave?: boolean;
-  priceUsd?: 0.05;
+  priceUsd?: 0.99;
   metadata?: Record<string, unknown>;
 };
 
@@ -228,7 +228,7 @@ export type SkillBundlePushResponse = {
 export type SkillVersionPublishRequest = {
   skillId: string;
   publishToken?: string;
-  priceUsd?: 0.05;
+  priceUsd?: 0.99;
   userApproved?: true;
 };
 

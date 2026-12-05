@@ -1,3 +1,4 @@
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -34,7 +35,7 @@ const repositoryLifecycle = [
   { label: "01 / compile", route: "/api/skills/compile", command: bankrX402Command("skill-compile", { mode: "skill-compile", messages: [{ role: "user", content: "Repair and verify the Bankr x402 timeout path." }, { role: "assistant", content: "Implemented bounded forwarding and observed HTTP/2 200 in the paid-path test." }] }) },
   { label: "02 / validate", route: "/api/skills/validate", command: bankrX402Command("skill-validate", { mode: "skill-validate", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles }) },
   { label: "03 / push", route: "/api/skills/push", command: bankrX402Command("skill-push", { mode: "skill-push", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles }) },
-  { label: "04 / publish", route: "/api/skills/publish", command: bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", userApproved: true, priceUsd: 0.05 }) },
+  { label: "04 / publish", route: "/api/skills/publish", command: bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", userApproved: true, priceUsd: skillBuyPriceUsd }) },
   { label: "05 / inspect", route: "/api/skills/inspect", command: bankrX402Command("skill-inspect", { mode: "skill-inspect", skillId: "exp_REPLACE_ME" }) },
   { label: "06 / clone", route: "/api/skills/clone", command: bankrX402Command("skill-clone", { mode: "skill-clone", skillId: "exp_REPLACE_ME" }) }
 ] as const;
@@ -77,7 +78,7 @@ export default function ApiReferencePage() {
       <section id="get-connected" tabIndex={-1} className="min-w-0 scroll-mt-4">
         <ReferenceHeading label="01 / Get connected" title="Choose an access path, then ship your first context call.">Every path reaches the same ContextKit API. Choose based on your agent host and payment model.</ReferenceHeading>
         <div className="mt-5 grid grid-cols-1 gap-3">
-          <ApiQuickstart number="01" eyebrow="Fastest" title="Call through Bankr" text="Use the four Bankr lanes. Core operations share contextkit-core and select work with endpoint/mode." code={bankrX402Command("summarize", { messages: [{ role: "user", content: "Summarize this agent context." }], mode: "compact" })} href="/x402" linkLabel="Bankr x402 guide" tone="mint" />
+          <ApiQuickstart number="01" eyebrow="Fastest" title="Call through Bankr" text="Core operations share contextkit-core and select work with endpoint or mode. Skill compilation has a separate lane." code={bankrX402Command("summarize", { messages: [{ role: "user", content: "Summarize this agent context." }], mode: "compact" })} href="/x402" linkLabel="Bankr x402 guide" tone="mint" />
           <ApiQuickstart number="02" eyebrow="SDK / backend" title="Use scoped API credits" text="Create an API key and call direct routes. ContextKit converts each paid credit call into the matching Bankr x402 request." code={`npm install @basedchef/contextkit\n\nconst client = new ContextKit({ apiKey: process.env.CONTEXTKIT_API_KEY });`} href="/dashboard/login" linkLabel="Create API key" tone="aqua" />
           <ApiQuickstart number="03" eyebrow="Agent host" title="Connect remote MCP" text="Use Streamable HTTP with OAuth or a scoped key. Tools inherit the same credit and safety controls." code={`https://contextkit.pro/mcp\n\nAuthorization: Bearer <CONTEXTKIT_API_KEY>`} href="/mcp-guide" linkLabel="MCP connection guide" tone="mint" />
         </div>
@@ -222,7 +223,7 @@ function ApiQuickstart({ number, eyebrow, title, text, code, href, linkLabel, to
 function SkillWriteGate() {
   return (
     <div className="mt-5 overflow-hidden rounded-xl border border-aqua/20 bg-ink/55">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"><p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Strict write policy</p><span className="font-mono text-[10px] text-muted-ink">write $0.01 / buyer install $0.05</span></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"><p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Strict write policy</p><span className="font-mono text-[10px] text-muted-ink">compile {formatPrice(skillCompilePriceUsd)} / buyer install {formatPrice(skillBuyPriceUsd)}</span></div>
       <div className="grid gap-px bg-line md:grid-cols-3">
         <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-coral">Rejected</p><p className="mt-2 text-sm leading-6 text-muted-ink">Greetings, generic notes, plans, placeholders, project diaries, private paths, and unsupported claims.</p></div>
         <div className="bg-carbon/90 p-4"><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-mint">Private repository</p><p className="mt-2 text-sm leading-6 text-muted-ink">Compile one grounded PASS, validate the complete file contract, then push a SHA-256-addressed immutable semantic version.</p></div>

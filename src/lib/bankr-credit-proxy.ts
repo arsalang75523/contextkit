@@ -3,6 +3,7 @@ import { registerExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 import { bankrHostedUrl } from "@/lib/bankr-x402";
 import { createHostedDelegation, hostedDelegationHeader } from "@/lib/hosted-delegation";
+import { endpointPricing, usdcMicros } from "@/lib/pricing";
 import type { AppBindings } from "@/types/bindings";
 import type { BillableEndpoint } from "@/types/api";
 
@@ -120,12 +121,13 @@ export function buildBankrProxyBody(rawBody: string, endpoint: BillableEndpoint,
 }
 
 export function resolveBankrProxyRoute(endpoint: BillableEndpoint, mode?: BankrProxyMode) {
+  const amountAtomic = BigInt(usdcMicros(endpointPricing[endpoint]));
   if (isCoreEndpoint(endpoint)) {
     const profilePath = endpoint === "extract-profile" || endpoint === "memory-enrichment";
     return {
       url: bankrHostedUrl("contextkit-core"),
       internalPath: profilePath ? "/api/internal/extract-profile" : `/api/internal/${endpoint}`,
-      amountAtomic: 30_000n
+      amountAtomic
     };
   }
 
@@ -133,7 +135,7 @@ export function resolveBankrProxyRoute(endpoint: BillableEndpoint, mode?: BankrP
     return {
       url: bankrHostedUrl("contextkit-experience-search"),
       internalPath: "/api/internal/experience/search",
-      amountAtomic: 10_000n
+      amountAtomic
     };
   }
 
@@ -141,13 +143,14 @@ export function resolveBankrProxyRoute(endpoint: BillableEndpoint, mode?: BankrP
     return {
       url: bankrHostedUrl("contextkit-experience-buy"),
       internalPath: "/api/internal/experience/buy",
-      amountAtomic: 50_000n
+      amountAtomic
     };
   }
 
-  const internalPath = mode === "skill-compile" || mode === "experience-consider"
-    ? "/api/internal/experience/consider"
-    : mode === "skill-validate" || mode === "skill-push"
+  if (endpoint === "skill-compile") {
+    return { url: bankrHostedUrl(endpoint), internalPath: "/api/internal/experience/consider", amountAtomic };
+  }
+  const internalPath = mode === "skill-validate" || mode === "skill-push"
       ? "/api/internal/skills/push"
       : mode === "skill-repository-publish" || mode === "experience-publish"
         ? "/api/internal/experience/publish"
@@ -156,7 +159,7 @@ export function resolveBankrProxyRoute(endpoint: BillableEndpoint, mode?: BankrP
   return {
     url: bankrHostedUrl("contextkit-experience-write"),
     internalPath,
-    amountAtomic: 10_000n
+    amountAtomic
   };
 }
 

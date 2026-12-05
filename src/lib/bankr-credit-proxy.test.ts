@@ -11,7 +11,7 @@ const internalSecret = "test-internal-secret-that-is-long-enough";
 test("maps every paid API family to the matching Bankr lane and internal callback", () => {
   assert.match(resolveBankrProxyRoute("summarize").url, /contextkit-core$/);
   assert.equal(resolveBankrProxyRoute("memory-enrichment").internalPath, "/api/internal/extract-profile");
-  assert.equal(resolveBankrProxyRoute("experience-save", "skill-compile").internalPath, "/api/internal/experience/consider");
+  assert.equal(resolveBankrProxyRoute("skill-compile", "skill-compile").internalPath, "/api/internal/experience/consider");
   assert.equal(resolveBankrProxyRoute("experience-save", "skill-push").internalPath, "/api/internal/skills/push");
   assert.equal(resolveBankrProxyRoute("experience-publish", "skill-repository-publish").internalPath, "/api/internal/experience/publish");
   assert.match(resolveBankrProxyRoute("experience-search", "skill-search").url, /contextkit-experience-search$/);
@@ -69,8 +69,8 @@ test("credit proxy handles Bankr's live x402 v2 challenge shape and retries with
         accepts: [{
           scheme: "exact",
           network: "eip155:8453",
-          maxAmountRequired: "30000",
-          amount: "30000",
+          maxAmountRequired: "190000",
+          amount: "190000",
           resource: request.url,
           description: "ContextKit core",
           mimeType: "application/json",
@@ -160,7 +160,7 @@ test("paid API validates input before charging credit or calling Bankr", async (
     assert.equal(valid.status, 200);
     assert.equal(bankrCalls, 1);
     assert.equal(valid.headers.get("X-ContextKit-Paid-Via"), "bankr-x402");
-    assert.equal(await credits.balance(ownerId), 0.95);
+    assert.equal(await credits.balance(ownerId), 0.81);
 
     const failedAtBankr = await app.request("/api/summarize", {
       method: "POST",
@@ -176,7 +176,7 @@ test("paid API validates input before charging credit or calling Bankr", async (
     assert.equal(failedAtBankr.status, 500);
     assert.equal(bankrCalls, 2);
     assert.equal(failedAtBankr.headers.get("X-ContextKit-Credit-Charged"), "0");
-    assert.equal(await credits.balance(ownerId), 0.95);
+    assert.equal(await credits.balance(ownerId), 0.81);
   } finally {
     globalThis.fetch = originalFetch;
   }

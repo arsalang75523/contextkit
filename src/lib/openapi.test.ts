@@ -56,3 +56,16 @@ test("Bankr skill purchases require a stable buyer identity before payment", () 
     "buyerId must be collected before Bankr settles the paid request"
   );
 });
+
+test("documents free validation and consent to the digest-pinned review price", () => {
+  const { paths } = createOpenApiDocument();
+  const validation = paths?.["/api/skills/validate"]?.post;
+  assert.deepEqual(validation?.security, [{ ApiKeyAuth: [] }]);
+  assert.equal(validation?.responses?.["402"], undefined);
+  const review = paths?.["/api/skills/review"]?.post;
+  assert.match(JSON.stringify(review), /expectedDigest/);
+  assert.match(JSON.stringify(review), /maxPriceUsd/);
+  assert.match(review?.summary ?? "", /0\.49 USDC/);
+  assert.ok(paths?.["/api/skills/review/quote"]?.post);
+  assert.ok(paths?.["/api/skills/review/status"]?.post);
+});

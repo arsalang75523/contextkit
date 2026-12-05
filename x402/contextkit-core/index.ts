@@ -30,7 +30,8 @@ async function forwardToContextKit(req: Request, body: string, path: string, ser
     "Content-Type": "application/json",
     Authorization: `Bearer ${token}`,
     "X-ContextKit-X402-Hosted": "bankr",
-    "X-ContextKit-X402-Service": service
+    "X-ContextKit-X402-Service": service,
+    "X-ContextKit-X402-Amount-Micros": "190000"
   };
   const delegation = req.headers.get("X-ContextKit-Delegation");
   const paymentId = req.headers.get("X-ContextKit-X402-Payment-Id");

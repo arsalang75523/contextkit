@@ -270,7 +270,9 @@ test("Bankr duplicate access does not record a second hosted payment", async () 
       Authorization: "Bearer test-internal-token",
       "Content-Type": "application/json",
       "X-ContextKit-X402-Hosted": "bankr",
-      "X-ContextKit-X402-Service": "contextkit-experience-buy"
+      "X-ContextKit-X402-Service": "contextkit-experience-buy",
+      "X-ContextKit-X402-Amount-Micros": "990000",
+      "X-ContextKit-X402-Payer": "0x0000000000000000000000000000000000000002"
     },
     body: JSON.stringify({
       skillId: record.id,
@@ -396,7 +398,7 @@ test("closed beta blocks public publish until an administrator grants seller acc
 
   const publishInput = {
     skillId: record.id,
-    priceUsd: 0.05 as const,
+    priceUsd: 0.99 as const,
     visibility: "public" as const,
     userApproved: true as const
   };
@@ -421,6 +423,33 @@ test("closed beta blocks public publish until an administrator grants seller acc
     () => service.updateListing(record.id, record.ownerId, "relist"),
     /seller_beta_access_required/
   );
+});
+
+test("an unreviewed private repository cannot become public through publish or relist", async () => {
+  const kv = memoryNamespace();
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, CONTEXTKIT_SKILL_REVIEW_REQUIRED: "true" });
+  const record = await seedPublishedSkill(kv, {
+    id: "exp_bbbbbbbbbbbbbbbbbbbbbbbb",
+    ownerId: "review-publish-seller",
+    name: "unreviewed-api-recovery"
+  });
+  await kv.put(`experience:${record.id}`, JSON.stringify({
+    ...record, visibility: "private", publishedAt: undefined,
+    repository: {
+      name: record.skill?.name,
+      version: "1.0.0",
+      digest: `sha256:${"a".repeat(64)}`,
+      validation: { publishEligible: true }
+    }
+  }));
+  await kv.delete(`experience-public:${record.id}`);
+  const input = {
+    skillId: record.id, priceUsd: 0.99, visibility: "public", userApproved: true
+  } as const;
+  await assert.rejects(service.publish(input, { ownerId: record.ownerId }), /skill_review_required/);
+  await assert.rejects(service.publish({ ...input, title: record.title }, { ownerId: record.ownerId }), /skill_review_immutable_publish/);
+  await assert.rejects(service.updateListing(record.id, record.ownerId, "relist"), /skill_review_first_publish_required/);
+  assert.equal(await kv.get(`experience-public:${record.id}`, "json"), null);
 });
 
 test("delisting removes public discovery while preserving permanent buyer access", async () => {

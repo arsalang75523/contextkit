@@ -82,6 +82,14 @@ export class AppKV {
     });
   }
 
+  async replacePostgresValue(key: string, previous: StoredValue, value: StoredValue) {
+    if (this.kv || !hasDatabaseUrl()) throw new Error("kv_atomic_replace_requires_postgres");
+    const rows = await db().update(kvStore).set({ value, updatedAt: new Date() })
+      .where(and(eq(kvStore.key, key), sql`${kvStore.value} = ${JSON.stringify(previous)}::jsonb`))
+      .returning({ key: kvStore.key });
+    return rows.length === 1;
+  }
+
   async increment(key: string, ttlSeconds?: number) {
     if (!this.kv && hasDatabaseUrl()) {
       const expiresAt = ttlSeconds ? new Date(Date.now() + ttlSeconds * 1000) : null;

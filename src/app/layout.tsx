@@ -1,3 +1,4 @@
+import { corePriceUsd } from "@/lib/pricing";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
@@ -132,7 +133,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         applicationCategory: "DeveloperApplication",
         description: site.description,
         operatingSystem: "Web, Node.js, MCP hosts",
-        offers: { "@type": "Offer", price: "0.03", priceCurrency: "USD" }
+        offers: { "@type": "Offer", price: corePriceUsd.toFixed(2), priceCurrency: "USD" }
       }
     ]
   };

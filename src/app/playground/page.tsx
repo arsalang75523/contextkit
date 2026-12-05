@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd, skillSearchPriceUsd, skillWritePriceUsd } from "@/lib/pricing";
 import { type ReactNode, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, BadgeCheck, Network, PackageCheck, Play, RotateCcw, Search, Terminal } from "lucide-react";
@@ -44,7 +45,7 @@ const repositoryFiles = [
 
 const skillValidateCommand = bankrX402Command("skill-validate", { mode: "skill-validate", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles });
 const skillPushCommand = bankrX402Command("skill-push", { mode: "skill-push", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles });
-const skillPublishCommand = bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", userApproved: true, priceUsd: 0.05 });
+const skillPublishCommand = bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", userApproved: true, priceUsd: skillBuyPriceUsd });
 
 const skillSearchCommand = bankrX402Command("skill-search", {
   query: "x402 timeout recovery",
@@ -245,7 +246,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               title="Prove the reusable method"
               text="Compile completed work into a private evidence-backed skillId. Generic claims and unverified transcripts are rejected."
               code={skillCompileCommand}
-              price="$0.01"
+              price={formatPrice(skillCompilePriceUsd)}
             />
             <RegistryLane
               icon={<PackageCheck className="h-4 w-4" />}
@@ -253,7 +254,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               title="Dry-run the complete bundle"
               text="Require SKILL.md, skill.json, LICENSE and, for executable public skills, package metadata, lockfile, config schema, source, tests, and examples."
               code={skillValidateCommand}
-              price="$0.01"
+              price={formatPrice(skillWritePriceUsd)}
             />
             <RegistryLane
               icon={<PackageCheck className="h-4 w-4" />}
@@ -261,7 +262,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               title="Store immutable semver"
               text="Create a content-addressed version with per-file SHA-256 checksums. A published version cannot be overwritten."
               code={skillPushCommand}
-              price="$0.01"
+              price={formatPrice(skillWritePriceUsd)}
             />
             <RegistryLane
               icon={<BadgeCheck className="h-4 w-4" />}
@@ -269,7 +270,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               title="Approve the public listing"
               text="Use the dedicated repository-publish mode only after the user approves. The executable and evidence policies still run server-side."
               code={skillPublishCommand}
-              price="$0.01"
+              price={formatPrice(skillWritePriceUsd)}
             />
             <RegistryLane
               icon={<Search className="h-4 w-4" />}
@@ -277,15 +278,15 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
               title="Preview metadata, not paid files"
               text="Search by problem and inspect digest, manifest, semantic version, and validation without revealing repository contents."
               code={`${skillSearchCommand}\n\n${skillInspectCommand}`}
-              price="$0.01"
+              price={formatPrice(skillSearchPriceUsd)}
             />
             <RegistryLane
               icon={<PackageCheck className="h-4 w-4" />}
               step="06 / Paid clone"
               title="Receive the complete file tree"
-              text="The $0.05 clone returns source, tests, examples, config, lockfile, checksums, manifest, validation, and safe no-overwrite materialization instructions."
+              text={`The ${formatPrice(skillBuyPriceUsd)} clone returns source, tests, examples, config, lockfile, checksums, manifest, validation, and safe no-overwrite materialization instructions.`}
               code={skillCloneCommand}
-              price="$0.05"
+              price={formatPrice(skillBuyPriceUsd)}
             />
           </div>
           <div className="border-t border-line bg-mint/[0.035] px-4 py-4 text-sm leading-6 text-muted-ink [overflow-wrap:anywhere] sm:px-7">

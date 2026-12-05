@@ -1,6 +1,10 @@
 export default async function handler(req: Request) {
   const body = await req.text();
-  return forwardToContextKit(req, body, resolveExperienceWritePath(body), "contextkit-experience-write");
+  const path = resolveExperienceWritePath(body);
+  if (!path) {
+    return Response.json({ error: "Compilation moved to contextkit-skill-compile. Obtain a fresh payment quote there." }, { status: 422 });
+  }
+  return forwardToContextKit(req, body, path, "contextkit-experience-write");
 }
 
 function resolveExperienceWritePath(body: string) {
@@ -13,7 +17,7 @@ function resolveExperienceWritePath(body: string) {
 
   const operation = String(payload.mode ?? payload.operation ?? payload.action ?? "").toLowerCase();
   if (["skill-validate", "skill-push"].includes(operation)) return "/api/internal/skills/push";
-  if (["consider", "experience-consider", "skill-compile", "compile"].includes(operation)) return "/api/internal/experience/consider";
+  if (["consider", "experience-consider", "skill-compile", "compile"].includes(operation)) return null;
   if (["publish", "experience-publish", "skill-publish", "skill-repository-publish"].includes(operation)) return "/api/internal/experience/publish";
   if (typeof payload.priceUsd === "number" || typeof payload.experience?.priceUsd === "number") return "/api/internal/experience/publish";
   return "/api/internal/experience/save";

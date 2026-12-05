@@ -14,7 +14,8 @@ const hostedSlugs: Record<string, string> = {
   "experience-publish": "contextkit-experience-write",
   "experience-search": "contextkit-experience-search",
   "experience-buy": "contextkit-experience-buy",
-  "skill-compile": "contextkit-experience-write",
+  "skill-compile": "contextkit-skill-compile",
+  "experience-consider": "contextkit-skill-compile",
   "skill-publish": "contextkit-experience-write",
   "skill-validate": "contextkit-experience-write",
   "skill-push": "contextkit-experience-write",
@@ -24,13 +25,14 @@ const hostedSlugs: Record<string, string> = {
   "skill-buy": "contextkit-experience-buy",
   "skill-clone": "contextkit-experience-buy",
   "contextkit-core": "contextkit-core",
+  "contextkit-skill-compile": "contextkit-skill-compile",
   "contextkit-experience-write": "contextkit-experience-write",
   "contextkit-experience-search": "contextkit-experience-search",
   "contextkit-experience-buy": "contextkit-experience-buy"
 };
 
 const coreOperations = new Set(["summarize", "compress-context", "handoff", "extract-profile", "memory-enrichment"]);
-const experienceWriteOperations = new Set(["experience-save", "experience-publish", "skill-compile", "skill-publish", "skill-validate", "skill-push", "skill-repository-publish"]);
+const experienceWriteOperations = new Set(["experience-save", "experience-publish", "skill-compile", "experience-consider", "skill-publish", "skill-validate", "skill-push", "skill-repository-publish"]);
 
 export function bankrHostedUrl(slug: string) {
   return `${bankrHostedBaseUrl.replace(/\/$/, "")}/${hostedSlugs[slug] ?? slug}`;

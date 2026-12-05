@@ -1,5 +1,6 @@
 "use client";
 
+import { skillBuyPriceUsd } from "@/lib/pricing";
 import { type ComponentType, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -96,7 +97,7 @@ export default function HomePage() {
                         <ContextLine label="Pay via" value="Bankr x402 on Base" />
                       </dl>
                       <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
-                        <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example price</p><p className="mt-1 text-sm font-semibold tabular-nums text-white">0.05 USDC</p></div>
+                        <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example price</p><p className="mt-1 text-sm font-semibold tabular-nums text-white">{skillBuyPriceUsd.toFixed(2)} USDC</p></div>
                         <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example earnings</p><p className="mt-1 text-sm font-semibold tabular-nums text-emerald-700">3,690 USDC</p></div>
                       </div>
                     </div>

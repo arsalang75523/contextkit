@@ -1,3 +1,4 @@
+import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -59,7 +60,7 @@ export default function X402Page() {
             <p>x402 lets AI agents pay for infrastructure at request time instead of relying on accounts, invoices, or monthly SaaS plans.</p>
             <p>For ContextKit, that means an agent can buy memory operations, compile completed work with proof, push immutable source versions, inspect manifests, or clone a validated repository exactly when needed.</p>
             <p>ContextKit does not ask users to paste an x402 password. Bankr-hosted x402 handles payment, then forwards successful requests into ContextKit.</p>
-            <p className="border-t border-line pt-4 text-sm leading-6 text-white/75">The write lane costs $0.01 and creates private drafts first. Public listing requires explicit approval; verified skill installation uses the $0.05 buyer lane.</p>
+            <p className="border-t border-line pt-4 text-sm leading-6 text-white/75">Compile a private draft for {formatPrice(skillCompilePriceUsd)}. Public listing requires explicit approval; verified Skill installation costs {formatPrice(skillBuyPriceUsd)} once.</p>
           </div>
           <div className="ck-rail min-w-0 overflow-hidden">
             <h3 className="ck-kicker border-b border-line px-4 py-3 text-aqua sm:px-5">Payment flow</h3>

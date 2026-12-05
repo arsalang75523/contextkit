@@ -10,7 +10,10 @@ import {
   experiencePublishSchema,
   experienceSaveSchema,
   experienceSearchSchema,
-  skillBundlePushSchema
+  skillBundlePushSchema,
+  skillReviewRequestSchema,
+  skillReviewStatusSchema,
+  skillReviewTargetSchema
 } from "@/types/api";
 import { sanitizeMessages } from "@/utils/sanitize";
 import { estimateTokens } from "@/utils/tokens";
@@ -19,6 +22,8 @@ import { ExperienceService } from "@/services/experience-service";
 import { AnalyticsService } from "@/services/analytics-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
+import { SkillReviewService, skillReviewPriceUsd } from "@/services/skill-review-service";
+import { bankrCheckoutReceipt, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { PaymentService } from "@/services/payment-service";
 import { AppKV } from "@/storage/app-kv";
 import { x402PaymentRequired } from "@/middleware/x402";
@@ -26,9 +31,10 @@ import { acceptHostedDelegation, requireApiKey, requireInternalToken } from "@/m
 import { apiKeyRateLimit } from "@/middleware/rate-limit";
 import { dispatchWebhook } from "@/webhooks/dispatcher";
 import { createId } from "@/utils/id";
-import { endpointPricing } from "@/lib/pricing";
+import { endpointPricing, usdcMicros } from "@/lib/pricing";
 import { callBankrForCreditRequest, type BankrProxyMode } from "@/lib/bankr-credit-proxy";
 import { log } from "@/lib/logger";
+import { hasDatabaseUrl } from "@/db/client";
 import type { AppBindings } from "@/types/bindings";
 import type {
   CompressContextResponse,
@@ -197,7 +203,7 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceConsiderSchema),
-  apiCreditOrX402PaymentRequired("experience-save", "experience-consider"),
+  apiCreditOrX402PaymentRequired("skill-compile", "experience-consider"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceConsiderContext(c, body);
@@ -258,7 +264,7 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceConsiderSchema),
-  apiCreditOrX402PaymentRequired("experience-save", "skill-compile"),
+  apiCreditOrX402PaymentRequired("skill-compile", "skill-compile"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceConsiderContext(c, body);
@@ -283,20 +289,98 @@ contextRoutes.post(
   }
 );
 
-for (const [path, forcedMode] of [["/skills/validate", "skill-validate"], ["/skills/push", "skill-push"]] as const) {
-  contextRoutes.post(
-    path,
-    requireApiKey("context:write"),
-    apiKeyRateLimit(),
-    zValidator("json", skillBundlePushSchema),
-    apiCreditOrX402PaymentRequired("experience-save", forcedMode),
-    async (c) => {
-      const body = { ...c.req.valid("json"), mode: forcedMode } as SkillBundlePushInput;
-      const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).pushBundle(body, skillBundleContext(c, body)));
-      await completeOperation(c, path, body, JSON.stringify(result), c.get("payment")?.paymentId);
-      return c.json(result, forcedMode === "skill-push" ? 201 : 200);
+contextRoutes.post("/skills/validate", requireApiKey("context:write"), apiKeyRateLimit(), zValidator("json", skillBundlePushSchema), async (c) => {
+  const body = { ...c.req.valid("json"), mode: "skill-validate" as const };
+  return c.json(await runExperienceWrite(() => new ExperienceService(c.env ?? {}).pushBundle(body, skillBundleContext(c, body))));
+});
+
+contextRoutes.post(
+  "/skills/push",
+  requireApiKey("context:write"),
+  apiKeyRateLimit(),
+  zValidator("json", skillBundlePushSchema),
+  apiCreditOrX402PaymentRequired("experience-save", "skill-push"),
+  async (c) => {
+    const body = { ...c.req.valid("json"), mode: "skill-push" as const };
+    const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).pushBundle(body, skillBundleContext(c, body)));
+    await completeOperation(c, "/skills/push", body, JSON.stringify(result), c.get("payment")?.paymentId);
+    return c.json(result, 201);
+  }
+);
+
+contextRoutes.post(
+  "/skills/review/quote",
+  requireApiKey("context:write"),
+  apiKeyRateLimit(),
+  zValidator("json", skillReviewTargetSchema),
+  (c) => handleSkillReview(c, c.req.valid("json").skillId, (service, target) => service.quote(target))
+);
+
+contextRoutes.post(
+  "/skills/review/status",
+  requireApiKey("context:write"),
+  apiKeyRateLimit(),
+  zValidator("json", skillReviewStatusSchema),
+  async (c) => {
+    c.header("Cache-Control", "no-store");
+    const ownerId = accountOwnerId(c);
+    if (!ownerId || c.get("apiKey")?.environment !== "live" || c.env?.CONTEXTKIT_KV || !hasDatabaseUrl()) {
+      return c.json({ error: {
+        code: "skill_review_unavailable", message: "Review status requires PostgreSQL and a live ContextKit API key.",
+        requestId: c.get("requestId")
+      } }, 503);
     }
-  );
+    const result = await new SkillReviewService(c.env ?? {}).statusByDigest(ownerId, c.req.valid("json").digest);
+    return c.json(result, result.status === "running" ? 202 : 200);
+  }
+);
+
+contextRoutes.post(
+  "/skills/review",
+  requireApiKey("context:write"),
+  apiKeyRateLimit(),
+  zValidator("json", skillReviewRequestSchema),
+  (c) => {
+    const body = c.req.valid("json");
+    return handleSkillReview(c, body.skillId, (service, target) => service.submit(target, body.expectedDigest, body.maxPriceUsd));
+  }
+);
+
+async function handleSkillReview(
+  c: Context<AppBindings>,
+  skillId: string,
+  review: (service: SkillReviewService, target: Parameters<SkillReviewService["status"]>[0]) => Promise<{ status: string }>
+) {
+  const env = c.env ?? {};
+  const apiKey = c.get("apiKey");
+  const ownerId = accountOwnerId(c);
+  c.header("Cache-Control", "no-store");
+  const errorResponse = (status: 402 | 409 | 502 | 503, code: string, message: string) =>
+    c.json({ error: { code, message, requestId: c.get("requestId") } }, status);
+  if (!ownerId || apiKey?.environment !== "live" || !SkillReviewService.available(env)) {
+    return errorResponse(503, "skill_review_unavailable", "Public Skill review requires configured durable storage, a review worker, and a live ContextKit API key.");
+  }
+  try {
+    const bundle = await runExperienceWrite(() => new ExperienceService(env).bundleForReview(skillId, ownerId));
+    const result = await review(new SkillReviewService(env), { bundle, ownerId, apiKeyId: apiKey.id });
+    return c.json(result, result.status === "running" ? 202 : 200);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    switch (error.message) {
+      case "insufficient_credits":
+        return errorResponse(402, error.message, `Add USDC credits to your ContextKit account. A standard review costs ${skillReviewPriceUsd.toFixed(2)} USDC.`);
+      case "skill_review_price_not_accepted":
+        return errorResponse(409, error.message, "Accept the quoted price in maxPriceUsd before starting a review.");
+      case "skill_review_digest_changed":
+        return errorResponse(409, error.message, "The repository version changed. Request a new quote.");
+      case "skill_review_custom_quote_required":
+        return errorResponse(409, error.message, "This bundle exceeds the standard review budget. No credits were charged.");
+      case "skill_review_worker_failed":
+        return errorResponse(502, error.message, "The reviewer did not return a valid result. No review fee was kept.");
+      default:
+        throw error;
+    }
+  }
 }
 
 contextRoutes.post(
@@ -495,7 +579,7 @@ contextRoutes.post("/internal/experience/save", requireInternalToken(), acceptHo
 
 contextRoutes.post("/internal/experience/consider", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experienceConsiderSchema), async (c) => {
   const body = c.req.valid("json");
-  await markHostedPayment(c, "experience-save", "/internal/experience/consider");
+  await markHostedPayment(c, "skill-compile", "/internal/experience/consider");
   const context = await resolveExperienceConsiderContext(c, body);
   const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).consider(body, context));
   await completeOperation(c, "/internal/experience/consider", body, JSON.stringify(result));
@@ -504,9 +588,9 @@ contextRoutes.post("/internal/experience/consider", requireInternalToken(), acce
 
 contextRoutes.post("/internal/experience/publish", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experiencePublishSchema), async (c) => {
   const body = c.req.valid("json");
-  await markHostedPayment(c, "experience-publish", "/internal/experience/publish");
   const context = await resolveExperienceContext(c, body);
   const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).publish(body, context));
+  await markHostedPayment(c, "experience-publish", "/internal/experience/publish");
   await completeOperation(c, "/internal/experience/publish", body, JSON.stringify(result));
   return c.json(result, 201);
 });
@@ -522,8 +606,15 @@ contextRoutes.post("/internal/experience/search", requireInternalToken(), accept
 contextRoutes.post("/internal/experience/buy", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experienceBuySchema), async (c) => {
   const body = c.req.valid("json");
   await preflightExperienceBuy(c, body);
+  const payer = c.req.header("X-ContextKit-X402-Payer");
+  if (c.req.header("X-ContextKit-X402-Hosted") !== "bankr" || !payer || !/^0x[0-9a-f]{40}$/i.test(payer)) {
+    throw new HTTPException(503, { message: "Bankr checkout is missing a verified payer. No purchase was recorded." });
+  }
+  if (process.env.NODE_ENV === "production" && !SkillSaleSettlementService.configured(c.env ?? {})) {
+    throw new HTTPException(503, { message: "Bankr checkout settlement is not configured. No purchase was recorded." });
+  }
   await markHostedPayment(c, "experience-buy", "/internal/experience/buy");
-  const result = await runExperienceBuy(c, body);
+  const result = await runExperienceBuy(c, body, payer.toLowerCase());
   await completeOperation(c, "/internal/experience/buy", body, JSON.stringify(result));
   return c.json(result);
 });
@@ -591,7 +682,7 @@ async function resolveExperienceConsiderContext(c: Context<AppBindings>, body: E
   };
 }
 
-async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInput) {
+async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInput, hostedPayer?: string) {
   try {
     const buyerId = purchaseBuyerId(c, body);
     const amountUsd = c.get("payment")?.amountUsd ?? c.get("creditCharge")?.amountUsd ?? endpointPricing["experience-buy"];
@@ -599,7 +690,8 @@ async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInpu
       body,
       buyerId,
       amountUsd,
-      purchaseIdentityStrength(c)
+      purchaseIdentityStrength(c),
+      hostedPayer
     );
   } catch (error) {
     if (error instanceof Error && error.message === "experience_not_found") {
@@ -613,6 +705,9 @@ async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInpu
     }
     if (error instanceof Error && error.message === "already_purchased") {
       throw new HTTPException(409, { message: "This buyer already owns the skill. Use /api/skills/access to download it again without another payment." });
+    }
+    if (error instanceof Error && error.message === "purchase_settlement_pending") {
+      throw new HTTPException(409, { message: "This buyer already has a purchase awaiting settlement. Do not send another payment." });
     }
     throw error;
   }
@@ -639,6 +734,9 @@ async function preflightExperienceBuy(c: Context<AppBindings>, body: ExperienceB
     }
     if (error instanceof Error && error.message === "already_purchased") {
       throw new HTTPException(409, { message: "This buyer already owns the skill. Use /api/skills/access without another payment." });
+    }
+    if (error instanceof Error && error.message === "purchase_settlement_pending") {
+      throw new HTTPException(409, { message: "This buyer already has a purchase awaiting settlement. Do not send another payment." });
     }
     if (error instanceof Error && error.message === "skill_bundle_not_found") {
       throw new HTTPException(503, { message: "The published skill bundle is temporarily unavailable." });
@@ -693,6 +791,21 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
     }
     if (error instanceof Error && error.message === "skill_bundle_required_for_publish") {
       throw new HTTPException(422, { message: "Every new public skill requires a pushed executable bundle that passes the skill-repository-v1 policy. Legacy SKILL.md-only listings remain readable but cannot be newly published." });
+    }
+    if (error instanceof Error && error.message === "skill_bundle_not_found") {
+      throw new HTTPException(503, { message: "The stored skill bundle is temporarily unavailable." });
+    }
+    if (error instanceof Error && error.message === "skill_review_required") {
+      throw new HTTPException(409, { message: "The exact repository must pass Public Skill Review before publishing." });
+    }
+    if (error instanceof Error && error.message === "skill_review_immutable_publish") {
+      throw new HTTPException(422, { message: "Publish the reviewed draft by ID without replacing its reviewed content." });
+    }
+    if (error instanceof Error && error.message === "skill_review_published_update_disabled") {
+      throw new HTTPException(409, { message: "Reviewed publishing does not yet support replacing the bundle of a published listing." });
+    }
+    if (error instanceof Error && error.message === "skill_review_record_changed") {
+      throw new HTTPException(409, { message: "The skill changed during this operation. Reload the draft and retry." });
     }
     if (error instanceof Error && error.message === "skill_archived") {
       throw new HTTPException(409, { message: "Archived skills cannot be republished. Create a new semantic version instead." });
@@ -797,6 +910,10 @@ async function markHostedPayment(c: Context<AppBindings>, endpoint: keyof typeof
   if (c.req.header("x-contextkit-x402-hosted") !== "bankr") return;
 
   const amountUsd = endpointPricing[endpoint];
+  if (endpoint !== "experience-save" && endpoint !== "experience-publish"
+    && c.req.header("X-ContextKit-X402-Amount-Micros") !== String(usdcMicros(amountUsd))) {
+    throw new HTTPException(503, { message: "Hosted payment quote does not match the current price. No payment was accepted." });
+  }
   const paymentId = c.req.header("x-contextkit-x402-payment-id") ?? createId("hosted_pay");
   const payment = {
     route,
@@ -850,6 +967,14 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
             if (result.status < 200 || result.status >= 300) {
               await credits.refund({ ...charge, note: `Bankr x402 returned HTTP ${result.status}.` });
             } else {
+              if (endpoint === "experience-buy") {
+                const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse);
+                if (receipt) {
+                  await new SkillSaleSettlementService(c.env ?? {}).confirm(receipt.purchaseId, receipt.txHash).catch(() => {
+                    log("warn", "Skill purchase awaiting Bankr settlement reconciliation", { purchaseId: receipt.purchaseId });
+                  });
+                }
+              }
               await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, amountUsd);
             }
 

@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
+import { z } from "zod";
+import { SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { AccountService } from "@/services/account-service";
 import { ExperienceService, type MarketplaceSort } from "@/services/experience-service";
 import { requireAdmin } from "@/middleware/auth";
@@ -152,6 +154,27 @@ marketplaceRoutes.post(
 
 marketplaceRoutes.get("/admin/payouts", requireAdmin(), async (c) =>
   c.json({ payouts: await new SellerPayoutService(c.env ?? {}).adminList() })
+);
+
+marketplaceRoutes.post(
+  "/admin/skills/purchases/:purchaseId/settle",
+  requireAdmin(),
+  zValidator("json", z.object({ txHash: z.string().regex(/^0x[a-f0-9]{64}$/i) })),
+  async (c) => {
+    const purchaseId = c.req.param("purchaseId");
+    if (!/^buy_[a-f0-9]{24}$/.test(purchaseId)) return c.json({ error: { code: "sale_not_found" } }, 404);
+    try {
+      const sale = await new SkillSaleSettlementService(c.env ?? {}).confirm(purchaseId, c.req.valid("json").txHash);
+      return c.json({ purchaseId, sellerAmountUsd: sale.sellerAmountUsd, settledTxHash: sale.settledTxHash });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "sale_not_found" ? 404 : code === "sale_already_settled" || code === "sale_transaction_already_used" ? 409 :
+        code === "sale_transaction_not_verified" ? 422 : code === "sale_settlement_not_configured" ||
+        code === "sale_settlement_storage_required" || code === "rpc_request_failed" ? 503 : null;
+      if (!status) throw error;
+      return c.json({ error: { code, requestId: c.get("requestId") } }, status);
+    }
+  }
 );
 
 marketplaceRoutes.post(
@@ -321,6 +344,15 @@ function listingActionError(c: Context<AppBindings>, error: unknown) {
         requestId: c.get("requestId")
       }
     }, 403);
+  }
+  if (error.message === "skill_review_first_publish_required") {
+    return c.json({
+      error: {
+        code: error.message,
+        message: "An unpublished draft must pass Public Skill Review and be published before it can be relisted.",
+        requestId: c.get("requestId")
+      }
+    }, 409);
   }
   throw error;
 }

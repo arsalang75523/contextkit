@@ -31,6 +31,9 @@ import {
 } from "@/services/skill-bundle-service";
 import { AccountService } from "@/services/account-service";
 import { SellerPayoutService } from "@/services/seller-payout-service";
+import { skillBuyPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
+import { saleSettlementKey, sellerEarnings, type SkillSaleRecord } from "@/services/skill-sale-settlement";
+import { assertSkillReviewPassed } from "@/services/skill-review-service";
 
 export type ExperienceRecord = {
   id: string;
@@ -92,16 +95,6 @@ export type SkillReviewRecord = {
   updatedAt: string;
 };
 
-type SkillSaleRecord = {
-  id: string;
-  buyerId: string;
-  sellerId: string;
-  experienceId: string;
-  amountUsd: number;
-  createdAt: string;
-  identityStrength?: "account" | "wallet" | "declared";
-};
-
 export type MarketplaceSort = "trending" | "latest" | "rating" | "installs";
 const purchaseLocks = new Map<string, Promise<void>>();
 
@@ -154,6 +147,8 @@ export class ExperienceService {
     const now = new Date().toISOString();
     const existingId = input.experienceId ?? input.skillId;
     const existing = existingId ? await this.requireOwned(existingId, context.ownerId, input.publishToken) : null;
+    const reviewRequired = readEnv({ env: this.env }).skillReviewRequired;
+    if (reviewRequired && hasNewExperienceContent(input)) throw new Error("skill_review_immutable_publish");
     const normalized = existing && existingId && !hasNewExperienceContent(input)
       ? experienceFields(existing)
       : normalizeExperience(input, context.messages);
@@ -167,6 +162,9 @@ export class ExperienceService {
     }
     if (!existing?.repository?.validation.publishEligible) {
       throw new Error("skill_bundle_required_for_publish");
+    }
+    if (reviewRequired) {
+      await assertSkillReviewPassed(this.env, existing.ownerId, existing.repository.digest);
     }
     const beta = await this.sellerBetaStatus(context.ownerId);
     if (beta.enabled && !beta.allowed) throw new Error("seller_beta_access_required");
@@ -231,8 +229,9 @@ export class ExperienceService {
       }
     };
 
+    if (reviewRequired) await this.writeReviewedRecord(existing, record);
+    else await this.writeRecord(record);
     await Promise.all([
-      this.writeRecord(record),
       this.kv.set(publicIndexKey(record.id), { id: record.id }),
       this.kv.set(skillFingerprintKey(fingerprint), { skillId: record.id }),
       this.kv.set(skillNameKey(skill.name), { skillId: record.id }),
@@ -447,25 +446,32 @@ export class ExperienceService {
     const records = dedupeRecords(await this.recordsFromIndex(`experience-owner:${ownerId}:`))
       .filter((record) => record.kind === "verified-skill" || Boolean(record.skill));
     const sales = await this.kv.getMany<SkillSaleRecord>(sellerSalePrefix(ownerId));
+    const settledBySkill = new Map<string, number>();
+    const pendingBySkill = new Map<string, number>();
+    for (const sale of sales) {
+      if (!sale.bankrPayer) continue;
+      settledBySkill.set(sale.experienceId, (settledBySkill.get(sale.experienceId) ?? 0) + sellerEarnings(sale));
+      if (!sale.settledTxHash) pendingBySkill.set(sale.experienceId, (pendingBySkill.get(sale.experienceId) ?? 0) + 1);
+    }
     const listings = await Promise.all(records.map(async (record) => {
       const reviews = await this.reviewSummary(record.id);
+      const settledSales = Math.max(0, record.sales - (pendingBySkill.get(record.id) ?? 0));
       return {
         id: record.id,
         name: record.skill?.name ?? record.title,
         title: record.title,
         visibility: record.visibility,
         version: record.skill?.version ?? record.repository?.version ?? "draft",
-        sales: record.sales,
-        installCount: record.sales,
-        earnedUsd: record.earnedUsd,
-        priceUsd: record.priceUsd,
+        sales: settledSales,
+        installCount: settledSales,
+        earnedUsd: Number((record.earnedUsd + (settledBySkill.get(record.id) ?? 0)).toFixed(6)),
+        priceUsd: record.visibility === "private" ? 0 : skillBuyPriceUsd,
         rating: reviews.average,
         reviewCount: reviews.count,
         validationScore: record.validation?.score ?? 0,
         updatedAt: record.updatedAt
       };
     }));
-    const grossRevenueUsd = Number(records.reduce((total, record) => total + record.earnedUsd, 0).toFixed(6));
     const payout = await new SellerPayoutService(this.env).summary(ownerId);
 
     return {
@@ -473,13 +479,14 @@ export class ExperienceService {
       totals: {
         skills: records.length,
         published: records.filter((record) => record.visibility === "public").length,
-        sales: records.reduce((total, record) => total + record.sales, 0),
-        installs: records.reduce((total, record) => total + record.sales, 0),
-        revenueUsd: grossRevenueUsd,
+        sales: listings.reduce((total, listing) => total + listing.sales, 0),
+        installs: listings.reduce((total, listing) => total + listing.installCount, 0),
+        revenueUsd: payout.grossRevenueUsd,
         averageRating: weightedSellerRating(listings)
       },
       payout: {
         pendingUsd: payout.availableUsd,
+        pendingSettlementUsd: payout.pendingSettlementUsd,
         availableUsd: payout.availableUsd,
         reservedUsd: payout.reservedUsd,
         paidOutUsd: payout.paidOutUsd,
@@ -498,7 +505,9 @@ export class ExperienceService {
         .map((sale) => ({
           id: sale.id,
           skillId: sale.experienceId,
-          amountUsd: sale.amountUsd,
+          amountUsd: sellerEarnings(sale),
+          sellerAmountUsd: sale.sellerAmountUsd ?? sale.amountUsd,
+          settlement: sale.bankrPayer && !sale.settledTxHash ? "pending" : "settled",
           createdAt: sale.createdAt
         }))
     };
@@ -552,6 +561,9 @@ export class ExperienceService {
       if (beta.enabled && !beta.allowed) throw new Error("seller_beta_access_required");
       if (!record.repository?.validation.publishEligible || !validateSkill(record.skill).eligible) {
         throw new Error("skill_not_publishable:Skill and repository validation must pass before relisting.");
+      }
+      if (!record.publishedAt && readEnv({ env: this.env }).skillReviewRequired) {
+        throw new Error("skill_review_first_publish_required");
       }
       visibility = "public";
     } else {
@@ -635,6 +647,7 @@ export class ExperienceService {
       if (!latestBySkill.has(purchase.experienceId)) latestBySkill.set(purchase.experienceId, purchase);
     }
     const items = await Promise.all(Array.from(latestBySkill.values()).map(async (purchase) => {
+      if (!await this.purchaseConfirmed(purchase)) return null;
       const record = await this.kv.get<ExperienceRecord>(recordKey(purchase.experienceId));
       if (!record?.skill) return null;
       return {
@@ -670,14 +683,14 @@ export class ExperienceService {
       throw new Error("experience_not_found");
     }
     await this.assertBuyerAllowed(record, buyerId);
-    if (await this.hasPurchased(record.id, buyerId)) throw new Error("already_purchased");
+    await this.assertNewPurchase(record.id, buyerId);
     if (record.repository && !await new SkillBundleService(this.env).get(record.repository.digest)) {
       throw new Error("skill_bundle_not_found");
     }
     return {
       skillId: record.id,
       sellerId: record.ownerId,
-      priceUsd: record.priceUsd
+      priceUsd: skillBuyPriceUsd
     };
   }
 
@@ -713,6 +726,11 @@ export class ExperienceService {
       };
     }
 
+    const reviewRequired = readEnv({ env: this.env }).skillReviewRequired;
+    if (record.publishedAt && reviewRequired && record.repository?.digest !== bundle.manifest.digest) {
+      throw new Error("skill_review_published_update_disabled");
+    }
+
     await bundleService.put(bundle);
     const updated: ExperienceRecord = {
       ...record,
@@ -730,25 +748,43 @@ export class ExperienceService {
         repositoryFormat: bundle.manifest.format
       }
     };
-    await Promise.all([
-      this.writeRecord(updated),
-      this.kv.set(versionKey, {
-        ownerId: context.ownerId,
-        skillId,
-        repository: input.repository,
-        version: input.version,
-        digest: bundle.manifest.digest,
-        createdAt: bundle.manifest.createdAt
-      })
-    ]);
+    if (reviewRequired) await this.writeReviewedRecord(record, updated);
+    else await this.writeRecord(updated);
+    await this.kv.set(versionKey, {
+      ownerId: context.ownerId,
+      skillId,
+      repository: input.repository,
+      version: input.version,
+      digest: bundle.manifest.digest,
+      createdAt: bundle.manifest.createdAt
+    });
 
     return {
       stored: true,
       experience: publicExperience(updated, { includeContent: true }),
       repository: bundle.manifest,
       validation: bundle.validation,
-      nextAgentAction: "Request explicit user approval, then publish this immutable repository version with skill-repository-publish."
+      nextAgentAction: reviewRequired
+        ? "Get a public review quote and submit the exact bundle with approval. Publish only after review passes."
+        : "Request explicit user approval, then publish this immutable repository version with skill-repository-publish."
     };
+  }
+
+  async bundleForReview(skillId: string, ownerId: string) {
+    const record = await this.requireOwned(skillId, ownerId);
+    if (record.visibility === "archived") throw new Error("skill_archived");
+    if (record.moderation?.status === "suspended") throw new Error("skill_suspended");
+    const beta = await this.sellerBetaStatus(ownerId);
+    if (beta.enabled && !beta.allowed) throw new Error("seller_beta_access_required");
+    const repository = record.repository;
+    if (!repository?.validation.publishEligible || !record.skill || !validateSkill(record.skill).eligible) {
+      throw new Error("skill_bundle_required_for_publish");
+    }
+    const bundle = await new SkillBundleService(this.env).get(repository.digest);
+    if (!bundle || bundle.manifest.digest !== repository.digest || !bundle.validation.publishEligible) {
+      throw new Error("skill_bundle_not_found");
+    }
+    return bundle;
   }
 
   async consider(input: ExperienceConsiderInput, context: ExperienceInputContext) {
@@ -817,8 +853,9 @@ export class ExperienceService {
   async buy(
     input: ExperienceBuyInput,
     buyerId: string,
-    amountUsd = 0.05,
-    identityStrength: SkillSaleRecord["identityStrength"] = "declared"
+    amountUsd = skillBuyPriceUsd,
+    identityStrength: SkillSaleRecord["identityStrength"] = "declared",
+    bankrPayer?: string
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
     return withPurchaseLock(id, async () => {
@@ -827,7 +864,7 @@ export class ExperienceService {
         throw new Error("experience_not_found");
       }
       await this.assertBuyerAllowed(record, buyerId);
-      if (await this.hasPurchased(record.id, buyerId)) throw new Error("already_purchased");
+      await this.assertNewPurchase(record.id, buyerId);
       const skill = record.skill;
       const validation = validateSkill(skill);
       if (!validation.eligible) throw new Error("experience_not_found");
@@ -835,12 +872,14 @@ export class ExperienceService {
       if (await this.kv.increment(claimKey) > 1) throw new Error("already_purchased");
 
       const purchaseId = createId("buy");
+      const sellerKey = sellerSaleKey(record.ownerId, purchaseId);
+      const sellerAmountUsd = amountUsd === skillBuyPriceUsd ? skillSellerShareUsd : amountUsd;
       try {
         const now = new Date().toISOString();
         const updated: ExperienceRecord = {
           ...record,
           sales: record.sales + 1,
-          earnedUsd: Number((record.earnedUsd + amountUsd).toFixed(6)),
+          earnedUsd: Number((record.earnedUsd + (bankrPayer ? 0 : sellerAmountUsd)).toFixed(6)),
           updatedAt: now
         };
         const sale: SkillSaleRecord = {
@@ -849,13 +888,16 @@ export class ExperienceService {
           sellerId: record.ownerId,
           experienceId: record.id,
           amountUsd,
+          sellerAmountUsd,
+          bankrPayer,
           createdAt: now,
           identityStrength
         };
 
         await this.kv.set(purchaseKey(buyerId, purchaseId), sale);
         await this.kv.set(skillSaleKey(record.id, purchaseId), sale);
-        await this.kv.set(sellerSaleKey(record.ownerId, purchaseId), sale);
+        await this.kv.set(sellerKey, sale);
+        if (bankrPayer) await this.kv.set(saleSettlementKey(purchaseId), { sellerKey });
         await this.writeRecord(updated);
         await this.writeAudit({
           action: "skill.purchased",
@@ -873,6 +915,7 @@ export class ExperienceService {
             id: purchaseId,
             experienceId: record.id,
             amountUsd,
+            sellerAmountUsd,
             createdAt: now
           },
           ...(await this.installAccess(updated))
@@ -882,7 +925,8 @@ export class ExperienceService {
           this.writeRecord(record),
           this.kv.delete(purchaseKey(buyerId, purchaseId)),
           this.kv.delete(skillSaleKey(record.id, purchaseId)),
-          this.kv.delete(sellerSaleKey(record.ownerId, purchaseId)),
+          this.kv.delete(sellerKey),
+          ...(bankrPayer ? [this.kv.delete(saleSettlementKey(purchaseId))] : []),
           this.kv.delete(claimKey)
         ]);
         throw error;
@@ -1069,8 +1113,24 @@ export class ExperienceService {
   }
 
   private async hasPurchased(skillId: string, buyerId: string) {
-    const purchases = await this.kv.getMany<SkillSaleRecord>(purchasePrefix(buyerId));
-    return purchases.some((purchase) => purchase.experienceId === skillId);
+    const purchase = await this.findPurchase(skillId, buyerId);
+    return purchase ? this.purchaseConfirmed(purchase) : false;
+  }
+
+  private async findPurchase(skillId: string, buyerId: string) {
+    return (await this.kv.getMany<SkillSaleRecord>(purchasePrefix(buyerId))).find((purchase) => purchase.experienceId === skillId);
+  }
+
+  private async assertNewPurchase(skillId: string, buyerId: string) {
+    const purchase = await this.findPurchase(skillId, buyerId);
+    if (!purchase) return;
+    throw new Error(await this.purchaseConfirmed(purchase) ? "already_purchased" : "purchase_settlement_pending");
+  }
+
+  private async purchaseConfirmed(purchase: SkillSaleRecord) {
+    if (!purchase.bankrPayer) return true;
+    const sale = await this.kv.get<SkillSaleRecord>(sellerSaleKey(purchase.sellerId, purchase.id));
+    return Boolean(sale?.settledTxHash);
   }
 
   private async assertBuyerAllowed(record: ExperienceRecord, buyerId: string) {
@@ -1097,6 +1157,12 @@ export class ExperienceService {
       this.kv.set(recordKey(record.id), record),
       this.kv.set(ownerIndexKey(record.ownerId, record.id), { id: record.id })
     ]);
+  }
+
+  private async writeReviewedRecord(previous: ExperienceRecord, record: ExperienceRecord) {
+    if (!await this.kv.replacePostgresValue(recordKey(record.id), previous, record)) {
+      throw new Error("skill_review_record_changed");
+    }
   }
 
   private async writeAudit(input: {
@@ -1371,7 +1437,7 @@ function publicExperience(record: ExperienceRecord, options: { includeContent: b
     confidence: record.confidence,
     source: record.source,
     visibility: record.visibility,
-    priceUsd: record.priceUsd,
+    priceUsd: record.visibility === "private" ? 0 : skillBuyPriceUsd,
     sales: record.sales,
     earnedUsd: record.earnedUsd,
     createdAt: record.createdAt,
@@ -1494,7 +1560,7 @@ function marketplaceListing(
     compatibility: skill.compatibility,
     version: skill.version,
     license: skill.license,
-    priceUsd: record.priceUsd,
+    priceUsd: skillBuyPriceUsd,
     installCount: record.sales,
     sales: record.sales,
     earnedUsd: record.earnedUsd,

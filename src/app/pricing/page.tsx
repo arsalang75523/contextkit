@@ -4,6 +4,17 @@ import Link from "next/link";
 import { bankrEndpoints } from "@/content/docs";
 import { PricingEndpointStats } from "@/components/pricing-live";
 import { ProductHero, productLink } from "@/components/product-surface";
+import { unstable_cache } from "next/cache";
+import { hasDatabaseUrl } from "@/db/client";
+import { AnalyticsService } from "@/services/analytics-service";
+import { formatPrice, skillBuyPriceUsd, skillReviewPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
+import { pricingUsageSnapshot } from "@/lib/pricing-usage";
+
+export const revalidate = 60;
+
+const loadUsageSnapshot = unstable_cache(async () => {
+  return hasDatabaseUrl() ? pricingUsageSnapshot(await new AnalyticsService().endpointStats()) : {};
+}, ["pricing-usage-v2"], { revalidate: 60 });
 
 export const metadata: Metadata = {
   title: "Pricing: Pay Per Agent Context Call",
@@ -18,12 +29,14 @@ export const metadata: Metadata = {
 
 const laneLabels: Record<string, { title: string; tone: string }> = {
   "contextkit-core": { title: "Core context", tone: "text-mint" },
-  "contextkit-experience-write": { title: "Compile a skill", tone: "text-aqua" },
+  "contextkit-skill-compile": { title: "Compile a Skill", tone: "text-aqua" },
+  "contextkit-experience-write": { title: "Push or publish", tone: "text-aqua" },
   "contextkit-experience-search": { title: "Search the registry", tone: "text-amber" },
   "contextkit-experience-buy": { title: "Install a skill", tone: "text-coral" }
 };
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const usage: ReturnType<typeof pricingUsageSnapshot> = await loadUsageSnapshot().catch(() => ({}));
   return (
     <main className="px-4 py-6 sm:px-5 sm:py-8 md:py-10">
       <section className="mx-auto max-w-7xl">
@@ -57,7 +70,7 @@ export default function PricingPage() {
                       <span key={mode} className="ck-console min-w-0 px-2 py-1 font-mono text-[11px] text-muted-ink">{mode}</span>
                     ))}
                   </div>
-                  <PricingEndpointStats endpoint={endpoint.slug} />
+                  <PricingEndpointStats usage={usage[endpoint.slug]} />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:flex-col sm:items-end sm:border-0 sm:pt-0 lg:col-start-3">
                   <p className="font-display text-[2.25rem] font-extrabold leading-none tabular-nums tracking-tight text-white">{endpoint.price}</p>
@@ -66,6 +79,13 @@ export default function PricingPage() {
               </article>
             );
           })}
+            <article className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_10rem] sm:p-6">
+              <div>
+                <h3 className="text-xl font-bold text-white">Public Skill review</h3>
+                <p className="mt-1 text-sm leading-6 text-white/70">Per bundle version through ContextKit credits, where review is enabled. Free structural validation is available before review.</p>
+              </div>
+              <p className="self-center text-3xl font-bold tabular-nums text-white sm:text-right">{formatPrice(skillReviewPriceUsd)}</p>
+            </article>
           </div>
         </section>
 
@@ -73,7 +93,7 @@ export default function PricingPage() {
           <PricingNote title="No subscription" text="Only pay when an agent calls a paid context endpoint." />
           <PricingNote title="Two payment paths" text="Use hosted Bankr x402 or pre-funded SDK account credits." />
           <PricingNote title="Compute protected" text="Payment validation happens before model execution starts." />
-          <PricingNote title="Quality-gated writes" text="The $0.01 write lane creates a private evidence-backed draft. Public listing needs approval; the buyer/install lane costs $0.05." />
+          <PricingNote title="Seller proceeds" text={`Each ${formatPrice(skillBuyPriceUsd)} Skill purchase credits ${formatPrice(skillSellerShareUsd)} to the seller after settlement.`} />
         </div>
       </section>
     </main>

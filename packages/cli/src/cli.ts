@@ -51,7 +51,7 @@ async function main(argv = process.argv.slice(2)) {
       skillId,
       publishToken: stringFlag(args, "publish-token") || process.env.CONTEXTKIT_PUBLISH_TOKEN,
       userApproved: true,
-      priceUsd: 0.05
+      priceUsd: 0.99
     }));
   }
 

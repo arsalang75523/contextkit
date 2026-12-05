@@ -1,9 +1,11 @@
+import { corePriceUsd, formatPrice, skillBuyPriceUsd, skillCompilePriceUsd, skillSearchPriceUsd, skillWritePriceUsd } from "@/lib/pricing";
+
 export const endpoints = [
   {
     slug: "summarize",
     method: "POST",
     path: "/api/summarize",
-    price: "$0.05",
+    price: formatPrice(corePriceUsd),
     event: "summarization.completed",
     description: "Summarize long conversations into concise optimized context with micro, compact, extended, or debug modes.",
     response: {
@@ -22,7 +24,7 @@ export const endpoints = [
     slug: "compress-context",
     method: "POST",
     path: "/api/compress-context",
-    price: "$0.03",
+    price: formatPrice(corePriceUsd),
     event: "context.compressed",
     description: "Compress context into compact structured memory.",
     response: {
@@ -43,7 +45,7 @@ export const endpoints = [
     slug: "handoff",
     method: "POST",
     path: "/api/handoff",
-    price: "$0.03",
+    price: formatPrice(corePriceUsd),
     event: "handoff.generated",
     description: "Generate a structured agent-to-agent continuation payload.",
     response: {
@@ -72,7 +74,7 @@ export const endpoints = [
     slug: "extract-profile",
     method: "POST",
     path: "/api/extract-profile",
-    price: "$0.04",
+    price: formatPrice(corePriceUsd),
     event: "profile.extracted",
     description: "Extract durable user preferences, or run memory enrichment with mode: memory-enrichment.",
     response: {
@@ -111,7 +113,7 @@ export const endpoints = [
     slug: "memory-enrichment",
     method: "POST",
     path: "/api/memory-enrichment",
-    price: "$0.04",
+    price: formatPrice(corePriceUsd),
     event: "request.completed",
     description: "Evolve long-term memory. Bankr-hosted calls use contextkit-core with endpoint: memory-enrichment; direct API-key usage can still call /api/memory-enrichment.",
     response: {
@@ -144,28 +146,35 @@ export const bankrEndpoints = [
   {
     slug: "contextkit-core",
     path: "contextkit-core",
-    price: "$0.03",
+    price: formatPrice(corePriceUsd),
     modes: ["summarize", "compress-context", "handoff", "extract-profile", "memory-enrichment"],
     description: "One paid Bankr endpoint for all core ContextKit operations. Select the operation with endpoint or mode."
   },
   {
+    slug: "contextkit-skill-compile",
+    path: "contextkit-skill-compile",
+    price: formatPrice(skillCompilePriceUsd),
+    modes: ["skill-compile"],
+    description: "Compile completed agent work and source-grounded PASS evidence into a private, reusable Skill draft."
+  },
+  {
     slug: "contextkit-experience-write",
     path: "contextkit-experience-write",
-    price: "$0.01",
-    modes: ["skill-compile", "skill-validate", "skill-push", "skill-repository-publish"],
-    description: "Compile proven work, validate a complete repository bundle, push one immutable semantic version, then publish only after explicit approval. SHA-256 identity, path and secret scans, executable-contract checks, and the 320KB decoded limit apply."
+    price: formatPrice(skillWritePriceUsd),
+    modes: ["skill-push", "skill-repository-publish"],
+    description: "Push one immutable semantic version or publish with explicit approval. Validate without payment at the ContextKit API before pushing."
   },
   {
     slug: "contextkit-experience-search",
     path: "contextkit-experience-search",
-    price: "$0.01",
+    price: formatPrice(skillSearchPriceUsd),
     modes: ["skill-search", "skill-inspect"],
     description: "Search verified skills or inspect public repository metadata, immutable version, digest, file manifest, and validation without exposing paid file contents."
   },
   {
     slug: "contextkit-experience-buy",
     path: "contextkit-experience-buy",
-    price: "$0.05",
+    price: formatPrice(skillBuyPriceUsd),
     modes: ["skill-buy", "skill-clone"],
     description: "Buy or clone a verified skill through Bankr x402. Bankr callers must send a stable pseudonymous buyerId; API-key purchases use the authenticated account. Repository-backed purchases return every source, test, example, config, lockfile, checksum, manifest, and license file, while permanent account access survives delisting, archiving, and moderation."
   }
