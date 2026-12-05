@@ -2,10 +2,27 @@ import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
 import { log } from "@/lib/logger";
+import { BankrLlmGatewayError } from "@/lib/bankr-llm";
 import type { AppBindings } from "@/types/bindings";
 
 export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
   const requestId = c.get("requestId") ?? "unknown";
+  if (error instanceof BankrLlmGatewayError && error.upstreamStatus === 402) {
+    log("error", "Bankr LLM Gateway rejected model usage", {
+      requestId,
+      upstreamStatus: error.upstreamStatus,
+      upstreamType: error.upstreamType,
+      upstreamCode: error.upstreamCode
+    });
+    // A client cannot fix an upstream inference credit failure by paying another x402 challenge.
+    return c.json({
+      error: {
+        code: "llm_credits_unavailable",
+        message: "The model gateway could not reserve enough credits or reached its spend limit. Retrying payment will not resolve this.",
+        requestId
+      }
+    }, 503);
+  }
   const status = error instanceof ZodError ? 400 : error instanceof HTTPException ? error.status : 500;
   const code = error instanceof ZodError ? "validation_failed" : error instanceof HTTPException ? "request_failed" : "internal_error";
 

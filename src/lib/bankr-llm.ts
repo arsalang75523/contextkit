@@ -10,11 +10,28 @@ type GenerationOptions = {
   attempts?: number;
 };
 
+const defaultMaxTokens = 2_048;
+const debugSummaryMaxTokens = 3_072;
+const summaryGoalMaxTokens = 128;
+
+export class BankrLlmGatewayError extends Error {
+  constructor(
+    readonly upstreamStatus: number,
+    readonly upstreamType?: string,
+    readonly upstreamCode?: string
+  ) {
+    super(`Bankr LLM Gateway failed with ${upstreamStatus}`);
+    this.name = "BankrLlmGatewayError";
+  }
+}
+
 export class BankrLlmClient {
   constructor(private readonly context?: { env?: Record<string, unknown> }) {}
 
   async generateJson(endpoint: ContextEndpoint, messages: ConversationMessage[], mode?: string): Promise<JsonObject> {
-    return this.generateJsonFromPrompt(endpoint, buildContextPrompt(endpoint, messages, mode));
+    return this.generateJsonFromPrompt(endpoint, buildContextPrompt(endpoint, messages, mode), {
+      maxTokens: endpoint === "summarize" && mode === "debug" ? debugSummaryMaxTokens : defaultMaxTokens
+    });
   }
 
   async generateSummaryGoal(messages: ConversationMessage[], attempt = 1): Promise<JsonObject> {
@@ -30,7 +47,7 @@ export class BankrLlmClient {
         role: "user",
         content: JSON.stringify({ conversation: messages })
       }
-    ]);
+    ], { maxTokens: summaryGoalMaxTokens });
   }
 
   async generateJsonFromPrompt(
@@ -58,19 +75,23 @@ export class BankrLlmClient {
             model: options.model ?? env.bankrLlmModel,
             temperature: 0,
             response_format: { type: "json_object" },
-            ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+            // Without a cap, Bankr reserves credit for the model's full output window.
+            max_tokens: options.maxTokens ?? defaultMaxTokens,
             messages: attempt === 1 ? promptMessages : repairPrompt(promptMessages)
           })
         });
 
         if (!response.ok) {
-          throw new Error(`Bankr LLM Gateway failed with ${response.status}`);
+          throw await gatewayError(response);
         }
 
         const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
         const content = payload.choices?.[0]?.message?.content ?? "{}";
         return parseJsonObject(content);
       } catch (error) {
+        if (error instanceof BankrLlmGatewayError && isNonRetryable(error.upstreamStatus)) {
+          throw error;
+        }
         lastError = error;
         log("warn", "Bankr LLM JSON generation attempt failed", { endpoint, attempt, error: String(error) });
       }
@@ -78,6 +99,22 @@ export class BankrLlmClient {
 
     throw lastError instanceof Error ? lastError : new Error("Bankr LLM Gateway returned malformed JSON");
   }
+}
+
+async function gatewayError(response: Response) {
+  const body: unknown = await response.json().catch(() => undefined);
+  const error = body && typeof body === "object" && "error" in body ? body.error : undefined;
+  const type = error && typeof error === "object" && "type" in error ? error.type : undefined;
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  return new BankrLlmGatewayError(response.status, safeGatewayTag(type), safeGatewayTag(code));
+}
+
+function safeGatewayTag(value: unknown) {
+  return typeof value === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : undefined;
+}
+
+function isNonRetryable(status: number) {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
 function repairPrompt(messages: readonly { role: string; content: string }[]) {

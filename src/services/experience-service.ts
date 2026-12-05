@@ -1,6 +1,6 @@
 import { AppKV } from "@/storage/app-kv";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { BankrLlmClient } from "@/lib/bankr-llm";
+import { BankrLlmClient, BankrLlmGatewayError } from "@/lib/bankr-llm";
 import { readEnv } from "@/lib/env";
 import { log } from "@/lib/logger";
 import type { AppBindings } from "@/types/bindings";
@@ -1058,7 +1058,7 @@ export class ExperienceService {
         attempts: 1
       });
     } catch (error) {
-      if (env.bankrSkillLlmModel === env.bankrLlmModel) throw error;
+      if (env.bankrSkillLlmModel === env.bankrLlmModel || (error instanceof BankrLlmGatewayError && error.upstreamStatus === 402)) throw error;
       log("warn", "Skill compiler model failed; retrying with primary Bankr LLM model", {
         configuredModel: env.bankrSkillLlmModel,
         fallbackModel: env.bankrLlmModel,

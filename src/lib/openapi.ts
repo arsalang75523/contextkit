@@ -426,7 +426,8 @@ routes.forEach(([path, summary, responseSchema, price]) => {
       },
       401: response("Invalid API key.", errorSchema),
       402: response("x402 payment required or verification failed.", errorSchema),
-      422: response("Validation failed.", errorSchema)
+      422: response("Validation failed.", errorSchema),
+      503: response("Model gateway could not reserve inference credits or reached its spend limit. Do not retry payment to fix this.", errorSchema)
     }
   });
 });
@@ -463,7 +464,8 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
       401: response("Invalid API key.", errorSchema),
       ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),
-      422: response("Validation or skill eligibility failed.", errorSchema)
+      422: response("Validation or skill eligibility failed.", errorSchema),
+      ...(path === "/api/skills/compile" ? { 503: response("Model gateway inference credits are unavailable.", errorSchema) } : {})
     }
   });
 });
