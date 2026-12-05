@@ -52,7 +52,7 @@ export class ContextService {
       ...risks.map((item) => `Risk: ${item}`)
     ].filter(Boolean);
     const needsMicro = mode === "micro" || mode === "debug";
-    const microFacts = needsMicro ? strategicMicroFacts(stateValue, output, wordLimits, tokenBudgets.micro) : [];
+    const microFacts = needsMicro ? strategicMicroFacts(stateValue, output, wordLimits, tokenBudgets.micro, request.messages) : [];
     let micro = needsMicro
       ? microCapsule(enforceBudget(usefulMicroCandidate(String(output.micro ?? ""), stateValue, tokenBudgets.micro), microFacts, inputTokens, 0.16), tokenBudgets.micro)
       : "";
@@ -958,7 +958,8 @@ function strategicMicroFacts(
   stateValue: ReturnType<typeof summarizeState>,
   output: Record<string, unknown>,
   limits: SummarizeWordLimits,
-  maxTokens: number
+  maxTokens: number,
+  messages: ConversationRequest["messages"]
 ) {
   // Percentage budgets approach one word for tiny inputs, which cannot carry a
   // complete goal or the required two-item anchors. These semantic floors only
@@ -988,13 +989,33 @@ function strategicMicroFacts(
   ].filter((item) => !containsEquivalent([...goalLike, ...blockers, ...dependencies], item)), 1, microLimits.compactItem);
   const nextActions = selectActionFragments(stateValue.nextSteps, 2, microLimits.nextItem, goalLike);
   const llmMicro = usefulMicroCandidate(String(output.micro ?? ""), stateValue, maxTokens);
+  const source = shortMicroSourceEvidence(messages);
+  const sourceConstraints = source.constraints.filter((constraint) => !containsEquivalent([...goalLike, ...blockers, ...dependencies], constraint));
   return canonicalMicroFacts({
-    state: status[0] ?? worldview[0] ?? blockers[0] ?? "",
-    blockers: fillMicroPair(blockers, dependencies),
+    state: source.schedule ?? status[0] ?? worldview[0] ?? blockers[0] ?? "",
+    blockers: fillMicroPair(blockers, [...sourceConstraints, ...dependencies]),
     next: fillMicroPair(nextActions, dependencies),
     goal,
     llmMicro
   }, microLimits);
+}
+
+function shortMicroSourceEvidence(messages: ConversationRequest["messages"]) {
+  const [message] = messages;
+  const empty = { schedule: undefined, constraints: [] as string[] };
+  if (messages.length !== 1 || message?.role !== "user" || estimateTokens(message.content) > 64) return empty;
+
+  // A single short instruction cannot have older turns that supersede its explicit facts.
+  const statements = splitCompleteThoughts(message.content)
+    .filter((text) => !/\?[.!?]*$/.test(text)
+      && !/^(?:if|unless|assume|suppose|maybe|can we|could we|could you|should we|would|is the|are the|what|when|where|how|whether)\b/i.test(text))
+    .map((text) => boundedMicroFact(text, 22))
+    .filter(Boolean);
+  const constraints = statements.filter((text) =>
+    /\b(?:budget|spending cap|cost limit|cannot|must not|do not|at most|no more than|not exceed|keep .+? under)\b/i.test(text));
+  const schedules = statements.filter((text) => !constraints.includes(text)
+    && /\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|today|tomorrow|tonight|noon|midnight)\b|\b\d{4}-\d{2}-\d{2}\b/i.test(text));
+  return { schedule: schedules.length === 1 ? schedules[0] : undefined, constraints };
 }
 
 function canonicalMicroFacts(
@@ -1011,9 +1032,7 @@ function canonicalMicroFacts(
   ] as const;
   const facts = values
     .map(([label, value]) => {
-      const fragment = label === "goal"
-        ? microGoalFragment(value, limits.goal)
-        : label === "dep" || label === "next"
+      const fragment = label === "goal" || label === "dep" || label === "next"
           ? value
           : microFragmentPreservingNumbers(value, limits.status);
       return fragment ? `${label}:${fragment}` : "";
@@ -1081,7 +1100,7 @@ function prefixedMicroFacts(value: string) {
 function selectMicroStatusFragments(items: string[], limit: number, maxWords: number) {
   return uniqueStrings(items)
     .filter((item) => !/^(unknown|initial instruction received|work active|awaiting execution)$/i.test(normalizeSummary(item)))
-    .map((item) => microFragment(stripGenericStatus(item), maxWords))
+    .map((item) => microFragmentPreservingNumbers(stripGenericStatus(item), maxWords))
     .filter(Boolean)
     .slice(0, limit);
 }
@@ -1155,24 +1174,34 @@ function microFragment(value: string, maxWords: number) {
 function microFragmentPreservingNumbers(value: string, maxWords: number) {
   const compacted = compactMicroLanguage(value);
   const fragment = microFragment(compacted, maxWords);
-  if (!fragment) return "";
   const requiredNumbers = numericTokens(compacted);
-  if (requiredNumbers.every((token) => fragment.includes(token))) return fragment;
+  if (fragment && requiredNumbers.every((token) => fragment.includes(token))) return fragment;
 
   const numericClause = splitMicroClauses(compacted)
     .find((part) => requiredNumbers.every((token) => part.includes(token)) && !semanticallyBrokenMicroFragment(part));
-  return numericClause && wordCount(numericClause) <= maxWords + 2 ? numericClause : fragment;
+  if (numericClause && wordCount(numericClause) <= maxWords + 2) return numericClause;
+  return boundedMicroFact(compacted, 22) || fragment;
 }
 
 function microGoalFragment(value: string, maxWords: number) {
-  const compacted = compactMicroLanguage(value)
+  const goal = completeGoalText(value);
+  if (!goal) return "";
+  const compacted = compactMicroLanguage(goal)
     .replace(/\b(premium|dark-tech|experience|implementation|interaction)\b/gi, "")
     .replace(/\bwith passwordless auth\b.*$/i, "")
     .replace(/\s+/g, " ")
     .trim();
   // Goals often carry the only numeric or budget constraint. Give that anchor
   // enough room to remain complete instead of dropping it and failing micro.
-  return microFragmentPreservingNumbers(compacted, maxWords);
+  const fragment = microFragmentPreservingNumbers(compacted, maxWords);
+  return fragment || boundedMicroFact(goal, 32);
+}
+
+function boundedMicroFact(value: string, maxTokens: number) {
+  const text = normalizeSummary(value)
+    .replace(/\s*[;|]\s*/g, ", ")
+    .replace(/[.!?]+$/, "");
+  return !semanticallyBrokenMicroFragment(text) && estimateTokens(text) <= maxTokens ? text : "";
 }
 
 function compactMicroLanguage(value: string) {
