@@ -2,8 +2,8 @@
 
 import { Check, ExternalLink, LoaderCircle, LogOut, ShieldCheck, Wallet, Zap } from "lucide-react";
 import { useState } from "react";
-import { BaseError, erc20Abi, type Address, type Hash, isAddress } from "viem";
-import { useConnect, useConnection, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { BaseError, erc20Abi, type Address, type Hash, type Hex, isAddress } from "viem";
+import { useConnect, useConnection, useDisconnect, usePublicClient, useSignMessage, useSwitchChain, useWriteContract } from "wagmi";
 import { base } from "wagmi/chains";
 
 export type CreditInvoicePayload = {
@@ -15,10 +15,12 @@ export type CreditInvoicePayload = {
     tokenContract: string;
   };
 };
+export type PrepareCreditInvoice = (payer: Address, sign: (message: string) => Promise<Hex>) => Promise<CreditInvoicePayload>;
 
 type PaymentState =
   | { phase: "idle" }
   | { phase: "preparing" }
+  | { phase: "authorizing" }
   | { phase: "signing" }
   | { phase: "confirming"; hash: Hash; invoiceId: string }
   | { phase: "verifying"; hash: Hash; invoiceId: string }
@@ -33,19 +35,21 @@ export function WalletCreditCheckout({
 }: {
   amount: string;
   onAmountChange: (value: string) => void;
-  onCreateInvoice: () => Promise<CreditInvoicePayload>;
+  onCreateInvoice: PrepareCreditInvoice;
   onVerifyPayment: (invoiceId: string, txHash: Hash) => Promise<void>;
 }) {
   const { address, chainId, isConnected } = useConnection();
   const { connectors, connectAsync, error: connectError, isPending: isConnecting } = useConnect();
   const { disconnect } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
+  const { signMessageAsync } = useSignMessage();
   const { writeContractAsync } = useWriteContract();
   const publicClient = usePublicClient({ chainId: base.id });
   const [payment, setPayment] = useState<PaymentState>({ phase: "idle" });
 
   const numericAmount = Number(amount);
-  const busy = ["preparing", "signing", "confirming", "verifying"].includes(payment.phase);
+  const busy = ["preparing", "authorizing", "signing", "confirming", "verifying"].includes(payment.phase);
+  const awaitingVerification = payment.phase === "error" && Boolean(payment.hash);
   const onBase = chainId === base.id;
   const walletConnector = connectors.find((connector) => connector.type === "injected") ?? connectors[0];
 
@@ -66,11 +70,16 @@ export function WalletCreditCheckout({
       return;
     }
 
+    let submitted: { hash: Hash; invoiceId: string } | undefined;
     try {
       setPayment({ phase: "preparing" });
       if (!onBase) await switchChainAsync({ chainId: base.id });
+      if (!publicClient) throw new Error("Base RPC is unavailable. Retry in a moment.");
 
-      const payload = await onCreateInvoice();
+      const payload = await onCreateInvoice(address, (message) => {
+        setPayment({ phase: "authorizing" });
+        return signMessageAsync({ account: address, message });
+      });
       const invoice = payload.invoice;
       if (!invoice?.id || !isAddress(invoice.payTo) || !isAddress(invoice.tokenContract) || !/^\d+$/.test(invoice.amountUnits)) {
         throw new Error("The payment invoice returned invalid onchain details.");
@@ -79,19 +88,20 @@ export function WalletCreditCheckout({
       setPayment({ phase: "signing" });
       const hash = await writeContractAsync({
         abi: erc20Abi,
+        account: address,
         address: invoice.tokenContract as Address,
         functionName: "transfer",
         args: [invoice.payTo as Address, BigInt(invoice.amountUnits)],
         chainId: base.id
       });
 
-      setPayment({ phase: "confirming", invoiceId: invoice.id, hash });
-      if (!publicClient) throw new Error("Base RPC is unavailable. Retry in a moment.");
+      submitted = { invoiceId: invoice.id, hash };
+      setPayment({ phase: "confirming", ...submitted });
       const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: 1 });
       if (receipt.status !== "success") throw new Error("The USDC transfer reverted on Base.");
       await verify(invoice.id, hash);
     } catch (error) {
-      setPayment({ phase: "error", message: errorMessage(error) });
+      setPayment({ phase: "error", message: errorMessage(error), ...submitted });
     }
   }
 
@@ -106,7 +116,7 @@ export function WalletCreditCheckout({
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Direct Base checkout</p>
               <h2 className="mt-2 text-xl font-semibold text-white">Connect wallet. Pay USDC. Credits activate automatically.</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-ink">Your wallet signs one exact USDC transfer on Base. ContextKit verifies the confirmed receipt before updating your account balance.</p>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-ink">Sign a message to authorize your wallet, then confirm the exact USDC transfer on Base. ContextKit verifies the receipt before adding credits.</p>
             </div>
           </div>
           <div className="flex shrink-0">
@@ -169,7 +179,7 @@ export function WalletCreditCheckout({
               <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-ink">USDC</span>
             </span>
           </label>
-          <button type="button" disabled={busy || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
+          <button type="button" disabled={busy || awaitingVerification || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
             {busy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Zap className="h-4 w-4 shrink-0" />}
             <span>{paymentLabel(payment, numericAmount, onBase)}</span>
           </button>
@@ -233,6 +243,8 @@ function TransactionLink({ hash }: { hash: Hash }) {
 
 function paymentLabel(payment: PaymentState, amount: number, onBase: boolean) {
   if (payment.phase === "preparing") return "Preparing secure invoice";
+  if (payment.phase === "authorizing") return "Authorize wallet in your wallet app";
+  if (payment.phase === "error" && payment.hash) return "Verify existing transfer";
   if (payment.phase === "signing") return "Confirm in wallet";
   if (payment.phase === "confirming") return "Confirming on Base";
   if (payment.phase === "verifying") return "Activating credits";

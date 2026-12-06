@@ -26,6 +26,51 @@ export async function verifyBaseUsdcTransfer(input: {
   });
 }
 
+export async function baseTopUpCheckpoint(rpcUrl: string) {
+  const [chain, block] = await Promise.all([
+    rpc<string>(rpcUrl, "eth_chainId", []),
+    rpc<string>(rpcUrl, "eth_blockNumber", [])
+  ]);
+  if (chain !== "0x2105" || !block || !/^0x[a-f0-9]+$/i.test(block)) throw new Error("rpc_request_failed");
+  return block;
+}
+
+export async function verifyBaseUsdcTopUp(input: {
+  rpcUrl: string; txHash: string; payTo: string; tokenContract: string; payer: string;
+  amountUnits: bigint; authorizedAt: string; authorizedAfterBlock: string; expiresAt: string;
+}) {
+  const txHash = normalizeTxHash(input.txHash);
+  const earliest = Math.floor(Date.parse(input.authorizedAt) / 1000);
+  const latest = Math.floor(Date.parse(input.expiresAt) / 1000);
+  if (![input.payTo, input.tokenContract, input.payer].every(isEvmAddress)
+    || !Number.isFinite(earliest) || !Number.isFinite(latest) || earliest > latest
+    || !/^0x[a-f0-9]+$/i.test(input.authorizedAfterBlock) || input.amountUnits <= 0n) return false;
+  const [chain, receipt] = await Promise.all([
+    rpc<string>(input.rpcUrl, "eth_chainId", []),
+    rpc<{ status?: string; transactionHash?: string; blockHash?: string; blockNumber?: string; logs?: Array<{ address?: string; topics?: string[]; data?: string }> }>(
+      input.rpcUrl, "eth_getTransactionReceipt", [txHash]
+    )
+  ]);
+  if (chain !== "0x2105" || receipt?.status !== "0x1" || receipt.transactionHash?.toLowerCase() !== txHash
+    || !receipt.blockHash || !/^0x[a-f0-9]{64}$/i.test(receipt.blockHash)
+    || !receipt.blockNumber || !/^0x[a-f0-9]+$/i.test(receipt.blockNumber)
+    || BigInt(receipt.blockNumber) <= BigInt(input.authorizedAfterBlock)) return false;
+  const block = await rpc<{ timestamp?: string }>(input.rpcUrl, "eth_getBlockByHash", [receipt.blockHash, false]);
+  if (!block?.timestamp || !/^0x[a-f0-9]+$/i.test(block.timestamp)) return false;
+  const timestamp = BigInt(block.timestamp);
+  if (timestamp < BigInt(earliest) || timestamp > BigInt(latest)) return false;
+
+  const payer = addressTopic(input.payer);
+  const recipient = addressTopic(input.payTo);
+  return (receipt.logs ?? []).some(({ address, topics, data }) =>
+    address?.toLowerCase() === input.tokenContract.toLowerCase()
+    && topics?.[0]?.toLowerCase() === transferTopic
+    && topics[1]?.toLowerCase() === payer
+    && topics[2]?.toLowerCase() === recipient
+    && typeof data === "string" && /^0x[a-f0-9]{64}$/i.test(data) && BigInt(data) === input.amountUnits
+  );
+}
+
 export async function verifyBankrSkillPayment(input: {
   rpcUrl: string; tokenContract: string; txHash: string; payer: string; payTo: string; router: string;
   totalUnits: bigint; earliestTime: string;

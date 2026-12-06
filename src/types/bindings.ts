@@ -49,6 +49,7 @@ export type AppBindings = {
     X402_FACILITATOR_URL?: string;
     CREDIT_BASE_RPC_URL?: string;
     CREDIT_USDC_CONTRACT?: string;
+    CONTEXTKIT_CREDIT_TOPUPS_PAUSED?: string;
     CONTEXTKIT_BANKR_BUY_PAYOUT_ADDRESS?: string;
     CONTEXTKIT_BANKR_BUY_FEE_ROUTER_ADDRESS?: string;
     RESEND_API_KEY?: string;

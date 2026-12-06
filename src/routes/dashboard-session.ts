@@ -31,6 +31,16 @@ const profileUpdate = z.object({
   name: z.string().trim().min(1).max(80).regex(/^[^\x00-\x1f\x7f]+$/).optional(),
   company: z.string().trim().max(120).regex(/^[^\x00-\x1f\x7f]*$/).optional()
 }).strict().refine(({ name, company }) => name !== undefined || company !== undefined, "Provide a name or company.");
+const topUpInvoiceId = z.string().regex(/^inv_[a-f0-9]{24}$/);
+const createTopUpInput = z.object({
+  amountUsd: z.number().finite().min(1), payer: z.string().regex(/^0x[a-f0-9]{40}$/i)
+}).strict();
+const authorizeTopUpInput = z.object({
+  invoiceId: topUpInvoiceId, signature: z.custom<`0x${string}`>(value => typeof value === "string" && /^0x[a-f0-9]{130}$/i.test(value))
+}).strict();
+const verifyTopUpInput = z.object({
+  invoiceId: topUpInvoiceId, txHash: z.string().regex(/^0x[a-f0-9]{64}$/i)
+}).strict();
 
 dashboardSessionRoutes.onError((error, c) => {
   if (error instanceof GoogleCallbackError) {
@@ -489,57 +499,41 @@ dashboardSessionRoutes.post("/dashboard/session", async (c) => {
   return c.json({ ok: true, apiKeyId: record.id });
 });
 
-dashboardSessionRoutes.post("/dashboard/credits/top-up", async (c) => {
-  const session = await readDashboardSession(c);
-  if (!session?.accountId) {
-    return c.json({ error: { code: "unauthorized", message: "Dashboard session required.", requestId: c.get("requestId") } }, 401);
-  }
-
-  const body = (await c.req.json().catch(() => ({}))) as { amountUsd?: number };
-  if (typeof body.amountUsd !== "number" || body.amountUsd < 1) {
-    return c.json({ error: { code: "invalid_topup_amount", message: "amountUsd must be at least 1.", requestId: c.get("requestId") } }, 400);
-  }
-
-  const invoice = await new CryptoTopUpService(c.env ?? {}).createInvoice({
-    ownerId: session.accountId,
-    amountUsd: body.amountUsd
-  }).catch((error) => {
-    if (error instanceof Error && error.message === "topup_wallet_not_configured") return null;
-    if (error instanceof Error && error.message === "topup_token_not_configured") return null;
-    throw error;
-  });
-  if (!invoice) {
-    return c.json({ error: { code: "topup_not_configured", message: "Credit top-up wallet or token contract is not configured.", requestId: c.get("requestId") } }, 503);
-  }
-  return c.json({
-    invoice,
-    instructions: {
-      network: "Base",
-      asset: "USDC",
-      send: invoice.amountUsdc,
-      to: invoice.payTo,
-      tokenContract: invoice.tokenContract,
-      nextStep: "Confirm the exact USDC transfer in the connected wallet. The dashboard verifies the transaction and activates credits automatically."
-    }
+dashboardSessionRoutes.post("/dashboard/credits/top-up", zValidator("json", createTopUpInput), (c) => {
+  return handleTopUp(c, async (service, ownerId, origin) => {
+    const { invoice, authorizationMessage } = await service.createInvoice({ ...c.req.valid("json"), ownerId }, origin);
+    return c.json({ invoice: { id: invoice.id }, authorizationMessage });
   });
 });
 
-dashboardSessionRoutes.post("/dashboard/credits/verify", async (c) => {
+dashboardSessionRoutes.post("/dashboard/credits/authorize", zValidator("json", authorizeTopUpInput), (c) => {
+  return handleTopUp(c, async (service, ownerId, origin) => {
+    const invoice = await service.authorizeInvoice({ ...c.req.valid("json"), ownerId }, origin);
+    if (invoice.status === "paid") throw new Error("invoice_already_paid");
+    return c.json({ invoice });
+  });
+});
+
+dashboardSessionRoutes.post("/dashboard/credits/verify", zValidator("json", verifyTopUpInput), (c) => {
+  return handleTopUp(c, async (service, ownerId) => {
+    const invoice = await service.verifyInvoice({ ...c.req.valid("json"), ownerId });
+    return c.json({ ok: true, invoice });
+  });
+});
+
+async function handleTopUp(
+  c: Context<AppBindings>,
+  action: (service: CryptoTopUpService, ownerId: string, origin: string) => Promise<Response>
+) {
+  c.header("Cache-Control", "no-store");
   const session = await readDashboardSession(c);
-  if (!session?.accountId) {
+  if (!session?.accountId || session.apiKeyId) {
     return c.json({ error: { code: "unauthorized", message: "Dashboard session required.", requestId: c.get("requestId") } }, 401);
   }
-
-  const body = (await c.req.json().catch(() => ({}))) as { invoiceId?: string; txHash?: string };
-  if (!body.invoiceId || !body.txHash) {
-    return c.json({ error: { code: "invalid_topup_verification", message: "invoiceId and txHash are required.", requestId: c.get("requestId") } }, 400);
-  }
-
-  const invoice = await new CryptoTopUpService(c.env ?? {}).verifyInvoice({
-    ownerId: session.accountId,
-    invoiceId: body.invoiceId,
-    txHash: body.txHash
-  }).catch((error) => {
+  const origin = requireDashboardMutationOrigin(c);
+  try {
+    return await action(new CryptoTopUpService(c.env ?? {}), session.accountId, origin);
+  } catch (error) {
     if (!(error instanceof Error)) throw error;
     const status = topUpErrorStatus(error.message);
     if (!status) throw error;
@@ -550,28 +544,37 @@ dashboardSessionRoutes.post("/dashboard/credits/verify", async (c) => {
         requestId: c.get("requestId")
       }
     }, status);
-  });
-  if (invoice instanceof Response) return invoice;
-  return c.json({ ok: true, invoice });
-});
+  }
+}
 
 function topUpErrorStatus(code: string) {
-  if (code === "invalid_transaction_hash") return 400;
+  if (["invalid_transaction_hash", "invalid_topup_amount", "invalid_payer"].includes(code)) return 400;
+  if (code === "invalid_payer_signature") return 403;
   if (code === "payment_not_verified") return 402;
   if (code === "invoice_not_found") return 404;
-  if (code === "transaction_already_used") return 409;
+  if (["transaction_already_used", "invoice_requires_reconciliation", "invoice_not_authorized", "invoice_already_paid"].includes(code)) return 409;
   if (code === "invoice_expired") return 410;
-  if (code === "rpc_request_failed") return 503;
+  if (["rpc_request_failed", "topup_paused", "topup_storage_required", "topup_wallet_not_configured", "topup_token_not_configured"].includes(code)) return 503;
   return null;
 }
 
 function topUpErrorMessage(code: string) {
   const messages: Record<string, string> = {
     invalid_transaction_hash: "Transaction hash must be a valid 0x hash.",
+    invalid_topup_amount: "Enter a valid credit amount of at least 1 USDC.",
+    invalid_payer: "A valid Base wallet address is required.",
+    invalid_payer_signature: "The connected wallet could not authorize this invoice.",
     invoice_not_found: "Credit invoice was not found for this account.",
-    invoice_expired: "Credit invoice expired. Create a new invoice and try again.",
+    invoice_expired: "This invoice expired. If you already paid, contact support with the transaction hash. Do not pay again.",
+    invoice_requires_reconciliation: "This older invoice requires manual review. If you already paid, contact support with the transaction hash. Do not pay again.",
+    invoice_not_authorized: "Authorize the paying wallet before sending USDC.",
+    invoice_already_paid: "This invoice has already been paid.",
     transaction_already_used: "This transaction hash has already been used for a credit top-up.",
     payment_not_verified: "No matching Base USDC transfer was found for this invoice.",
+    topup_paused: "New USDC credit top-ups are temporarily paused. Do not send USDC.",
+    topup_storage_required: "Secure credit checkout is temporarily unavailable.",
+    topup_wallet_not_configured: "Credit checkout is not configured.",
+    topup_token_not_configured: "Credit checkout is not configured.",
     rpc_request_failed: "Base RPC verification failed. Please try again shortly."
   };
   return messages[code] ?? "Credit top-up verification failed.";

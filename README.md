@@ -422,10 +422,12 @@ Self-serve crypto top-up:
 
 1. Open `/dashboard/credits`.
 2. Connect an injected wallet such as Coinbase Wallet, MetaMask, or Rabby.
-3. Choose a credit amount and approve the exact USDC transfer on Base.
-4. ContextKit waits for confirmation, verifies the transfer, and grants credits automatically.
+3. Choose a credit amount and sign a message authorizing the paying wallet for this invoice. This message does not transfer funds.
+4. Approve the exact USDC transfer on Base from that wallet. ContextKit verifies the confirmed receipt and grants credits once.
 
-The dashboard never receives a private key and no transaction-hash copy/paste is required. The verification API remains available for server integrations and recovery flows.
+The dashboard never receives a private key and no transaction-hash copy/paste is required. If verification fails after a transfer, retry verification with the existing transaction; do not pay again. Contact support with the transaction hash if the invoice predates wallet authorization or has expired.
+
+Top-ups require PostgreSQL. To temporarily suspend this checkout without disabling existing credit balances or x402 endpoints, set `CONTEXTKIT_CREDIT_TOPUPS_PAUSED=true` and restart the app with the updated environment.
 
 If credits are insufficient, direct paid routes return HTTP `402 Payment Required`.
 

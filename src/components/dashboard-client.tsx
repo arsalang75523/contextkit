@@ -11,7 +11,7 @@ import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-pr
 import { DashboardDetails } from "@/components/dashboard-details";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
-import { WalletCreditCheckout, type CreditInvoicePayload } from "@/components/wallet-credit-checkout";
+import { WalletCreditCheckout, type CreditInvoicePayload, type PrepareCreditInvoice } from "@/components/wallet-credit-checkout";
 import { WalletProvider } from "@/components/wallet-provider";
 import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
 
@@ -330,14 +330,20 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
     });
   }
 
-  async function createTopUpInvoice() {
-    const payload = await post("/api/dashboard/credits/top-up", { amountUsd: Number(topUpAmount) }, "Credit invoice request failed.");
+  const createTopUpInvoice: PrepareCreditInvoice = async (payer, sign) => {
+    const challenge = await post("/api/dashboard/credits/top-up", { amountUsd: Number(topUpAmount), payer }, "Credit invoice request failed.");
+    const pending = challenge.invoice && typeof challenge.invoice === "object" ? challenge.invoice as Record<string, unknown> : null;
+    if (typeof pending?.id !== "string" || typeof challenge.authorizationMessage !== "string") {
+      throw new Error("Credit invoice did not provide a wallet authorization message.");
+    }
+    const signature = await sign(challenge.authorizationMessage);
+    const payload = await post("/api/dashboard/credits/authorize", { invoiceId: pending.id, signature }, "Wallet authorization failed.");
     const invoice = payload.invoice && typeof payload.invoice === "object" ? payload.invoice as Record<string, unknown> : null;
     if (!invoice?.id || !invoice.payTo || !invoice.tokenContract || !invoice.amountUnits) {
       throw new Error("Credit invoice returned incomplete payment details.");
     }
     return payload as CreditInvoicePayload;
-  }
+  };
 
   async function verifyTopUpInvoice(invoiceId: string, txHash: string) {
     await post("/api/dashboard/credits/verify", { invoiceId, txHash }, "Credit top-up verification failed.");
@@ -567,7 +573,7 @@ function DashboardView({
   owner: boolean;
   topUpAmount: string;
   setTopUpAmount: (value: string) => void;
-  onCreateTopUpInvoice: () => Promise<CreditInvoicePayload>;
+  onCreateTopUpInvoice: PrepareCreditInvoice;
   onVerifyTopUpInvoice: (invoiceId: string, txHash: string) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
@@ -996,7 +1002,7 @@ function CreditsData({
   owner: boolean;
   topUpAmount: string;
   setTopUpAmount: (value: string) => void;
-  onCreateTopUpInvoice: () => Promise<CreditInvoicePayload>;
+  onCreateTopUpInvoice: PrepareCreditInvoice;
   onVerifyTopUpInvoice: (invoiceId: string, txHash: string) => Promise<void>;
 }) {
   const events = Array.isArray(data.events) ? data.events as Array<Record<string, unknown>> : [];
