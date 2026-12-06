@@ -23,6 +23,38 @@ export type SocialAuthIntent = "login" | "signup";
 export type SocialIdentity = NonNullable<AccountRecord["identity"]> & { email?: string; name?: string };
 type AccountProfile = { name?: string; company?: string };
 
+const codeLifetimeMs = 15 * 60 * 1000;
+const maxCodeAttempts = 5;
+type EmailChallenge = {
+  accountId: string;
+  codeHash: string;
+  createdAt: string;
+  attempts?: number;
+  expiresAt?: string;
+  resetId?: string;
+  usedAt?: string;
+};
+
+async function consumeCode(store: Pick<AppKV, "get" | "set" | "delete">, key: string, hash: string) {
+  const challenge = await store.get<EmailChallenge>(key);
+  if (!challenge?.accountId || !challenge.codeHash || challenge.usedAt) return null;
+
+  // Older verification records have createdAt but may have had their KV TTL refreshed.
+  const issuedDeadline = Date.parse(challenge.createdAt) + codeLifetimeMs;
+  const deadline = Math.min(issuedDeadline, challenge.expiresAt ? Date.parse(challenge.expiresAt) : issuedDeadline);
+  const attempts = challenge.attempts ?? 0;
+  if (!Number.isFinite(deadline) || deadline <= Date.now() ||
+      !Number.isInteger(attempts) || attempts < 0 || attempts >= maxCodeAttempts) return null;
+
+  if (hash !== challenge.codeHash) {
+    if (attempts + 1 === maxCodeAttempts) await store.delete(key);
+    else await store.set(key, { ...challenge, attempts: attempts + 1 }, new Date(deadline));
+    return null;
+  }
+  await store.delete(key);
+  return challenge;
+}
+
 export class SocialAccountNotFoundError extends Error {
   constructor() {
     super("social_account_not_found");
@@ -60,10 +92,12 @@ export class AccountService {
       defaultEnvironment: "live"
     };
 
-    await Promise.all([
-      this.kv.set(`account:${account.id}`, account),
-      this.kv.set(`account-email:${email}`, account.id)
-    ]);
+    const index = `account-email:${email}`;
+    await this.kv.withLock(index, async (store) => {
+      if (await store.get(index)) throw new Error("account_exists");
+      await store.set(`account:${account.id}`, account);
+      await store.set(index, account.id);
+    });
 
     await this.sendEmailVerification(account);
     return publicAccount(account);
@@ -104,57 +138,25 @@ export class AccountService {
   }
 
   async verifyEmail(input: { token?: string; email?: string; code?: string }) {
-    if (input.email && input.code) {
-      return this.verifyEmailCode(input.email, input.code);
-    }
-
-    const token = input.token;
-    if (!token) return null;
-    const tokenHash = await sha256(token);
-    const verification = await this.kv.get<{ accountId: string }>(`email-verification:${tokenHash}`);
-    if (!verification?.accountId) return null;
-
-    const account = await this.kv.get<AccountRecord>(`account:${verification.accountId}`);
-    if (!account) return null;
-    const verified: AccountRecord = {
-      ...account,
-      emailVerifiedAt: account.emailVerifiedAt ?? new Date().toISOString(),
-      sessionVersion: account.sessionVersion ?? 1
-    };
-    await Promise.all([
-      this.kv.set(`account:${account.id}`, verified),
-      this.kv.set(`email-verification:${tokenHash}`, { ...verification, usedAt: new Date().toISOString() }, 1)
-    ]);
-    return this.toPublicAccount(verified);
-  }
-
-  private async verifyEmailCode(emailInput: string, code: string) {
-    const email = normalizeEmail(emailInput);
-    const accountId = await this.kv.get<string>(`account-email:${email}`);
-    if (!accountId) return null;
-    const account = await this.kv.get<AccountRecord>(`account:${accountId}`);
-    if (!account) return null;
-
-    const verification = await this.kv.get<{ accountId: string; codeHash: string; attempts?: number }>(`email-verification-code:${email}`);
-    const validStoredCode = verification?.accountId === accountId && verification.codeHash === await sha256(`contextkit-email-code-v1:${email}:${code}`);
-
-    if (!validStoredCode) {
-      if (verification) {
-        await this.kv.set(`email-verification-code:${email}`, { ...verification, attempts: (verification.attempts ?? 0) + 1 }, 15 * 60);
-      }
-      return null;
-    }
-
-    const verified: AccountRecord = {
-      ...account,
-      emailVerifiedAt: account.emailVerifiedAt ?? new Date().toISOString(),
-      sessionVersion: account.sessionVersion ?? 1
-    };
-    await Promise.all([
-      this.kv.set(`account:${account.id}`, verified),
-      this.kv.set(`email-verification-code:${email}`, { accountId, usedAt: new Date().toISOString() }, 1)
-    ]);
-    return this.toPublicAccount(verified);
+    const email = input.email && input.code ? normalizeEmail(input.email) : "";
+    if (!email && !input.token) return null;
+    const hash = await sha256(email ? `contextkit-email-code-v1:${email}:${input.code}` : input.token!);
+    const key = email ? `email-verification-code:${email}` : `email-verification:${hash}`;
+    const verified = await this.kv.withLock(key, async (store) => {
+      const proof = email
+        ? await consumeCode(store, key, hash)
+        : await store.get<{ accountId: string; usedAt?: string }>(key);
+      if (!proof?.accountId || proof.usedAt) return null;
+      if (email && await store.get<string>(`account-email:${email}`) !== proof.accountId) return null;
+      const accountKey = `account:${proof.accountId}`;
+      const account = await store.get<AccountRecord>(accountKey);
+      if (!account || account.emailVerifiedAt || (email && account.email !== email)) return null;
+      if (!email) await store.delete(key);
+      const updated = { ...account, emailVerifiedAt: new Date().toISOString(), sessionVersion: account.sessionVersion ?? 1 };
+      await store.set(accountKey, updated);
+      return updated;
+    });
+    return verified ? this.toPublicAccount(verified) : null;
   }
 
   async createPasswordReset(emailInput: string) {
@@ -171,17 +173,7 @@ export class AccountService {
 
     const code = await verificationCode();
     const codeHash = await passwordResetCodeHash(email, code);
-    const resetId = createId("rst");
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-
-    await this.kv.set(`password-reset-code:${email}`, {
-      resetId,
-      accountId,
-      codeHash,
-      attempts: 0,
-      createdAt: new Date().toISOString(),
-      expiresAt
-    }, 15 * 60);
+    await this.issueCode(`password-reset-code:${email}`, { accountId, codeHash, resetId: createId("rst") });
 
     await sendPasswordResetEmail(this.env, email, code);
     return genericResponse;
@@ -190,38 +182,18 @@ export class AccountService {
   async verifyPasswordResetCode(emailInput: string, code: string) {
     const email = normalizeEmail(emailInput);
     const resetKey = `password-reset-code:${email}`;
-    const reset = await this.kv.get<{
-      resetId: string;
-      accountId: string;
-      codeHash: string;
-      attempts?: number;
-      expiresAt: string;
-      usedAt?: string;
-    }>(resetKey);
-
-    if (!reset?.accountId || reset.usedAt || Date.parse(reset.expiresAt) <= Date.now() || (reset.attempts ?? 0) >= 5) {
-      return null;
-    }
-
-    const validCode = reset.codeHash === await passwordResetCodeHash(email, code);
-    if (!validCode) {
-      const attempts = (reset.attempts ?? 0) + 1;
-      const ttlSeconds = Math.max(1, Math.ceil((Date.parse(reset.expiresAt) - Date.now()) / 1000));
-      await this.kv.set(resetKey, { ...reset, attempts }, ttlSeconds);
-      return null;
-    }
-
-    const token = `ck_reset_${randomSecret(32)}`;
-    const tokenHash = await sha256(token);
-    await Promise.all([
-      this.kv.set(`password-reset:${tokenHash}`, {
+    const hash = await passwordResetCodeHash(email, code);
+    return this.kv.withLock(resetKey, async (store) => {
+      const reset = await consumeCode(store, resetKey, hash);
+      if (!reset?.resetId || await store.get<string>(`account-email:${email}`) !== reset.accountId) return null;
+      const token = `ck_reset_${randomSecret(32)}`;
+      await store.set(`password-reset:${await sha256(token)}`, {
         resetId: reset.resetId,
         accountId: reset.accountId,
         createdAt: new Date().toISOString()
-      }, 10 * 60),
-      this.kv.set(resetKey, { ...reset, usedAt: new Date().toISOString() }, 1)
-    ]);
-    return token;
+      }, 10 * 60);
+      return token;
+    });
   }
 
   async resetPassword(token: string, password: string) {
@@ -230,17 +202,17 @@ export class AccountService {
     const reset = await this.kv.get<{ accountId: string; usedAt?: string }>(resetKey);
     if (!reset?.accountId || reset.usedAt) return false;
 
-    const account = await this.kv.get<AccountRecord>(`account:${reset.accountId}`);
-    if (!account) return false;
-
     const passwordHash = await hashPassword(password);
-    await this.kv.set(resetKey, { ...reset, usedAt: new Date().toISOString() }, 1);
-    await this.kv.set(`account:${account.id}`, {
-      ...account,
-      passwordHash,
-      sessionVersion: (account.sessionVersion ?? 1) + 1
+    return this.kv.withLock(resetKey, async (store) => {
+      const current = await store.get<{ accountId: string; usedAt?: string }>(resetKey);
+      if (current?.accountId !== reset.accountId || current.usedAt) return false;
+      const accountKey = `account:${reset.accountId}`;
+      const account = await store.get<AccountRecord>(accountKey);
+      if (!account) return false;
+      await store.delete(resetKey);
+      await store.set(accountKey, { ...account, passwordHash, sessionVersion: (account.sessionVersion ?? 1) + 1 });
+      return true;
     });
-    return true;
   }
 
   async get(id: string) {
@@ -312,7 +284,7 @@ export class AccountService {
       const key = hash ? await this.kv.get<ApiKeyRecord>(`api-key:${hash}`) : null;
       if (!key || key.revokedAt || key.id !== session.apiKeyId) return null;
       // Downgrade legacy key sessions too: ownerId is not proof of account login.
-      return { apiKeyId: key.id, accountId: undefined, scopes: key.scopes, createdAt: session.createdAt };
+      return { apiKeyId: key.id, accountId: undefined, quotaOwnerId: key.ownerId, scopes: key.scopes, createdAt: session.createdAt };
     }
     if (!session?.accountId) return session;
     const account = await this.kv.get<AccountRecord>(`account:${session.accountId}`);
@@ -326,15 +298,21 @@ export class AccountService {
     await this.kv.set(`dashboard-session:${sessionId}`, { revokedAt: new Date().toISOString() }, 1);
   }
 
+  private async issueCode(key: string, input: Pick<EmailChallenge, "accountId" | "codeHash" | "resetId">) {
+    await this.kv.withLock(key, async (store) => {
+      const createdAt = new Date();
+      const expiresAt = new Date(createdAt.getTime() + codeLifetimeMs);
+      await store.set(key, {
+        ...input, attempts: 0, createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString()
+      }, expiresAt);
+    });
+  }
+
   private async sendEmailVerification(account: AccountRecord) {
     const code = await verificationCode();
     const codeHash = await sha256(`contextkit-email-code-v1:${account.email}:${code}`);
 
-    await this.kv.set(`email-verification-code:${account.email}`, {
-      accountId: account.id,
-      codeHash,
-      createdAt: new Date().toISOString()
-    }, 15 * 60);
+    await this.issueCode(`email-verification-code:${account.email}`, { accountId: account.id, codeHash });
 
     await sendTransactionalEmail({
       env: this.env,

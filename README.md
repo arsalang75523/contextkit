@@ -324,6 +324,16 @@ wallet and sign-in method are displayed when available and cannot be
 changed from that form. Google, wallet and email accounts are not linked
 automatically.
 
+Email verification and password reset codes expire 15 minutes after issuance.
+Five incorrect attempts invalidate that code, not the account. Request a new
+code to try again; retries never extend the deadline.
+
+The live Playground and full demo each allow 3 runs per account per UTC day.
+All sessions and API keys owned by that account share those limits. Key
+sessions require `context:write` and do not gain account-management access.
+Production email challenges and live quotas require PostgreSQL, not a
+standalone KV binding. No schema migration is required.
+
 Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the canonical
 `CONTEXTKIT_BASE_URL`. Register the exact Google redirect URI:
 `https://contextkit.pro/api/dashboard/auth/google/callback` (replace the origin

@@ -49,7 +49,7 @@ function VerifyEmailForm() {
       body: JSON.stringify({ email, code })
     });
     if (!response.ok) {
-      setError("That code is incorrect or expired. Check the code and try again.");
+      setError("Check the code. After 5 incorrect attempts or 15 minutes, request a new one from sign in.");
       return;
     }
     setVerified(true);

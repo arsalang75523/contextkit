@@ -10,7 +10,8 @@ import { z } from "zod";
 import { AnalyticsService } from "@/services/analytics-service";
 import { ContextService } from "@/services/context-service";
 import { CryptoTopUpService } from "@/services/crypto-topup-service";
-import { AppKV } from "@/storage/app-kv";
+import { reserveLiveQuota, type LiveSurface } from "@/services/live-quota";
+import { AppKV, AtomicStorageRequired } from "@/storage/app-kv";
 import { createId } from "@/utils/id";
 import { sanitizeMessages } from "@/utils/sanitize";
 import { estimateReduction, estimateTokens } from "@/utils/tokens";
@@ -43,6 +44,9 @@ const verifyTopUpInput = z.object({
 }).strict();
 
 dashboardSessionRoutes.onError((error, c) => {
+  if (error instanceof AtomicStorageRequired) {
+    return c.json({ error: { code: "secure_storage_required", message: "This service is temporarily unavailable.", requestId: c.get("requestId") } }, 503);
+  }
   if (error instanceof GoogleCallbackError) {
     const target = error.returnTo === accountDestination(error.intent) ? undefined : error.returnTo;
     const href = accountAccessHref(error.intent, target);
@@ -334,28 +338,40 @@ dashboardSessionRoutes.post("/dashboard/create-key", zValidator("json", createAp
   return c.json({ key: result.key, apiKey: result.record }, 201);
 });
 
-dashboardSessionRoutes.post("/playground/run", zValidator("json", playgroundRunSchema), async (c) => {
+async function reserveLiveRun(c: Context<AppBindings>, surface: LiveSurface) {
   const session = await readDashboardSession(c);
   if (session?.apiKeyId && !session.scopes?.includes("context:write")) {
     return c.json({ error: { code: "insufficient_scope", message: "API key requires context:write." } }, 403);
   }
   if (!session?.accountId && !session?.apiKeyId) {
-    return c.json({ error: { code: "unauthorized", message: "Login or API-key session required to run the live playground.", requestId: c.get("requestId") } }, 401);
+    return c.json({ error: { code: "unauthorized", message: `Login or API-key session required to run the live ${surface}.`, requestId: c.get("requestId") } }, 401);
   }
 
-  const ownerId = session.accountId ?? `api-key:${session.apiKeyId}`;
-  const quota = await consumeDailyQuota(c, "playground-quota", ownerId, 3);
+  const kv = new AppKV(c.env?.CONTEXTKIT_KV);
+  const accountId = session.accountId ?? ("quotaOwnerId" in session ? session.quotaOwnerId : undefined);
+  if (!accountId || (session.apiKeyId && !await kv.get(`account:${accountId}`))) {
+    return c.json({ error: { code: "quota_account_required", message: "Sign in or use an API key owned by a dashboard account.", requestId: c.get("requestId") } }, 403);
+  }
+  const { quota, refund } = await reserveLiveQuota(kv, surface, accountId);
   if (!quota.allowed) {
+    c.header("Retry-After", String(Math.max(1, Math.ceil((Date.parse(quota.resetAt) - Date.now()) / 1000))));
     return c.json({
       error: {
-        code: "playground_daily_limit",
-        message: "Daily playground limit reached. Use Bankr-hosted x402 or direct API keys for production traffic.",
+        code: `${surface}_daily_limit`,
+        message: `Daily ${surface} limit reached. The account and its keys share 3 runs, resetting at 00:00 UTC.`,
         requestId: c.get("requestId")
       },
       quota
     }, 429);
   }
+  // Keep key-session attribution separate from account privileges and private analytics.
+  return { ownerId: session.accountId ?? `api-key:${session.apiKeyId}`, quota, refund };
+}
 
+dashboardSessionRoutes.post("/playground/run", zValidator("json", playgroundRunSchema), async (c) => {
+  const run = await reserveLiveRun(c, "playground");
+  if (run instanceof Response) return run;
+  const { quota, ownerId } = run;
   const body = c.req.valid("json");
   const request: ConversationRequest = { messages: sanitizeMessages(body.messages), mode: body.endpoint === "summarize" ? body.mode : undefined };
   const startedAt = Date.now();
@@ -364,7 +380,7 @@ dashboardSessionRoutes.post("/playground/run", zValidator("json", playgroundRunS
   try {
     result = await runPlaygroundEndpoint(service, body.endpoint, request);
   } catch (error) {
-    await releaseDailyQuota(c, "playground-quota", ownerId);
+    await run.refund();
     throw error;
   }
   const output = JSON.stringify(result);
@@ -405,26 +421,9 @@ dashboardSessionRoutes.post("/playground/run", zValidator("json", playgroundRunS
 });
 
 dashboardSessionRoutes.post("/demo/run", zValidator("json", demoRunSchema), async (c) => {
-  const session = await readDashboardSession(c);
-  if (session?.apiKeyId && !session.scopes?.includes("context:write")) {
-    return c.json({ error: { code: "insufficient_scope", message: "API key requires context:write." } }, 403);
-  }
-  if (!session?.accountId && !session?.apiKeyId) {
-    return c.json({ error: { code: "unauthorized", message: "Login or API-key session required to run the live demo.", requestId: c.get("requestId") } }, 401);
-  }
-
-  const ownerId = session.accountId ?? `api-key:${session.apiKeyId}`;
-  const quota = await consumeDailyQuota(c, "demo-quota", ownerId, 3);
-  if (!quota.allowed) {
-    return c.json({
-      error: {
-        code: "demo_daily_limit",
-        message: "Daily demo limit reached. Use Bankr-hosted x402 or the API playground for more tests.",
-        requestId: c.get("requestId")
-      },
-      quota
-    }, 429);
-  }
+  const run = await reserveLiveRun(c, "demo");
+  if (run instanceof Response) return run;
+  const { quota, ownerId } = run;
 
   const request: ConversationRequest = { messages: sanitizeMessages(c.req.valid("json").messages) };
   const startedAt = Date.now();
@@ -580,27 +579,6 @@ function topUpErrorMessage(code: string) {
   return messages[code] ?? "Credit top-up verification failed.";
 }
 
-async function consumeDailyQuota(c: Context<AppBindings>, namespace: string, ownerId: string, limit: number) {
-  const day = new Date().toISOString().slice(0, 10);
-  const key = `${namespace}:${ownerId}:${day}`;
-  const kv = new AppKV((c.env ?? {}).CONTEXTKIT_KV);
-  const used = (await kv.get<number>(key)) ?? 0;
-  if (used >= limit) {
-    return { allowed: false, used, remaining: 0, limit, resetAt: nextUtcDayIso() };
-  }
-  const next = used + 1;
-  await kv.set(key, next, 36 * 60 * 60);
-  return { allowed: true, used: next, remaining: Math.max(0, limit - next), limit, resetAt: nextUtcDayIso() };
-}
-
-async function releaseDailyQuota(c: Context<AppBindings>, namespace: string, ownerId: string) {
-  const day = new Date().toISOString().slice(0, 10);
-  const key = `${namespace}:${ownerId}:${day}`;
-  const kv = new AppKV((c.env ?? {}).CONTEXTKIT_KV);
-  const used = (await kv.get<number>(key)) ?? 0;
-  if (used > 0) await kv.set(key, used - 1, 36 * 60 * 60);
-}
-
 async function runPlaygroundEndpoint(service: ContextService, endpoint: string, request: ConversationRequest) {
   if (endpoint === "compress-context") return service.compress(request);
   if (endpoint === "handoff") return service.handoff(request);
@@ -609,11 +587,6 @@ async function runPlaygroundEndpoint(service: ContextService, endpoint: string, 
   }
   if (endpoint === "memory-enrichment") return service.memoryEnrichment(request);
   return service.summarize(request);
-}
-
-function nextUtcDayIso() {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
 }
 
 async function readDashboardSession(c: Context<AppBindings>) {

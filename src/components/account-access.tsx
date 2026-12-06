@@ -40,7 +40,7 @@ function accessErrorMessage(error: unknown) {
   switch (error.code) {
     case "invalid_login": return "That email or password is incorrect.";
     case "account_exists": return "An account already exists for this email. Use the sign-in page instead.";
-    case "invalid_verification_token": return "That code is incorrect or expired. Check the code or request a new one.";
+    case "invalid_verification_token": return "Check the code. After 5 incorrect attempts or 15 minutes, request a new one.";
     case "unauthorized":
     case "invalid_api_key": return "That API key is invalid or has been revoked.";
     case "rate_limited":

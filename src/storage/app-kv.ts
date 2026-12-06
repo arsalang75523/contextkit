@@ -8,8 +8,28 @@ const memoryKV = new Map<string, { value: StoredValue; expiresAt?: number }>();
 const incrementLocks = new Map<string, Promise<void>>();
 const localStoragePath = ".contextkit/local-kv.json";
 
+type LockedKV = Pick<AppKV, "get" | "set" | "delete">;
+
+export class AtomicStorageRequired extends Error {}
+
 export class AppKV {
+  private tx?: Pick<ReturnType<typeof db>, "select" | "insert" | "delete">;
+
   constructor(private readonly kv?: KVNamespace) {}
+
+  async withLock<T>(key: string, work: (store: LockedKV) => Promise<T>): Promise<T> {
+    if (!this.kv && hasDatabaseUrl()) {
+      return db().transaction(async (tx) => {
+        // Serialize even the first reservation, when no row exists to lock yet.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+        const store = new AppKV();
+        store.tx = tx;
+        return work(store);
+      });
+    }
+    if (process.env.NODE_ENV === "production") throw new AtomicStorageRequired("atomic_storage_required");
+    return withIncrementLock(key, () => work(this));
+  }
 
   async get<T extends StoredValue>(key: string): Promise<T | null> {
     if (this.kv) {
@@ -17,11 +37,12 @@ export class AppKV {
     }
 
     if (hasDatabaseUrl()) {
-      const [row] = await db()
+      const query = (this.tx ?? db())
         .select({ value: kvStore.value })
         .from(kvStore)
         .where(and(eq(kvStore.key, key), or(isNull(kvStore.expiresAt), gt(kvStore.expiresAt, new Date()))))
         .limit(1);
+      const [row] = await (this.tx ? query.for("update") : query);
       return row ? (row.value as T) : null;
     }
 
@@ -39,15 +60,16 @@ export class AppKV {
     return hydratedEntry.value as T;
   }
 
-  async set(key: string, value: StoredValue, ttlSeconds?: number) {
+  async set(key: string, value: StoredValue, ttl?: number | Date) {
+    const expiresAt = ttl instanceof Date ? ttl : ttl ? new Date(Date.now() + ttl * 1000) : null;
     if (this.kv) {
+      const ttlSeconds = ttl instanceof Date ? Math.max(1, Math.ceil((ttl.getTime() - Date.now()) / 1000)) : ttl;
       await this.kv.put(key, JSON.stringify(value), ttlSeconds ? { expirationTtl: ttlSeconds } : undefined);
       return;
     }
 
     if (hasDatabaseUrl()) {
-      const expiresAt = ttlSeconds ? new Date(Date.now() + ttlSeconds * 1000) : null;
-      await db()
+      await (this.tx ?? db())
         .insert(kvStore)
         .values({ key, value, expiresAt, updatedAt: new Date() })
         .onConflictDoUpdate({
@@ -63,7 +85,7 @@ export class AppKV {
 
     memoryKV.set(key, {
       value,
-      expiresAt: ttlSeconds ? Date.now() + ttlSeconds * 1000 : undefined
+      expiresAt: expiresAt?.getTime()
     });
     await persistLocalKV();
   }
@@ -130,7 +152,7 @@ export class AppKV {
     }
 
     if (hasDatabaseUrl()) {
-      await db().delete(kvStore).where(eq(kvStore.key, key));
+      await (this.tx ?? db()).delete(kvStore).where(eq(kvStore.key, key));
       return;
     }
 

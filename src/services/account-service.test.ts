@@ -6,6 +6,7 @@ import { resetPasswordSchema } from "@/types/api";
 function memoryNamespace() {
   const values = new Map<string, { value: string; expiresAt?: number }>();
   return {
+    async delete(key: string) { values.delete(key); },
     async get(key: string, type?: string) {
       const entry = values.get(key);
       if (!entry || (entry.expiresAt && entry.expiresAt <= Date.now())) return null;
@@ -51,18 +52,45 @@ test("password recovery sends a code and replaces the password through a one-tim
     assert.doesNotMatch(resetEmail?.html ?? "", /href=/i, "Recovery email must contain a code, not a reset link.");
     const resetCode = extractCode(resetEmail?.html);
 
-    assert.equal(await service.verifyPasswordResetCode(email, "999999"), null);
-    const resetToken = await service.verifyPasswordResetCode(email, resetCode);
+    assert.equal(await service.verifyPasswordResetCode(email, resetCode === "999999" ? "000000" : "999999"), null);
+    const tokens = await Promise.all([service.verifyPasswordResetCode(email, resetCode), service.verifyPasswordResetCode(email, resetCode)]);
+    assert.equal(tokens.filter(Boolean).length, 1);
+    const resetToken = tokens.find(Boolean);
     assert.match(resetToken ?? "", /^ck_reset_/);
     assert.equal(await service.verifyPasswordResetCode(email, resetCode), null, "Recovery codes must be single-use.");
 
-    assert.equal(await service.resetPassword(resetToken ?? "", newPassword), true);
+    const results = await Promise.all([service.resetPassword(resetToken!, newPassword), service.resetPassword(resetToken!, newPassword)]);
+    assert.equal(results.filter(Boolean).length, 1);
     assert.equal(await service.resetPassword(resetToken ?? "", newPassword), false, "Reset challenges must be single-use.");
     assert.equal(await service.login(email, oldPassword), null);
     assert.equal((await service.login(email, newPassword))?.email, email);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("five wrong guesses invalidate only this code; resend issues a usable replacement", async (t) => {
+  let code = "";
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) => {
+    code = extractCode(JSON.parse(String(init.body)).html);
+    return Response.json({ id: "email_test" });
+  });
+  const env = { CONTEXTKIT_KV: memoryNamespace(), RESEND_API_KEY: "re_test", CONTEXTKIT_EMAIL_FROM: "verify@example.com" };
+  const service = new AccountService(env);
+  const email = "lockout@example.com";
+  const signup = { email, password: "example-password-12345", name: "Test" };
+  const signups = await Promise.allSettled([service.signup(signup), service.signup(signup)]);
+  assert.equal(signups.filter(s => s.status === "fulfilled").length, 1);
+  const incorrect = () => code === "000000" ? "999999" : "000000";
+  await Promise.all(Array.from({ length: 5 }, () => service.verifyEmail({ email, code: incorrect() })));
+  assert.equal(await service.verifyEmail({ email, code }), null);
+  await service.resendVerification(email);
+  await Promise.all(Array.from({ length: 4 }, () => service.verifyEmail({ email, code: incorrect() })));
+  assert.equal((await service.verifyEmail({ email, code }))?.email, email);
+  assert.equal(await service.verifyEmail({ email, code }), null);
+  await service.createPasswordReset(email);
+  await Promise.all(Array.from({ length: 5 }, () => service.verifyPasswordResetCode(email, incorrect())));
+  assert.equal(await service.verifyPasswordResetCode(email, code), null);
 });
 
 test("password reset confirmation must match", () => {
