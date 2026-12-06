@@ -143,10 +143,11 @@ test("the compiler repairs a malformed answer once even when both models are the
   assert.doesNotMatch(JSON.stringify(calls[1].messages), /partial-only/);
 });
 
-test("compile cancels slow inference at its shared deadline instead of retrying", async (t) => {
+test("compile with the same model keeps the whole budget and reports the terminal deadline without retrying", async (t) => {
   const timer = new AbortController();
   const timeout = AbortSignal.timeout.bind(AbortSignal);
-  t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 25_000 ? timer.signal : timeout(ms));
+  const signals = t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 25_000 ? timer.signal : timeout(ms));
+  const warnings = t.mock.method(console, "warn", () => {});
   const fetcher = t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
     assert.equal(init?.signal, timer.signal);
     timer.abort();
@@ -156,10 +157,43 @@ test("compile cancels slow inference at its shared deadline instead of retrying"
   const result = await app.request("/api/internal/experience/consider", {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ messages: [...messages, { role: "assistant", content: "No actions taken." }] })
-  }, { ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: token });
+  }, { ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: token, BANKR_LLM_MODEL: "one", BANKR_SKILL_LLM_MODEL: "one" });
   assert.equal(result.status, 504);
   assert.equal((await result.json() as { error: { code: string } }).error.code, "llm_timeout");
   assert.equal(fetcher.mock.callCount(), 1);
+  assert.ok(!signals.mock.calls.some(call => call.arguments[0] === 13_000));
+  const entry = JSON.parse(String(warnings.mock.calls[0]?.arguments[0]));
+  assert.equal(entry.reason, "inference_deadline");
+  assert.deepEqual([entry.attempt, entry.model], [1, "one"]);
+  assert.ok(Number.isSafeInteger(entry.elapsedMs));
+});
+
+test("a late answer from a preempted primary cannot become a draft or shape the fallback prompt", async (t) => {
+  const primary = new AbortController(), overall = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 13_000 ? primary.signal : ms === 25_000 ? overall.signal : timeout(ms));
+  const warnings = t.mock.method(console, "warn", () => {});
+  const calls: Array<{ model: string; max_tokens: number; messages: unknown }> = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    calls.push(JSON.parse(String(init?.body)));
+    if (calls.length === 1) {
+      primary.abort();
+      assert.equal(init?.signal?.aborted, true);
+      return reply('{"save":true,"private":"stale-output"}');
+    }
+    assert.equal(init?.signal, overall.signal);
+    assert.equal(init?.signal?.aborted, false);
+    return reply('{"save":false,"confidence":0}');
+  });
+  const result = await new BankrLlmClient({ env: fixture }).generateJsonFromPrompt("skill-compile", messages, {
+    model: "primary", fallbackModel: "fallback", timeoutMs: 25_000, firstAttemptTimeoutMs: 13_000
+  });
+  assert.deepEqual(result, { save: false, confidence: 0 });
+  assert.deepEqual(calls.map(c => c.model), ["primary", "fallback"]);
+  assert.deepEqual(calls[1].messages, messages);
+  assert.equal(calls[0].max_tokens, calls[1].max_tokens);
+  assert.equal(JSON.parse(String(warnings.mock.calls[0]?.arguments[0])).reason, "primary_model_deadline");
+  assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(call => call.arguments)), /stale-output/);
 });
 
 test("a refusal or an insufficient retry window does not spend another inference attempt", async (t) => {

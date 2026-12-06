@@ -193,7 +193,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
     CONTEXTKIT_KV: kv, CONTEXTKIT_INTERNAL_TOKEN: internalSecret,
     CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY: `0x${"01".repeat(32)}`,
     BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1",
-    BANKR_LLM_MODEL: "compiler", BANKR_SKILL_LLM_MODEL: "compiler"
+    BANKR_LLM_MODEL: "fallback", BANKR_SKILL_LLM_MODEL: "compiler"
   };
   for (const [name, value] of Object.entries({
     CONTEXTKIT_INTERNAL_TOKEN: internalSecret, CONTEXTKIT_BACKEND_URL: "https://backend.test"
@@ -214,11 +214,30 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   ];
   let truncations = 0;
   let challenges = 0, signedInvocations = 0, callbacks = 0;
+  let stall: "none" | "primary" | "both" = "none";
+  const stalledPathModels: string[] = [];
+  const timers = new Map<number, AbortController>();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    if (ms !== 25_000 && ms !== 13_000) return timeout(ms);
+    const controller = new AbortController();
+    timers.set(ms, controller);
+    return controller.signal;
+  });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (url.origin === "https://llm.test") {
       assert.equal(url.pathname, "/v1/chat/completions");
+      if (stall !== "none") {
+        const { model } = await request.json() as { model: string };
+        stalledPathModels.push(model);
+        if (model === "compiler" || stall === "both") {
+          timers.get(model === "compiler" ? 13_000 : 25_000)!.abort();
+          assert.equal(request.signal.aborted, true);
+          throw request.signal.reason;
+        }
+      }
       if (truncations > 0) {
         truncations--;
         return Response.json({ choices: [{ finish_reason: "length", message: { content: '{"save":true}' } }] });
@@ -278,24 +297,25 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   const transportRequestId = "req_0000000000000000000000aa";
   const handle = app.fetch;
   t.mock.method(app, "fetch", (request: Request) => handle(request, env));
-  const mcp = createContextKitMcpServer({ apiKey: key, transportRequestId });
-  const client = new Client({ name: "offline-compile", version: "1" });
-  const [c, s] = InMemoryTransport.createLinkedPair();
-  await mcp.connect(s);
-  await client.connect(c);
-  t.after(async () => { await client.close(); await mcp.close(); });
-  const compile = async () => {
-    const res = await client.callTool({ name: "contextkit_skill_compile", arguments: { autoSave: true, messages: [
-      { role: "user", content: "Normalize export headers without changing the original CSV data." },
-      { role: "assistant", content: "I normalized column names in a copy and compared row counts to the original." },
-      { role: "tool", content: "CSV comparison passed: all 37 input rows matched." }
-    ] } });
+  const evidenceInput = { autoSave: true, messages: [
+    { role: "user", content: "Normalize export headers without changing the original CSV data." },
+    { role: "assistant", content: "I normalized column names in a copy and compared row counts to the original." },
+    { role: "tool", content: "CSV comparison passed: all 37 input rows matched." }
+  ] };
+  const compile = async (requestId: string) => {
+    const mcp = createContextKitMcpServer({ apiKey: key, transportRequestId: requestId });
+    const client = new Client({ name: "offline-compile", version: "1" });
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await mcp.connect(s);
+    await client.connect(c);
+    t.after(async () => { await client.close(); await mcp.close(); });
+    const res = await client.callTool({ name: "contextkit_skill_compile", arguments: evidenceInput });
     const [part] = res.content as Array<{ type: string; text?: string }>;
     assert.ok(part?.type === "text" && typeof part.text === "string");
     return { isError: res.isError, body: JSON.parse(part.text) };
   };
   truncations = 2;
-  const truncated = await compile();
+  const truncated = await compile(transportRequestId);
   assert.equal(truncated.isError, true);
   assert.equal(truncated.body.httpStatus, 502);
   assert.equal(truncated.body.code, "llm_invalid_response");
@@ -313,7 +333,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 
   truncations = 1;
-  answers.push(JSON.stringify({
+  const validDraft = JSON.stringify({
     save: true, confidence: 0.95, reason: "CSV row counts and values were verified.",
     e: { request: "Normalize export headers without changing the rows.", method: "Normalize headers on a copy and compare rows.",
       outcome: "All thirty seven input rows remained equal.", lesson: "Compare records before replacing the original export." },
@@ -326,8 +346,10 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
       avoid: ["Never overwrite the only copy."], rollback: ["Discard only the generated copy."], tags: ["csv", "data"],
       tests: [["row parity", "export.csv with 37 rows", "All 37 rows match", "Counts and values match",
         "Run CSV comparison on export.csv", "CSV comparison passed: all 37 input rows matched.", "test-log", 0, true]] }
-  }));
-  const success = await compile();
+  });
+  answers.push(validDraft);
+  const repairedId = "req_0000000000000000000000ab";
+  const success = await compile(repairedId);
   assert.ok(!success.isError);
   assert.equal(success.body.shouldSave, true);
   assert.equal(success.body.experience.visibility, "private");
@@ -336,7 +358,37 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.deepEqual([challenges, signedInvocations, callbacks, truncations, answers.length], [4, 4, 4, 0, 0]);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1);
   assert.equal(await credits.balance(ownerId), 0.42);
-  assert.equal((await credits.events(ownerId)).filter(e => e.requestId === transportRequestId).length, 2);
+  assert.deepEqual((await credits.events(ownerId)).filter(e => e.requestId === repairedId).map(e => e.amountUsd), [-0.29]);
+
+  stall = "both";
+  const timedOut = await app.request("/api/skills/compile", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(evidenceInput)
+  }, env);
+  assert.equal(timedOut.status, 504);
+  const timeoutBody = await timedOut.json() as { error: { code: string; reason: string } };
+  assert.deepEqual([timeoutBody.error.code, timeoutBody.error.reason], ["llm_timeout", "inference_deadline"]);
+  assert.deepEqual(stalledPathModels, ["compiler", "fallback"]);
+  assert.deepEqual([challenges, signedInvocations, callbacks], [5, 5, 5]);
+  assert.equal(timedOut.headers.get("X-ContextKit-Credit-Charged"), "0");
+  const timeoutEvents = (await credits.events(ownerId)).filter(e => e.requestId === timedOut.headers.get("X-Request-Id"));
+  assert.deepEqual(timeoutEvents.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
+  assert.equal(await credits.balance(ownerId), 0.42);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1, "neither timed-out attempt saved another draft");
+
+  stall = "primary";
+  answers.push(validDraft);
+  const fallbackId = "req_0000000000000000000000ac";
+  const recovered = await compile(fallbackId);
+  assert.ok(!recovered.isError);
+  assert.equal(recovered.body.shouldSave, true);
+  assert.equal(recovered.body.experience.visibility, "private");
+  assert.notEqual(recovered.body.experience.id, success.body.experience.id);
+  assert.deepEqual(stalledPathModels.slice(2), ["compiler", "fallback"]);
+  assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [6, 6, 6, 0]);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 2);
+  assert.equal(await credits.balance(ownerId), 0.13);
+  assert.deepEqual((await credits.events(ownerId)).filter(e => e.requestId === fallbackId).map(e => e.amountUsd), [-0.29]);
 });
 
 function memoryNamespace() {

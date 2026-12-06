@@ -36,7 +36,7 @@ has_rows=no
 docker compose logs --no-color --no-log-prefix --since 168h app |
   docker compose exec -T app node -e '
 const ids = new Set(process.argv[1].split("\n"));
-const reasons = new Set(["invalid_gateway_json","missing_model_content","truncated_model_output","invalid_model_json","invalid_output_shape","model_refused","inference_deadline","gateway_error","transport_error"]);
+const reasons = new Set(["invalid_gateway_json","missing_model_content","truncated_model_output","invalid_model_json","invalid_output_shape","model_refused","primary_model_deadline","inference_deadline","gateway_error","transport_error"]);
 const models = new Set(["claude-sonnet-4.6","gemini-3.8-flash"]);
 const input = require("node:readline").createInterface({input: process.stdin});
 let matched = false;
@@ -47,7 +47,7 @@ input.on("line", line => {
   const safe = {};
   for (const k of ["requestId","transportRequestId","upstreamRequestId"])
     if (typeof e[k] === "string" && /^req_[a-f0-9]{24}$/.test(e[k])) safe[k] = e[k];
-  for (const k of ["attempt","maxTokens","status","upstreamStatus"])
+  for (const k of ["attempt","maxTokens","status","upstreamStatus","elapsedMs"])
     if (Number.isSafeInteger(e[k])) safe[k] = e[k];
   if (typeof e.time === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(e.time)) safe.utc = e.time;
   if (models.has(e.model)) safe.model = e.model;

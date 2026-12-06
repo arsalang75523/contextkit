@@ -159,6 +159,13 @@ and recreate the app container to switch models; this does not change endpoint p
 When source evidence is present, compile requests allow 2,048 output tokens. Only a completion
 explicitly cut short by the model's output limit can use a 3,072-token retry within the same
 25-second deadline. Requests without evidence candidates stay capped at 1,200 tokens per attempt.
+Bankr Cloud has a [30-second handler limit](https://docs.bankr.bot/x402-cloud/examples/). If the
+primary and fallback models differ, ContextKit stops waiting for the primary after 13 seconds,
+leaving roughly 12 seconds for the fallback. A single configured model keeps the whole window.
+This is sequential failover inside one purchase, not a second paid endpoint call. Cancellation
+does not guarantee the inference provider waived its own usage charges. The trace distinguishes
+`primary_model_deadline` (switched away from the first model if time allowed) from
+`inference_deadline` (the compile ran out of inference time).
 The model references numbered source excerpts; ContextKit reattaches and verifies the original
 text before saving. Partial completions are never used as a draft.
 A completed evaluation with insufficient evidence returns `200` and `shouldSave: false`. In contrast,

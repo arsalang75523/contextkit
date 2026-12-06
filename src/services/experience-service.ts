@@ -1057,6 +1057,7 @@ export class ExperienceService {
       maxTokensAfterTruncation: evidenceCandidates.length ? 3_072 : 1_200,
       attempts: 2,
       timeoutMs: 25_000,
+      firstAttemptTimeoutMs: 13_000,
       accept: value => typeof (value.shouldSave ?? value.save) === "boolean" &&
         typeof value.confidence === "number" && value.confidence >= 0 && value.confidence <= 1
     });

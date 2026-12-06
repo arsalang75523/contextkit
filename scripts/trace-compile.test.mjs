@@ -26,12 +26,16 @@ test("compile trace joins both IDs and exports only allowlisted failure metadata
   const rows = `callback|2026-12-06 10:00:00+00|${outer}|${inner}|\ncredit|2026-12-06 10:00:01+00|refund|0.29|502`;
   const result = trace(outer, rows, [
     { requestId: unrelated, status: 500 },
+    { requestId: inner, attempt: 1, reason: "primary_model_deadline", elapsedMs: 13003, model: "claude-sonnet-4.6", prompt: "private-fixture" },
+    { requestId: inner, attempt: 2, reason: "inference_deadline", elapsedMs: 25001, model: "gemini-3.8-flash" },
     { requestId: inner, status: 502, reason: "truncated_model_output", model: "claude-sonnet-4.6", message: "private-fixture" },
     { requestId: outer, error: "Failed query: private-fixture", reason: "private-fixture", model: "private-fixture" }
   ]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /refund\|0\.29\|502/);
   assert.match(result.stdout, /"reason":"truncated_model_output"/);
+  assert.match(result.stdout, /"elapsedMs":13003.*"reason":"primary_model_deadline"/);
+  assert.match(result.stdout, /"elapsedMs":25001.*"reason":"inference_deadline"/);
   assert.match(result.stdout, /"reason":"database_error"/);
   assert.doesNotMatch(result.stdout, /private-fixture/);
   assert.ok(!result.stdout.includes(unrelated));

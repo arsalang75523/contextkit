@@ -12,6 +12,7 @@ type GenerationOptions = {
   maxTokensAfterTruncation?: number;
   attempts?: number;
   timeoutMs?: number;
+  firstAttemptTimeoutMs?: number;
   accept?: (value: JsonObject) => boolean;
 };
 
@@ -75,13 +76,21 @@ export class BankrLlmClient {
 
     let lastError: unknown;
     const firstModel = options.model ?? env.bankrLlmModel;
-    const deadline = performance.now() + (options.timeoutMs ?? Infinity);
-    const signal = options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
+    const started = performance.now();
+    const deadline = started + (options.timeoutMs ?? Infinity);
+    const shared = options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
     const attempts = Math.max(1, Math.min(options.attempts ?? 2, 2));
+    // Only preempt a primary if a different model has enough time to finish.
+    const primaryBudget = options.firstAttemptTimeoutMs ?? 0;
+    const reserveFallback = attempts > 1 && options.fallbackModel && options.fallbackModel !== firstModel &&
+      primaryBudget > 0 && options.timeoutMs !== undefined && options.timeoutMs - primaryBudget >= minRetryWindowMs;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      if (signal?.aborted) throw new BankrLlmTimeoutError();
+      if (shared?.aborted || performance.now() >= deadline) throw new BankrLlmTimeoutError();
       if (attempt > 1 && deadline - performance.now() < minRetryWindowMs) break;
       const model = attempt === 1 ? firstModel : options.fallbackModel ?? firstModel;
+      const split = attempt === 1 && reserveFallback;
+      const signal = split && shared ? AbortSignal.any([shared, AbortSignal.timeout(primaryBudget)]) : shared;
+      const cutoff = split ? started + primaryBudget : deadline;
       const truncated = lastError instanceof BankrLlmOutputError && lastError.reason === "truncated_model_output";
       const baseCap = options.maxTokens ?? defaultMaxTokens;
       const maxTokens = truncated ? options.maxTokensAfterTruncation ?? baseCap : baseCap;
@@ -108,24 +117,28 @@ export class BankrLlmClient {
         }
 
         const output = await readBankrJson(response);
-        if (signal?.aborted) throw new BankrLlmTimeoutError();
+        if (signal?.aborted || performance.now() >= cutoff) throw new BankrLlmTimeoutError();
         if (options.accept && !options.accept(output)) throw new BankrLlmOutputError("invalid_output_shape");
         return output;
       } catch (error) {
-        if (signal?.aborted) throw new BankrLlmTimeoutError();
+        const now = performance.now();
+        const expired = shared?.aborted || now >= deadline;
+        const preempted = split && (signal?.aborted || now >= cutoff);
         if (error instanceof BankrLlmOutputError && error.reason === "model_refused") throw error;
         if (error instanceof BankrLlmGatewayError && isNonRetryable(error.upstreamStatus)) {
           const canSwitchModel = attempt < attempts && options.fallbackModel && options.fallbackModel !== model &&
             [400, 404, 422].includes(error.upstreamStatus);
           if (!canSwitchModel) throw error;
         }
-        lastError = error;
+        lastError = expired || preempted ? new BankrLlmTimeoutError() : error;
         log("warn", "Bankr LLM JSON generation attempt failed", {
-          endpoint, model, attempt, maxTokens,
+          endpoint, model, attempt, maxTokens, elapsedMs: Math.round(now - started),
           requestId: /^req_[a-f0-9]{24}$/.test(this.context?.requestId ?? "") ? this.context?.requestId : undefined,
-          reason: error instanceof BankrLlmOutputError ? error.reason : error instanceof BankrLlmGatewayError ? "gateway_error" : "transport_error",
+          reason: expired ? "inference_deadline" : preempted ? "primary_model_deadline" :
+            error instanceof BankrLlmOutputError ? error.reason : error instanceof BankrLlmGatewayError ? "gateway_error" : "transport_error",
           upstreamStatus: error instanceof BankrLlmGatewayError ? error.upstreamStatus : undefined
         });
+        if (expired) throw lastError;
       }
     }
 
