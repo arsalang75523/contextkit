@@ -138,6 +138,7 @@ test("the compiler repairs a malformed answer once even when both models are the
   const result = await service.consider({ messages: [...messages], minConfidence: 0.72, autoSave: true, priceUsd: 0.99 }, { ownerId: "fixture" });
   assert.equal(result.shouldSave, false);
   assert.deepEqual(calls.map(x => [x.model, x.max_tokens]), [["one", 1200], ["one", 1200]]);
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content).evidenceCandidates, [], "a $500 budget is not an observed HTTP status");
   assert.match(calls[1].messages.at(-1)!.content, /previous response was malformed/);
   assert.doesNotMatch(JSON.stringify(calls[1].messages), /partial-only/);
 });

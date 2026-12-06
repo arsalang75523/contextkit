@@ -77,6 +77,7 @@ export type ExperienceRecord = {
 
 export type ExperienceInputContext = {
   ownerId: string;
+  requestId?: string;
   messages?: ConversationMessage[];
   contextMetadata?: Record<string, unknown>;
 };
@@ -788,7 +789,7 @@ export class ExperienceService {
 
   async consider(input: ExperienceConsiderInput, context: ExperienceInputContext) {
     const messages = context.messages ?? input.messages ?? [];
-    const candidate = await this.generateCandidate(messages, input.minConfidence);
+    const candidate = await this.generateCandidate(messages, input.minConfidence, context.requestId);
     const shouldSave = Boolean(candidate.shouldSave) && candidate.confidence >= input.minConfidence;
 
     if (!shouldSave) {
@@ -983,8 +984,8 @@ export class ExperienceService {
     };
   }
 
-  private async generateCandidate(messages: ConversationMessage[], minConfidence: number) {
-    const llm = new BankrLlmClient({ env: this.env });
+  private async generateCandidate(messages: ConversationMessage[], minConfidence: number, requestId?: string) {
+    const llm = new BankrLlmClient({ env: this.env, requestId });
     const evidenceCandidates = sourceEvidenceCandidates(messages);
     const prompt = [
       {
@@ -998,14 +999,14 @@ export class ExperienceService {
           "Remove names, private paths/domains/IDs, credentials, secrets, and environment-specific values; parameterize necessary values.",
           "Require exactly 3 concise executable steps, 1 verification, 1 failure response, 1 safety boundary, and 1 rollback.",
           "Return 1-3 tests that were actually executed in the conversation; never invent hypothetical tests or results.",
-          "Use only exact excerpts from evidenceCandidates for test evidence. Each test needs a concrete input, expected outcome, success criterion, executed method, observed outcome, PASS=true, hard evidence type (command-output, test-log, http-response, or artifact), and an exact source excerpt.",
+          "Each test needs a concrete input, expected outcome, success criterion, executed method, observed outcome, PASS=true, hard evidence type (command-output, test-log, http-response, or artifact), and a numeric ref from evidenceCandidates. Choose the entry that proves this specific test; do not copy its log text. ref is not the message index.",
           "Concrete technical shorthand is valid when exact: npm test, pytest -q, GET /api/health, HTTP 200, exit code 0, and 3 passed. Never replace these with vague labels such as input, output, test, success, or it works.",
           "When evidenceCandidates contains at least three independent passing results, return exactly three tests using three distinct excerpts. Otherwise return only the grounded tests available; the draft must remain private.",
           "Never treat a claim like 'it works', future plan, generic status sentence, or model-authored assertion as test evidence.",
           "Use distinct evidence excerpts for independent tests. If no executed passing test evidence exists, set save=false.",
           "Reject greetings, trivial requests, placeholders, plans, brainstorms, incomplete attempts, generic notes, pure summaries, one-off private project details, private data, or invented evidence.",
           "A reusable skill needs concrete prerequisites, inputs, outputs, exactly 3 distinct executable steps, verification, failure handling, a safety boundary, rollback, and at least 2 tags.",
-          "Keep the full JSON below 1100 tokens. JSON-escape quotes, backslashes, and control characters in evidence; its decoded text must match the source.",
+          "Use a short phrase per field. Do not repeat transcripts, logs, or the response schema. Use concise observed results and let the server attach the exact evidence via ref.",
           `Set save=true only when confidence >= ${minConfidence} and the evidence is sufficient. Otherwise return only save=false, numeric confidence, and a short reason.`
         ].join(" ")
       },
@@ -1038,7 +1039,7 @@ export class ExperienceService {
               rollback: ["safe rollback"],
               tags: ["string"],
               tests: [
-                ["name", "concrete input", "expected outcome", "success criterion", "test method", "observed outcome", "command-output|test-log|http-response|artifact|assertion", "verbatim source excerpt", true]
+                ["name", "concrete input", "expected outcome", "success criterion", "test method", "observed outcome", "command-output|test-log|http-response|artifact", 0, true]
               ]
             }
           },
@@ -1052,14 +1053,15 @@ export class ExperienceService {
     const output = await llm.generateJsonFromPrompt("skill-compile", prompt, {
       model: env.bankrSkillLlmModel,
       fallbackModel: env.bankrLlmModel,
-      maxTokens: 1_200,
+      maxTokens: evidenceCandidates.length ? 2_048 : 1_200,
+      maxTokensAfterTruncation: evidenceCandidates.length ? 3_072 : 1_200,
       attempts: 2,
       timeoutMs: 25_000,
       accept: value => typeof (value.shouldSave ?? value.save) === "boolean" &&
         typeof value.confidence === "number" && value.confidence >= 0 && value.confidence <= 1
     });
 
-    return normalizeCandidate(output, messages);
+    return normalizeCandidate(output, messages, evidenceCandidates);
   }
 
   private async recordsFromIndex(prefix: string) {
@@ -1197,7 +1199,7 @@ function normalizeExperience(input: ExperienceSaveInput | ExperiencePublishInput
   };
 }
 
-function normalizeCandidate(output: Record<string, unknown>, messages: ConversationMessage[]) {
+function normalizeCandidate(output: Record<string, unknown>, messages: ConversationMessage[], candidates: ReturnType<typeof sourceEvidenceCandidates>) {
   const evidence = objectValue(output.requiredEvidence ?? output.e);
   const experience = objectValue(output.experience);
   const rawSkill = objectValue(output.skill ?? output.s);
@@ -1207,7 +1209,7 @@ function normalizeCandidate(output: Record<string, unknown>, messages: Conversat
     outcome: redactSensitive(cleanText(String(evidence.outcome ?? ""))),
     reusableLesson: redactSensitive(cleanText(String(evidence.reusableLesson ?? evidence.lesson ?? "")))
   };
-  const skill = groundSkillTestEvidence(normalizeSkill(rawSkill as VerifiedSkillInput, requiredEvidence), messages);
+  const skill = groundSkillTestEvidence(normalizeSkill(rawSkill, requiredEvidence, candidates), messages);
   const content = redactSensitive(cleanText(String(experience.content ?? requiredEvidence.agentMethod)));
   const lesson = redactSensitive(cleanText(String(experience.lesson ?? requiredEvidence.reusableLesson)));
   const outcome = redactSensitive(cleanText(String(experience.outcome ?? requiredEvidence.outcome)));
@@ -1246,8 +1248,13 @@ function normalizeCandidate(output: Record<string, unknown>, messages: Conversat
   };
 }
 
-function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"]): VerifiedSkillDraft {
+function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"], candidates?: readonly { excerpt: string }[]): VerifiedSkillDraft {
   const value = objectValue(input);
+  const evidenceExcerpt = (ref: unknown) => {
+    const text = typeof ref === "number" && Number.isSafeInteger(ref) && ref >= 0
+      ? candidates?.[ref]?.excerpt : typeof ref === "string" ? ref : undefined;
+    return redactSensitive(cleanText(text ?? "")).slice(0, 1_200);
+  };
   const rawEcosystem = normalizeTag(String(value.ecosystem ?? value.eco ?? "general"));
   const ecosystem = (rawEcosystem || "general") as PublicSkillEcosystem;
   const name = normalizeTag(String(value.name ?? "reusable-agent-workflow")) || "reusable-agent-workflow";
@@ -1265,7 +1272,7 @@ function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"]
           testMethod: redactSensitive(cleanText(String(item[4] ?? ""))).slice(0, 1_200),
           observedOutcome: redactSensitive(cleanText(String(item[5] ?? ""))).slice(0, 1_200),
           evidenceType: normalizeEvidenceType(item[6]),
-          evidenceExcerpt: redactSensitive(cleanText(String(item[7] ?? ""))).slice(0, 1_200),
+          evidenceExcerpt: evidenceExcerpt(item[7]),
           passed: booleanValue(item[8]),
           evidenceVerified: Boolean(item[9]),
           sourceMessageIndex: numberValue(item[10])
@@ -1283,7 +1290,7 @@ function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"]
         testMethod: redactSensitive(cleanText(String(test.testMethod ?? test.method ?? test.command ?? test.executed ?? ""))).slice(0, 1_200),
         observedOutcome: redactSensitive(cleanText(String(test.observedOutcome ?? test.observed ?? test.actualOutcome ?? test.result ?? ""))).slice(0, 1_200),
         evidenceType: normalizeEvidenceType(test.evidenceType ?? test.type),
-        evidenceExcerpt: redactSensitive(cleanText(String(test.evidenceExcerpt ?? test.evidence ?? test.excerpt ?? test.outputExcerpt ?? ""))).slice(0, 1_200),
+        evidenceExcerpt: evidenceExcerpt(test.evidenceRef ?? test.evidenceExcerpt ?? test.evidence ?? test.excerpt ?? test.outputExcerpt),
         passed: booleanValue(test.passed ?? test.pass ?? test.status),
         evidenceVerified: Boolean(test.evidenceVerified),
         sourceMessageIndex: numberValue(test.sourceMessageIndex)
@@ -1341,7 +1348,7 @@ function groundSkillTestEvidence(skill: VerifiedSkillDraft, messages: Conversati
 function sourceEvidenceCandidates(messages: ConversationMessage[]) {
   const candidates: Array<{ sourceMessageIndex: number; excerpt: string }> = [];
   const seen = new Set<string>();
-  const observedResult = /(?:\b(?:pass(?:ed)?|fail(?:ed)?|success(?:ful(?:ly)?)?|completed?|returned?|responded?|status|exit code|created?|generated?|matched?|verified?|built|compiled|deployed|unchanged)\b|http\s*\/?\d*(?:\.\d+)?\s*[1-5]\d\d|\b[1-5]\d\d\b|^[✓✔])/i;
+  const observedResult = /(?:\b(?:pass(?:ed)?|fail(?:ed)?|success(?:ful(?:ly)?)?|completed?|returned?|responded?|status|exit code|created?|generated?|matched?|verified?|built|compiled|deployed|unchanged)\b|http\s*\/?\d*(?:\.\d+)?\s*[1-5]\d\d|^[1-5]\d\d$|^[✓✔])/i;
   const speculative = /\b(?:should|would|will|expected to|planned to|not yet|pending)\b/i;
 
   messages.forEach((message, sourceMessageIndex) => {
@@ -1360,7 +1367,7 @@ function sourceEvidenceCandidates(messages: ConversationMessage[]) {
     }
   });
 
-  return candidates.slice(-24);
+  return candidates.slice(-24).map((candidate, ref) => ({ ref, ...candidate }));
 }
 
 function assertMeaningfulExperience(record: Pick<ExperienceRecord, "content" | "lesson" | "summary" | "task" | "outcome" | "constraints" | "decisions" | "tags" | "skill">) {

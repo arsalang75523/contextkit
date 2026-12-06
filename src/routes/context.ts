@@ -659,9 +659,11 @@ function skillBundleContext(c: Context<AppBindings>, body: SkillBundlePushInput)
 
 async function resolveExperienceConsiderContext(c: Context<AppBindings>, body: ExperienceConsiderInput) {
   const ownerId = accountOwnerId(c) ?? "bankr-hosted";
+  const requestId = c.get("requestId");
   if (!body.contextId) {
     return {
       ownerId,
+      requestId,
       messages: sanitizeMessages(body.messages ?? []),
       contextMetadata: body.metadata
     };
@@ -674,6 +676,7 @@ async function resolveExperienceConsiderContext(c: Context<AppBindings>, body: E
 
   return {
     ownerId,
+    requestId,
     messages: sanitizeMessages(body.messages ?? stored.messages),
     contextMetadata: {
       ...(stored.metadata ?? {}),

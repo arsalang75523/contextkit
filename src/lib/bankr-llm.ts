@@ -9,6 +9,7 @@ type GenerationOptions = {
   model?: string;
   fallbackModel?: string;
   maxTokens?: number;
+  maxTokensAfterTruncation?: number;
   attempts?: number;
   timeoutMs?: number;
   accept?: (value: JsonObject) => boolean;
@@ -38,7 +39,7 @@ export class BankrLlmGatewayError extends Error {
 }
 
 export class BankrLlmClient {
-  constructor(private readonly context?: { env?: Record<string, unknown> }) {}
+  constructor(private readonly context?: { env?: Record<string, unknown>; requestId?: string }) {}
 
   async generateJson(endpoint: ContextEndpoint, messages: ConversationMessage[], mode?: string): Promise<JsonObject> {
     return this.generateJsonFromPrompt(endpoint, buildContextPrompt(endpoint, messages, mode), {
@@ -81,6 +82,9 @@ export class BankrLlmClient {
       if (signal?.aborted) throw new BankrLlmTimeoutError();
       if (attempt > 1 && deadline - performance.now() < minRetryWindowMs) break;
       const model = attempt === 1 ? firstModel : options.fallbackModel ?? firstModel;
+      const truncated = lastError instanceof BankrLlmOutputError && lastError.reason === "truncated_model_output";
+      const baseCap = options.maxTokens ?? defaultMaxTokens;
+      const maxTokens = truncated ? options.maxTokensAfterTruncation ?? baseCap : baseCap;
       try {
         const response = await fetch(`${env.bankrLlmBaseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
@@ -94,8 +98,8 @@ export class BankrLlmClient {
             temperature: 0,
             response_format: { type: "json_object" },
             // Without a cap, Bankr reserves credit for the model's full output window.
-            max_tokens: options.maxTokens ?? defaultMaxTokens,
-            messages: lastError instanceof BankrLlmOutputError ? repairPrompt(promptMessages) : promptMessages
+            max_tokens: maxTokens,
+            messages: lastError instanceof BankrLlmOutputError ? repairPrompt(promptMessages, truncated) : promptMessages
           })
         });
 
@@ -117,7 +121,8 @@ export class BankrLlmClient {
         }
         lastError = error;
         log("warn", "Bankr LLM JSON generation attempt failed", {
-          endpoint, model, attempt,
+          endpoint, model, attempt, maxTokens,
+          requestId: /^req_[a-f0-9]{24}$/.test(this.context?.requestId ?? "") ? this.context?.requestId : undefined,
           reason: error instanceof BankrLlmOutputError ? error.reason : error instanceof BankrLlmGatewayError ? "gateway_error" : "transport_error",
           upstreamStatus: error instanceof BankrLlmGatewayError ? error.upstreamStatus : undefined
         });
@@ -144,12 +149,14 @@ function isNonRetryable(status: number) {
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
-function repairPrompt(messages: readonly { role: string; content: string }[]) {
+function repairPrompt(messages: readonly { role: string; content: string }[], truncated: boolean) {
   return [
     ...messages,
     {
       role: "user",
-      content: "The previous response was malformed. Regenerate one complete JSON object from the original input. Keep it concise, escape quotes and newlines inside strings, and do not invent evidence. No markdown or commentary."
+      content: truncated
+        ? "The previous response reached its output limit. Start again from the original input, not from the cut-off JSON. Use the shortest concrete field values allowed by the schema; omit optional prose. Return one complete JSON object. Do not omit required evidence or invent results."
+        : "The previous response was malformed. Regenerate one complete JSON object from the original input. Keep it concise, escape quotes and newlines inside strings, and do not invent evidence. No markdown or commentary."
     }
   ];
 }

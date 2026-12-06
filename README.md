@@ -156,6 +156,11 @@ A private compile starts with `BANKR_SKILL_LLM_MODEL` (default: `claude-sonnet-4
 second attempt uses `BANKR_LLM_MODEL` (default: `gemini-3.8-flash`), which also handles the general
 context endpoints. An existing Compose `.env` overrides these defaults. Set both variables explicitly
 and recreate the app container to switch models; this does not change endpoint prices.
+When source evidence is present, compile requests allow 2,048 output tokens. Only a completion
+explicitly cut short by the model's output limit can use a 3,072-token retry within the same
+25-second deadline. Requests without evidence candidates stay capped at 1,200 tokens per attempt.
+The model references numbered source excerpts; ContextKit reattaches and verifies the original
+text before saving. Partial completions are never used as a draft.
 A completed evaluation with insufficient evidence returns `200` and `shouldSave: false`. In contrast,
 `502 llm_invalid_response` and `504 llm_timeout` mean inference did not produce a usable decision: no
 draft is written, and a failed credit-backed call is refunded. Keep the request ID for support rather

@@ -9,7 +9,7 @@ import { AccountService } from "@/services/account-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
-import { ExperienceService } from "./experience-service";
+import { ExperienceService, type ExperienceRecord } from "./experience-service";
 
 function memoryNamespace() {
   const values = new Map<string, string>();
@@ -745,8 +745,11 @@ test("supplies exact source evidence candidates to the skill compiler", async ()
 test("retries skill compilation with the primary model when the configured model returns non-JSON", async () => {
   const originalFetch = globalThis.fetch;
   const models: string[] = [];
+  const caps: number[] = [];
   globalThis.fetch = async (_url, init) => {
-    models.push(JSON.parse(String(init?.body)).model);
+    const request = JSON.parse(String(init?.body));
+    models.push(request.model);
+    caps.push(request.max_tokens);
     return Response.json({
       choices: [{
         message: {
@@ -777,9 +780,65 @@ test("retries skill compilation with the primary model when the configured model
     }, { ownerId: "bankr-hosted" });
 
     assert.deepEqual(models, ["claude-sonnet-4.6", "gemini-3.8-flash"]);
+    assert.deepEqual(caps, [2048, 2048], "ordinary JSON repair does not increase the token budget");
     assert.equal(compiled.shouldSave, true);
     assert.equal(compiled.validation?.eligible, true);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("a truncated compile retries with room for a full draft and resolves three source references", async (t) => {
+  const kv = memoryNamespace();
+  const candidate = compactLlmCandidate();
+  const excerpts = [
+    'Origin returned HTTP 200 with content-type "application/json" and the complete response body.',
+    "Paid endpoint returned HTTP 200 with the archived fixture after precomputation.",
+    "Schema comparison test passed with all original response keys present."
+  ];
+  const referenced = { ...candidate, s: { ...candidate.s, tests: candidate.s.tests.map((row, i) =>
+    [...row.slice(0, 7), i, true]) } };
+  const calls: Array<{ model: string; max_tokens: number; messages: Array<{ content: string }> }> = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return Response.json({ choices: [calls.length === 1
+      ? { finish_reason: "length", message: { content: '{"save":true,"reason":"partial-private-fixture' } }
+      : { finish_reason: "stop", message: { content: JSON.stringify(referenced) } }] });
+  });
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture",
+    BANKR_LLM_BASE_URL: "https://llm.test/v1", BANKR_SKILL_LLM_MODEL: "skill", BANKR_LLM_MODEL: "fallback" });
+  const compiled = await service.consider({
+    messages: [{ role: "user", content: "Compare the origin and gateway on the archived fixture." },
+      { role: "tool", content: excerpts.join("\n") }],
+    autoSave: true, minConfidence: 0.72, priceUsd: 0.99
+  }, { ownerId: "fixture" });
+  assert.deepEqual(calls.map(c => [c.model, c.max_tokens]), [["skill", 2048], ["fallback", 3072]]);
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content).evidenceCandidates,
+    excerpts.map((excerpt, ref) => ({ ref, sourceMessageIndex: 1, excerpt })));
+  assert.match(calls[1].messages.at(-1)!.content, /output limit/);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages), /partial-private-fixture/);
+  assert.equal(compiled.shouldSave, true);
+  assert.equal(compiled.validation.requirements.publish.independentEvidenceTests, 3);
+  if (!compiled.experience || !("id" in compiled.experience)) assert.fail("Expected a saved private draft");
+  assert.equal(compiled.experience.visibility, "private");
+  const stored = await kv.get<ExperienceRecord>(`experience:${compiled.experience.id}`, "json");
+  assert.deepEqual(stored?.skill?.testCases.map(t => t.evidenceExcerpt), excerpts);
+});
+
+test("out-of-range evidence references cannot qualify a private skill", async (t) => {
+  const kv = memoryNamespace();
+  const candidate = compactLlmCandidate();
+  const bad = { ...candidate, s: { ...candidate.s, tests: candidate.s.tests.map((row, i) =>
+    [...row.slice(0, 7), [-1, 0.5, 9][i], true]) } };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [
+    { message: { content: JSON.stringify(bad) } }
+  ] }));
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" });
+  const result = await service.consider({
+    messages: [{ role: "user", content: "Compare the origin and gateway." }, { role: "tool", content: "Origin returned HTTP 200." }],
+    autoSave: true, minConfidence: 0.72, priceUsd: 0.99
+  }, { ownerId: "fixture" });
+  assert.equal(result.shouldSave, false);
+  assert.equal(result.validation.requirements.write.passedEvidenceTests, 0);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 });

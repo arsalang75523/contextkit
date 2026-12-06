@@ -209,12 +209,17 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
     '{"save":true,"e":{"reason":"private-fixture"}', '{}',
     '{"save":"false","confidence":1}', '{"save":false,"confidence":0.1,"reason":"No verified work."}'
   ];
+  let truncations = 0;
   let challenges = 0, signedInvocations = 0, callbacks = 0;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (url.origin === "https://llm.test") {
       assert.equal(url.pathname, "/v1/chat/completions");
+      if (truncations > 0) {
+        truncations--;
+        return Response.json({ choices: [{ finish_reason: "length", message: { content: '{"save":true}' } }] });
+      }
       assert.ok(answers.length, "unexpected additional inference");
       return Response.json({ choices: [{ message: { content: answers.shift() } }] });
     }
@@ -264,6 +269,16 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.equal((await repaired.json() as { shouldSave: boolean }).shouldSave, false);
   assert.equal(repaired.headers.get("X-ContextKit-Credit-Charged"), "0.290000");
   assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [2, 2, 2, 0]);
+  assert.equal(await credits.balance(ownerId), 0.71);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
+
+  truncations = 2;
+  const truncated = await post();
+  assert.equal(truncated.status, 502);
+  assert.equal(truncated.headers.get("X-ContextKit-Credit-Charged"), "0");
+  assert.deepEqual([challenges, signedInvocations, callbacks, truncations], [3, 3, 3, 0]);
+  const events = (await credits.events(ownerId)).filter(e => e.requestId === truncated.headers.get("x-request-id"));
+  assert.deepEqual(events.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
   assert.equal(await credits.balance(ownerId), 0.71);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 });
