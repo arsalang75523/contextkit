@@ -27,6 +27,7 @@ import {
   webhookReplaySchema
 } from "@/types/api";
 import { endpointPricing } from "@/lib/pricing";
+import { bankrOutputIssues } from "@/lib/bankr-response";
 
 extendZodWithOpenApi(z);
 
@@ -64,6 +65,7 @@ const errorSchema = z.object({
     code: z.string(),
     message: z.string(),
     requestId: z.string(),
+    reason: z.enum([...bankrOutputIssues, "inference_deadline"]).optional(),
     details: z.unknown().optional()
   })
 });

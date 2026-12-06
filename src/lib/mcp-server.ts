@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { app } from "@/app-api";
 import { createId } from "@/utils/id";
+import { mcpUpstreamFailure } from "@/lib/mcp-upstream-error";
+import { log } from "@/lib/logger";
 
 const messageInput = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -29,7 +31,9 @@ type ConversationInput = {
 type ContextKitMcpOptions = {
   apiKey: string;
   clientIp?: string;
+  transportRequestId?: string;
 };
+type ApiCallContext = ContextKitMcpOptions & { nextRequestId: () => string };
 
 type ContextKitApiError = {
   error?: {
@@ -98,7 +102,14 @@ const experienceInput = {
  * Builds a fresh stateless server for each MCP HTTP request. The API key stays
  * in request memory only and every paid tool reuses ContextKit's normal billing.
  */
-export function createContextKitMcpServer(options: ContextKitMcpOptions) {
+export function createContextKitMcpServer({ transportRequestId = createId("req"), ...auth }: ContextKitMcpOptions) {
+  let firstCall = true;
+  const options: ApiCallContext = { ...auth, transportRequestId, nextRequestId() {
+    // Match the HTTP header on a single tool call, but never reuse a billing ID across a batch.
+    if (!firstCall) return createId("req");
+    firstCall = false;
+    return transportRequestId;
+  } };
   const server = new McpServer({
     name: "contextkit",
     version: "0.1.0"
@@ -513,12 +524,12 @@ function experienceBody(input: Record<string, unknown>, mode: "experience-save" 
 }
 
 async function callContextKit(
-  options: ContextKitMcpOptions,
+  options: ApiCallContext,
   path: string,
   body?: unknown,
   method: "GET" | "POST" = "POST"
 ) {
-  const requestId = createId("req");
+  const requestId = options.nextRequestId();
   const headers = new Headers({
     Authorization: `Bearer ${options.apiKey}`,
     "X-Request-Id": requestId,
@@ -528,17 +539,29 @@ async function callContextKit(
   if (options.clientIp) headers.set("CF-Connecting-IP", options.clientIp);
   if (body !== undefined) headers.set("Content-Type", "application/json");
 
-  const response = await app.fetch(
-    new Request(`https://contextkit.pro/api${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    })
-  );
+  const request = new Request(`https://contextkit.pro/api${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  let response: Response;
+  try {
+    response = await app.fetch(request);
+  } catch {
+    return upstreamError();
+  }
 
   const payload = await readJson(response);
+  if (response.status >= 500) return upstreamError(response, payload);
   if (!response.ok) return toolError(formatApiError(response.status, payload));
   return toolResult(payload);
+
+  function upstreamError(upstream?: Response, data?: unknown) {
+    const failure = mcpUpstreamFailure(requestId, upstream, data);
+    log("warn", "MCP API call failed", {
+      transportRequestId: options.transportRequestId, requestId, upstreamRequestId: failure.upstreamRequestId,
+      code: failure.code, status: failure.httpStatus, reason: failure.reason
+    });
+    return { ...toolResult(failure), isError: true };
+  }
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -550,16 +573,15 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 function formatApiError(status: number, payload: unknown) {
-  const apiError = payload as ContextKitApiError;
-  const code = apiError.error?.code ?? "request_failed";
+  const apiError = payload as ContextKitApiError | null;
+  const code = apiError?.error?.code ?? "request_failed";
 
   if (status === 401) return "ContextKit API key is invalid or revoked.";
   if (status === 403) return "ContextKit API key requires the context:write scope.";
   if (status === 402) return "Account credits are insufficient. Top up at https://contextkit.pro/dashboard/credits and retry.";
   if (status === 429) return "ContextKit rate limit reached. Retry after the current rate-limit window.";
-  if (status >= 500) return "ContextKit could not complete the request. Retry shortly.";
 
-  const message = apiError.error?.message ?? "ContextKit rejected the request.";
+  const message = apiError?.error?.message ?? "ContextKit rejected the request.";
   return `ContextKit ${code}: ${message}`;
 }
 

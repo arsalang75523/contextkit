@@ -11,11 +11,10 @@ export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
   if (error instanceof BankrLlmOutputError || error instanceof BankrLlmTimeoutError) {
     const timedOut = error instanceof BankrLlmTimeoutError;
     const status = timedOut ? 504 : 502;
-    log("error", "Bankr inference failed", {
-      requestId, status, reason: timedOut ? "inference_deadline" : error.reason
-    });
+    const reason = timedOut ? "inference_deadline" : error.reason;
+    log("error", "Bankr inference failed", { requestId, status, reason });
     return c.json({
-      error: { code: timedOut ? "llm_timeout" : "llm_invalid_response", message: error.message, requestId }
+      error: { code: timedOut ? "llm_timeout" : "llm_invalid_response", message: error.message, requestId, reason }
     }, status);
   }
   if (error instanceof BankrLlmGatewayError && error.upstreamStatus === 402) {

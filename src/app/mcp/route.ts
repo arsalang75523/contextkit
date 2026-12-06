@@ -80,6 +80,7 @@ async function handleMcpRequest(request: Request) {
     );
   }
 
+  const transportRequestId = createId("req");
   try {
     const host = request.headers.get("host");
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -93,13 +94,14 @@ async function handleMcpRequest(request: Request) {
     });
     const server = createContextKitMcpServer({
       apiKey,
-      clientIp: trustedClientIp(request)
+      clientIp: trustedClientIp(request),
+      transportRequestId
     });
     await server.connect(transport);
-    return withRateLimitHeaders(withSecurityHeaders(await transport.handleRequest(request), request), rateDecision);
+    return withRateLimitHeaders(withSecurityHeaders(await transport.handleRequest(request), request, transportRequestId), rateDecision);
   } catch {
     return withRateLimitHeaders(
-      jsonError("mcp_request_failed", "ContextKit MCP could not process this request.", 500, request),
+      jsonError("mcp_request_failed", "ContextKit MCP could not process this request.", 500, request, transportRequestId),
       rateDecision
     );
   } finally {
@@ -143,8 +145,7 @@ function isTrustedHost(request: Request) {
   return Boolean(host && allowedHostNames.has(host));
 }
 
-function jsonError(code: string, message: string, status: number, request: Request) {
-  const requestId = createId("req");
+function jsonError(code: string, message: string, status: number, request: Request, requestId = createId("req")) {
   return withSecurityHeaders(
     Response.json({ error: { code, message, requestId } }, { status }),
     request,

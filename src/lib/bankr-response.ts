@@ -1,5 +1,6 @@
-type OutputIssue = "invalid_gateway_json" | "missing_model_content" | "truncated_model_output" |
-  "invalid_model_json" | "invalid_output_shape" | "model_refused";
+export const bankrOutputIssues = ["invalid_gateway_json", "missing_model_content", "truncated_model_output",
+  "invalid_model_json", "invalid_output_shape", "model_refused"] as const;
+type OutputIssue = typeof bankrOutputIssues[number];
 
 export class BankrLlmOutputError extends Error {
   constructor(readonly reason: OutputIssue) {

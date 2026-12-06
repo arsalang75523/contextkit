@@ -165,6 +165,14 @@ A completed evaluation with insufficient evidence returns `200` and `shouldSave:
 `502 llm_invalid_response` and `504 llm_timeout` mean inference did not produce a usable decision: no
 draft is written, and a failed credit-backed call is refunded. Keep the request ID for support rather
 than automatically submitting another paid request.
+On an MCP tool failure, inspect `isError` and the JSON in `content[0].text`, not just the MCP
+transport's HTTP status. API 5xx errors include `httpStatus`, a safe code, the credit-ledger
+`requestId`, and `automaticRetry: false`. A known inference failure can also include a reason
+and a separate `upstreamRequestId` for the internal callback. A zero `creditChargedUsd` is
+reported only when the credit proxy confirms it; an absent amount does not establish a refund.
+Before replacing a Compose app container, run `bash scripts/trace-compile.sh <request-id>` from
+the checkout to capture matching credit events and sanitized log fields. It makes no paid call.
+Exit code 3 means neither the ledger/callback nor the last seven days of available logs matched.
 
 Utility endpoints such as token estimates, credit reads, analytics, keys, and webhooks are not paid compute and do not call Bankr x402.
 

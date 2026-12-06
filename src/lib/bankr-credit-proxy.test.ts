@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { app } from "@/app-api";
+import { createContextKitMcpServer } from "@/lib/mcp-server";
 import { buildBankrProxyBody, callBankrForCreditRequest, resolveBankrProxyRoute } from "@/lib/bankr-credit-proxy";
 import { createHostedDelegation, verifyHostedDelegation } from "@/lib/hosted-delegation";
 import { ApiKeyService } from "@/services/api-key-service";
@@ -272,15 +275,68 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.equal(await credits.balance(ownerId), 0.71);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 
+  const transportRequestId = "req_0000000000000000000000aa";
+  const handle = app.fetch;
+  t.mock.method(app, "fetch", (request: Request) => handle(request, env));
+  const mcp = createContextKitMcpServer({ apiKey: key, transportRequestId });
+  const client = new Client({ name: "offline-compile", version: "1" });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await mcp.connect(s);
+  await client.connect(c);
+  t.after(async () => { await client.close(); await mcp.close(); });
+  const compile = async () => {
+    const res = await client.callTool({ name: "contextkit_skill_compile", arguments: { autoSave: true, messages: [
+      { role: "user", content: "Normalize export headers without changing the original CSV data." },
+      { role: "assistant", content: "I normalized column names in a copy and compared row counts to the original." },
+      { role: "tool", content: "CSV comparison passed: all 37 input rows matched." }
+    ] } });
+    const [part] = res.content as Array<{ type: string; text?: string }>;
+    assert.ok(part?.type === "text" && typeof part.text === "string");
+    return { isError: res.isError, body: JSON.parse(part.text) };
+  };
   truncations = 2;
-  const truncated = await post();
-  assert.equal(truncated.status, 502);
-  assert.equal(truncated.headers.get("X-ContextKit-Credit-Charged"), "0");
+  const truncated = await compile();
+  assert.equal(truncated.isError, true);
+  assert.equal(truncated.body.httpStatus, 502);
+  assert.equal(truncated.body.code, "llm_invalid_response");
+  assert.equal(truncated.body.reason, "truncated_model_output");
+  assert.equal(truncated.body.requestId, transportRequestId);
+  assert.equal(truncated.body.automaticRetry, false);
+  assert.equal(truncated.body.creditChargedUsd, 0);
+  const callback = await kv.get<{ requestId: string }>(`payment:${transportRequestId}`, "json");
+  assert.ok(callback && callback.requestId !== transportRequestId);
+  assert.equal(truncated.body.upstreamRequestId, callback.requestId);
   assert.deepEqual([challenges, signedInvocations, callbacks, truncations], [3, 3, 3, 0]);
-  const events = (await credits.events(ownerId)).filter(e => e.requestId === truncated.headers.get("x-request-id"));
+  const events = (await credits.events(ownerId)).filter(e => e.requestId === truncated.body.requestId);
   assert.deepEqual(events.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
   assert.equal(await credits.balance(ownerId), 0.71);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
+
+  truncations = 1;
+  answers.push(JSON.stringify({
+    save: true, confidence: 0.95, reason: "CSV row counts and values were verified.",
+    e: { request: "Normalize export headers without changing the rows.", method: "Normalize headers on a copy and compare rows.",
+      outcome: "All thirty seven input rows remained equal.", lesson: "Compare records before replacing the original export." },
+    s: { name: "normalize-csv-export", desc: "Normalize CSV column names while retaining every original data row.",
+      trigger: "Use when CSV exports have inconsistent header names across sources.", eco: "data", license: "MIT",
+      pre: ["A readable CSV file"], inputs: ["Original CSV export"], outputs: ["CSV with normalized headers"],
+      steps: ["Inspect the original headers and count the rows.", "Write normalized headers to a separate CSV copy.",
+        "Compare all copied rows against the original export."],
+      verify: ["Check that row comparisons passed."], fail: ["Stop if duplicate columns appear."],
+      avoid: ["Never overwrite the only copy."], rollback: ["Discard only the generated copy."], tags: ["csv", "data"],
+      tests: [["row parity", "export.csv with 37 rows", "All 37 rows match", "Counts and values match",
+        "Run CSV comparison on export.csv", "CSV comparison passed: all 37 input rows matched.", "test-log", 0, true]] }
+  }));
+  const success = await compile();
+  assert.ok(!success.isError);
+  assert.equal(success.body.shouldSave, true);
+  assert.equal(success.body.experience.visibility, "private");
+  const saved = await kv.get<{ ownerId: string }>(`experience:${success.body.experience.id}`, "json");
+  assert.equal(saved?.ownerId, ownerId);
+  assert.deepEqual([challenges, signedInvocations, callbacks, truncations, answers.length], [4, 4, 4, 0, 0]);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1);
+  assert.equal(await credits.balance(ownerId), 0.42);
+  assert.equal((await credits.events(ownerId)).filter(e => e.requestId === transportRequestId).length, 2);
 });
 
 function memoryNamespace() {
