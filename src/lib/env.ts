@@ -6,13 +6,13 @@ export function readEnv(c?: { env?: Record<string, unknown> }) {
 
   const get = (key: string, fallback = "") =>
     String(runtimeEnv[key] ?? processEnv[key] ?? fallback);
-  const bankrLlmModel = get("BANKR_LLM_MODEL", "claude-sonnet-4.5");
+  const bankrLlmModel = get("BANKR_LLM_MODEL").trim() || "gemini-3.8-flash";
 
   return {
     bankrLlmKey: get("BANKR_LLM_KEY"),
     bankrLlmBaseUrl: get("BANKR_LLM_BASE_URL", "https://llm.bankr.bot/v1"),
     bankrLlmModel,
-    bankrSkillLlmModel: get("BANKR_SKILL_LLM_MODEL", bankrLlmModel),
+    bankrSkillLlmModel: get("BANKR_SKILL_LLM_MODEL").trim() || "claude-sonnet-4.6",
     skillReviewRequired: get("CONTEXTKIT_SKILL_REVIEW_REQUIRED").toLowerCase() === "true",
     skillReviewWorkerUrl: get("CONTEXTKIT_SKILL_REVIEW_WORKER_URL"),
     skillReviewWorkerToken: get("CONTEXTKIT_SKILL_REVIEW_WORKER_TOKEN"),

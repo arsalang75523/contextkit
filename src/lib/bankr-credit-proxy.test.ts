@@ -5,6 +5,7 @@ import { buildBankrProxyBody, callBankrForCreditRequest, resolveBankrProxyRoute 
 import { createHostedDelegation, verifyHostedDelegation } from "@/lib/hosted-delegation";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
+import compileHandler from "../../x402/contextkit-skill-compile";
 
 const internalSecret = "test-internal-secret-that-is-long-enough";
 
@@ -180,6 +181,91 @@ test("paid API validates input before charging credit or calling Bankr", async (
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("credit-backed compile repairs inference inside one hosted call or refunds once", async (t) => {
+  const ownerId = "acct_offline_compile";
+  const kv = memoryNamespace();
+  const env = {
+    CONTEXTKIT_KV: kv, CONTEXTKIT_INTERNAL_TOKEN: internalSecret,
+    CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY: `0x${"01".repeat(32)}`,
+    BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1",
+    BANKR_LLM_MODEL: "compiler", BANKR_SKILL_LLM_MODEL: "compiler"
+  };
+  for (const [name, value] of Object.entries({
+    CONTEXTKIT_INTERNAL_TOKEN: internalSecret, CONTEXTKIT_BACKEND_URL: "https://backend.test"
+  })) {
+    const before = process.env[name];
+    process.env[name] = value;
+    t.after(() => { if (before === undefined) delete process.env[name]; else process.env[name] = before; });
+  }
+  const { key } = await new ApiKeyService(env).create({
+    name: "Compile regression", environment: "test", scopes: ["context:write"]
+  }, ownerId);
+  const credits = new CreditService(env);
+  await credits.grant({ ownerId, amountUsd: 1 });
+
+  const answers = [
+    '{"save":true,"e":{"reason":"private-fixture"}', '{}',
+    '{"save":"false","confidence":1}', '{"save":false,"confidence":0.1,"reason":"No verified work."}'
+  ];
+  let challenges = 0, signedInvocations = 0, callbacks = 0;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin === "https://llm.test") {
+      assert.equal(url.pathname, "/v1/chat/completions");
+      assert.ok(answers.length, "unexpected additional inference");
+      return Response.json({ choices: [{ message: { content: answers.shift() } }] });
+    }
+    if (url.origin === "https://backend.test") {
+      assert.equal(url.pathname, "/api/internal/experience/consider");
+      callbacks++;
+      return app.fetch(request, env);
+    }
+    assert.equal(url.origin, "https://x402.bankr.bot");
+    assert.match(url.pathname, /\/contextkit-skill-compile$/);
+    if (request.headers.has("payment-signature")) {
+      signedInvocations++;
+      return compileHandler(request);
+    }
+    challenges++;
+    const quote = {
+      x402Version: 2, resource: { url: request.url, mimeType: "application/json", description: "Compile" },
+      accepts: [{ scheme: "exact", network: "eip155:8453", amount: "290000", maxTimeoutSeconds: 60,
+        payTo: "0x0000000000000000000000000000000000000001", asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        extra: { name: "USD Coin", version: "2" } }]
+    };
+    return new Response(null, { status: 402, headers: { "Payment-Required": Buffer.from(JSON.stringify(quote)).toString("base64") } });
+  });
+
+  const post = () => app.request("/api/skills/compile", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ autoSave: true, messages: [
+      { role: "user", content: "Plan the next task." }, { role: "assistant", content: "No work has been executed." }
+    ] })
+  }, env);
+  const failed = await post();
+  assert.equal(failed.status, 502);
+  const outerId = failed.headers.get("x-request-id")!;
+  const failedBody = await failed.text();
+  assert.doesNotMatch(failedBody, /private-fixture|JSON at position/);
+  const { error } = JSON.parse(failedBody);
+  assert.equal(error.code, "llm_invalid_response");
+  assert.equal(error.requestId, (await kv.get<{requestId: string}>(`payment:${outerId}`, "json"))?.requestId);
+  assert.equal(failed.headers.get("X-ContextKit-Credit-Charged"), "0");
+  assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [1, 1, 1, 2]);
+  assert.equal(await credits.balance(ownerId), 1);
+  const entries = (await credits.events(ownerId)).filter(x => x.requestId === outerId);
+  assert.deepEqual(entries.map(x => x.amountUsd).sort((a,b) => a-b), [-0.29, 0.29]);
+
+  const repaired = await post();
+  assert.equal(repaired.status, 200);
+  assert.equal((await repaired.json() as { shouldSave: boolean }).shouldSave, false);
+  assert.equal(repaired.headers.get("X-ContextKit-Credit-Charged"), "0.290000");
+  assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [2, 2, 2, 0]);
+  assert.equal(await credits.balance(ownerId), 0.71);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 });
 
 function memoryNamespace() {

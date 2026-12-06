@@ -1,8 +1,7 @@
 import { AppKV } from "@/storage/app-kv";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { BankrLlmClient, BankrLlmGatewayError } from "@/lib/bankr-llm";
+import { BankrLlmClient } from "@/lib/bankr-llm";
 import { readEnv } from "@/lib/env";
-import { log } from "@/lib/logger";
 import type { AppBindings } from "@/types/bindings";
 import type {
   ConversationMessage,
@@ -1006,8 +1005,8 @@ export class ExperienceService {
           "Use distinct evidence excerpts for independent tests. If no executed passing test evidence exists, set save=false.",
           "Reject greetings, trivial requests, placeholders, plans, brainstorms, incomplete attempts, generic notes, pure summaries, one-off private project details, private data, or invented evidence.",
           "A reusable skill needs concrete prerequisites, inputs, outputs, exactly 3 distinct executable steps, verification, failure handling, a safety boundary, rollback, and at least 2 tags.",
-          "Keep the full JSON below 1100 tokens; every field must be complete, but concise technical commands and status results may remain verbatim.",
-          `Set save=true only when confidence >= ${minConfidence}; otherwise return the same schema with concise empty skill fields.`
+          "Keep the full JSON below 1100 tokens. JSON-escape quotes, backslashes, and control characters in evidence; its decoded text must match the source.",
+          `Set save=true only when confidence >= ${minConfidence} and the evidence is sufficient. Otherwise return only save=false, numeric confidence, and a short reason.`
         ].join(" ")
       },
       {
@@ -1049,27 +1048,16 @@ export class ExperienceService {
       }
     ] as const;
     const env = readEnv({ env: this.env });
-    let output: Record<string, unknown>;
-
-    try {
-      output = await llm.generateJsonFromPrompt("summarize", prompt, {
-        model: env.bankrSkillLlmModel,
-        maxTokens: 1_200,
-        attempts: 1
-      });
-    } catch (error) {
-      if (env.bankrSkillLlmModel === env.bankrLlmModel || (error instanceof BankrLlmGatewayError && error.upstreamStatus === 402)) throw error;
-      log("warn", "Skill compiler model failed; retrying with primary Bankr LLM model", {
-        configuredModel: env.bankrSkillLlmModel,
-        fallbackModel: env.bankrLlmModel,
-        error: String(error)
-      });
-      output = await llm.generateJsonFromPrompt("summarize", prompt, {
-        model: env.bankrLlmModel,
-        maxTokens: 1_200,
-        attempts: 1
-      });
-    }
+    // Both inference attempts share one deadline, leaving room for storage and the hosted x402 response.
+    const output = await llm.generateJsonFromPrompt("skill-compile", prompt, {
+      model: env.bankrSkillLlmModel,
+      fallbackModel: env.bankrLlmModel,
+      maxTokens: 1_200,
+      attempts: 2,
+      timeoutMs: 25_000,
+      accept: value => typeof (value.shouldSave ?? value.save) === "boolean" &&
+        typeof value.confidence === "number" && value.confidence >= 0 && value.confidence <= 1
+    });
 
     return normalizeCandidate(output, messages);
   }

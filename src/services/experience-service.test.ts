@@ -744,13 +744,13 @@ test("supplies exact source evidence candidates to the skill compiler", async ()
 
 test("retries skill compilation with the primary model when the configured model returns non-JSON", async () => {
   const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls += 1;
+  const models: string[] = [];
+  globalThis.fetch = async (_url, init) => {
+    models.push(JSON.parse(String(init?.body)).model);
     return Response.json({
       choices: [{
         message: {
-          content: calls === 1
+          content: models.length === 1
             ? "The requested skill is ready."
             : JSON.stringify(compactLlmCandidate())
         }
@@ -763,8 +763,8 @@ test("retries skill compilation with the primary model when the configured model
       CONTEXTKIT_KV: memoryNamespace(),
       BANKR_LLM_KEY: "bk_test_server_only",
       BANKR_LLM_BASE_URL: "https://llm.test/v1",
-      BANKR_LLM_MODEL: "claude-sonnet-4.5",
-      BANKR_SKILL_LLM_MODEL: "gemini-2.5-flash"
+      BANKR_LLM_MODEL: "gemini-3.8-flash",
+      BANKR_SKILL_LLM_MODEL: "claude-sonnet-4.6"
     });
     const compiled = await service.consider({
       messages: [
@@ -776,7 +776,7 @@ test("retries skill compilation with the primary model when the configured model
       priceUsd: 0.99
     }, { ownerId: "bankr-hosted" });
 
-    assert.equal(calls, 2);
+    assert.deepEqual(models, ["claude-sonnet-4.6", "gemini-3.8-flash"]);
     assert.equal(compiled.shouldSave, true);
     assert.equal(compiled.validation?.eligible, true);
   } finally {

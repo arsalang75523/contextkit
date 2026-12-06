@@ -2,11 +2,22 @@ import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
 import { log } from "@/lib/logger";
-import { BankrLlmGatewayError } from "@/lib/bankr-llm";
+import { BankrLlmGatewayError, BankrLlmTimeoutError } from "@/lib/bankr-llm";
+import { BankrLlmOutputError } from "@/lib/bankr-response";
 import type { AppBindings } from "@/types/bindings";
 
 export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
   const requestId = c.get("requestId") ?? "unknown";
+  if (error instanceof BankrLlmOutputError || error instanceof BankrLlmTimeoutError) {
+    const timedOut = error instanceof BankrLlmTimeoutError;
+    const status = timedOut ? 504 : 502;
+    log("error", "Bankr inference failed", {
+      requestId, status, reason: timedOut ? "inference_deadline" : error.reason
+    });
+    return c.json({
+      error: { code: timedOut ? "llm_timeout" : "llm_invalid_response", message: error.message, requestId }
+    }, status);
+  }
   if (error instanceof BankrLlmGatewayError && error.upstreamStatus === 402) {
     log("error", "Bankr LLM Gateway rejected model usage", {
       requestId,

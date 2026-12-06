@@ -151,6 +151,16 @@ Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https:
 
 Use the [pricing rollout checklist](docs/pricing-rollout.md) to switch both the app and Bankr contracts together.
 
+Skill compilation can retry inference once inside the same x402 invocation, not as a second purchase.
+A private compile starts with `BANKR_SKILL_LLM_MODEL` (default: `claude-sonnet-4.6`); an eligible
+second attempt uses `BANKR_LLM_MODEL` (default: `gemini-3.8-flash`), which also handles the general
+context endpoints. An existing Compose `.env` overrides these defaults. Set both variables explicitly
+and recreate the app container to switch models; this does not change endpoint prices.
+A completed evaluation with insufficient evidence returns `200` and `shouldSave: false`. In contrast,
+`502 llm_invalid_response` and `504 llm_timeout` mean inference did not produce a usable decision: no
+draft is written, and a failed credit-backed call is refunded. Keep the request ID for support rather
+than automatically submitting another paid request.
+
 Utility endpoints such as token estimates, credit reads, analytics, keys, and webhooks are not paid compute and do not call Bankr x402.
 
 ## Bankr-Hosted x402 Commands

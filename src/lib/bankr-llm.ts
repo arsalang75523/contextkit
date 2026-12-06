@@ -1,18 +1,30 @@
 import { readEnv } from "@/lib/env";
 import { log } from "@/lib/logger";
+import { BankrLlmOutputError, readBankrJson } from "@/lib/bankr-response";
 import type { ContextEndpoint, ConversationMessage } from "@/types/api";
 import { buildContextPrompt } from "@/prompts/context";
 
 type JsonObject = Record<string, unknown>;
 type GenerationOptions = {
   model?: string;
+  fallbackModel?: string;
   maxTokens?: number;
   attempts?: number;
+  timeoutMs?: number;
+  accept?: (value: JsonObject) => boolean;
 };
 
 const defaultMaxTokens = 2_048;
 const debugSummaryMaxTokens = 3_072;
 const summaryGoalMaxTokens = 128;
+const minRetryWindowMs = 4_000;
+
+export class BankrLlmTimeoutError extends Error {
+  constructor() {
+    super("The model gateway exceeded the inference deadline.");
+    this.name = "BankrLlmTimeoutError";
+  }
+}
 
 export class BankrLlmGatewayError extends Error {
   constructor(
@@ -51,7 +63,7 @@ export class BankrLlmClient {
   }
 
   async generateJsonFromPrompt(
-    endpoint: ContextEndpoint,
+    endpoint: ContextEndpoint | "skill-compile",
     promptMessages: readonly { role: string; content: string }[],
     options: GenerationOptions = {}
   ): Promise<JsonObject> {
@@ -61,23 +73,29 @@ export class BankrLlmClient {
     }
 
     let lastError: unknown;
-
+    const firstModel = options.model ?? env.bankrLlmModel;
+    const deadline = performance.now() + (options.timeoutMs ?? Infinity);
+    const signal = options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
     const attempts = Math.max(1, Math.min(options.attempts ?? 2, 2));
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      if (signal?.aborted) throw new BankrLlmTimeoutError();
+      if (attempt > 1 && deadline - performance.now() < minRetryWindowMs) break;
+      const model = attempt === 1 ? firstModel : options.fallbackModel ?? firstModel;
       try {
         const response = await fetch(`${env.bankrLlmBaseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
+          signal,
           headers: {
             Authorization: `Bearer ${env.bankrLlmKey}`,
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            model: options.model ?? env.bankrLlmModel,
+            model,
             temperature: 0,
             response_format: { type: "json_object" },
             // Without a cap, Bankr reserves credit for the model's full output window.
             max_tokens: options.maxTokens ?? defaultMaxTokens,
-            messages: attempt === 1 ? promptMessages : repairPrompt(promptMessages)
+            messages: lastError instanceof BankrLlmOutputError ? repairPrompt(promptMessages) : promptMessages
           })
         });
 
@@ -85,15 +103,24 @@ export class BankrLlmClient {
           throw await gatewayError(response);
         }
 
-        const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-        const content = payload.choices?.[0]?.message?.content ?? "{}";
-        return parseJsonObject(content);
+        const output = await readBankrJson(response);
+        if (signal?.aborted) throw new BankrLlmTimeoutError();
+        if (options.accept && !options.accept(output)) throw new BankrLlmOutputError("invalid_output_shape");
+        return output;
       } catch (error) {
+        if (signal?.aborted) throw new BankrLlmTimeoutError();
+        if (error instanceof BankrLlmOutputError && error.reason === "model_refused") throw error;
         if (error instanceof BankrLlmGatewayError && isNonRetryable(error.upstreamStatus)) {
-          throw error;
+          const canSwitchModel = attempt < attempts && options.fallbackModel && options.fallbackModel !== model &&
+            [400, 404, 422].includes(error.upstreamStatus);
+          if (!canSwitchModel) throw error;
         }
         lastError = error;
-        log("warn", "Bankr LLM JSON generation attempt failed", { endpoint, attempt, error: String(error) });
+        log("warn", "Bankr LLM JSON generation attempt failed", {
+          endpoint, model, attempt,
+          reason: error instanceof BankrLlmOutputError ? error.reason : error instanceof BankrLlmGatewayError ? "gateway_error" : "transport_error",
+          upstreamStatus: error instanceof BankrLlmGatewayError ? error.upstreamStatus : undefined
+        });
       }
     }
 
@@ -122,22 +149,7 @@ function repairPrompt(messages: readonly { role: string; content: string }[]) {
     ...messages,
     {
       role: "user",
-      content: "The previous response was malformed. Return only parseable JSON matching the schema, without markdown."
+      content: "The previous response was malformed. Regenerate one complete JSON object from the original input. Keep it concise, escape quotes and newlines inside strings, and do not invent evidence. No markdown or commentary."
     }
   ];
-}
-
-function parseJsonObject(content: string): JsonObject {
-  const normalized = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-
-  try {
-    return JSON.parse(normalized) as JsonObject;
-  } catch {
-    const start = normalized.indexOf("{");
-    const end = normalized.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      return JSON.parse(normalized.slice(start, end + 1)) as JsonObject;
-    }
-    throw new SyntaxError("Bankr LLM Gateway returned content without a parseable JSON object.");
-  }
 }

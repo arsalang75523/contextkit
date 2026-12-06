@@ -12,6 +12,14 @@ function reply(content: string) {
   return Response.json({ choices: [{ message: { content } }] });
 }
 
+function testKv() {
+  const values = new Map<string, string>();
+  return {
+    async get(key: string) { return values.has(key) ? JSON.parse(values.get(key)!) : null; },
+    async put(key: string, value: string) { values.set(key, value); }
+  } as unknown as KVNamespace;
+}
+
 test("Bankr inference always sends an output cap, including short goal repair", async (t) => {
   const maxTokens: number[] = [];
   t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
@@ -48,13 +56,8 @@ test("an upstream 402 is a safe 503, not another x402 payment challenge or retry
   );
   const logs = t.mock.method(console, "error", () => {});
   const internal = "llm-fixture-only-internal-token";
-  const values = new Map<string, string>();
-  const kv = {
-    async get(key: string) { return values.has(key) ? JSON.parse(values.get(key)!) : null; },
-    async put(key: string, value: string) { values.set(key, value); }
-  } as unknown as KVNamespace;
   const env = {
-    ...fixture, CONTEXTKIT_KV: kv, CONTEXTKIT_INTERNAL_TOKEN: internal
+    ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: internal
   } satisfies AppBindings["Bindings"];
   const response = await app.request("/api/internal/summarize", {
     method: "POST",
@@ -86,4 +89,88 @@ test("skill compilation does not try a different model after a credit refusal", 
   }, { ownerId: "test-owner" }), (error: unknown) =>
     error instanceof BankrLlmGatewayError && error.upstreamStatus === 402 && error.upstreamType === "daily_budget_exceeded");
   assert.equal(fetcher.mock.callCount(), 1);
+});
+
+test("a trailing model comma can be discarded without rewriting any quoted evidence", async (t) => {
+  const evidence = 'Log: "checked,}" and C:\\tmp\\test,]';
+  const valid = JSON.stringify({ evidence, checks: [evidence] });
+  const withCommas = valid.slice(0, -2) + ",],}";
+  const fetcher = t.mock.method(globalThis, "fetch", async () => reply("```json\n" + withCommas + "\n```"));
+  assert.deepEqual(await new BankrLlmClient({ env: fixture }).generateSummaryGoal([...messages]), {
+    evidence, checks: [evidence]
+  });
+  assert.equal(fetcher.mock.callCount(), 1);
+});
+
+test("unusable Bankr outputs fail closed without leaking raw JSON into logs or errors", async (t) => {
+  let next: () => Response;
+  t.mock.method(globalThis, "fetch", async () => next());
+  const logs = t.mock.method(console, "warn", () => {});
+  const client = new BankrLlmClient({ env: fixture });
+  const sentinel = "private-fixture-not-for-logs";
+  const cases: Array<[string, () => Response]> = [
+    ["invalid_gateway_json", () => new Response(sentinel)],
+    ["missing_model_content", () => Response.json({ choices: [] })],
+    ["invalid_model_json", () => reply(`{"e":{"secret":"${sentinel}"}`)],
+    ["invalid_model_json", () => reply(`[{"secret":"${sentinel}"}]`)],
+    ["invalid_model_json", () => reply("null")],
+    ["invalid_model_json", () => reply('{"e":[,]}')],
+    ["truncated_model_output", () => Response.json({ choices: [{
+      finish_reason: "length", message: { content: '{"save":true}' }
+    }] })]
+  ];
+  for (const [reason, response] of cases) {
+    next = response;
+    await assert.rejects(() => client.generateJsonFromPrompt("summarize", messages, { attempts: 1 }),
+      (e: unknown) => e instanceof Error && "reason" in e && e.reason === reason && !e.message.includes(sentinel));
+  }
+  assert.doesNotMatch(JSON.stringify(logs.mock.calls.map(call => call.arguments)), /private-fixture-not-for-logs/);
+});
+
+test("the compiler repairs a malformed answer once even when both models are the same", async (t) => {
+  const calls: Array<{ model: string; max_tokens: number; messages: Array<{ content: string }> }> = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return reply(calls.length === 1 ? '{"save":true,"e":{"reason":"partial-only"}' :
+      '{"save":false,"confidence":0.1,"reason":"No completed work."}');
+  });
+  const service = new ExperienceService({ ...fixture, BANKR_LLM_MODEL: "one", BANKR_SKILL_LLM_MODEL: "one" });
+  const result = await service.consider({ messages: [...messages], minConfidence: 0.72, autoSave: true, priceUsd: 0.99 }, { ownerId: "fixture" });
+  assert.equal(result.shouldSave, false);
+  assert.deepEqual(calls.map(x => [x.model, x.max_tokens]), [["one", 1200], ["one", 1200]]);
+  assert.match(calls[1].messages.at(-1)!.content, /previous response was malformed/);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages), /partial-only/);
+});
+
+test("compile cancels slow inference at its shared deadline instead of retrying", async (t) => {
+  const timer = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 25_000 ? timer.signal : timeout(ms));
+  const fetcher = t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    assert.equal(init?.signal, timer.signal);
+    timer.abort();
+    throw new Error("cancelled");
+  });
+  const token = "compile-timeout-internal-fixture";
+  const result = await app.request("/api/internal/experience/consider", {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [...messages, { role: "assistant", content: "No actions taken." }] })
+  }, { ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: token });
+  assert.equal(result.status, 504);
+  assert.equal((await result.json() as { error: { code: string } }).error.code, "llm_timeout");
+  assert.equal(fetcher.mock.callCount(), 1);
+});
+
+test("a refusal or an insufficient retry window does not spend another inference attempt", async (t) => {
+  let refused = true;
+  const fetcher = t.mock.method(globalThis, "fetch", async () => refused ? Response.json({
+    choices: [{ finish_reason: "content_filter", message: { content: null } }]
+  }) : reply("invalid"));
+  const client = new BankrLlmClient({ env: fixture });
+  await assert.rejects(() => client.generateJsonFromPrompt("skill-compile", messages, { fallbackModel: "other" }),
+    (e: unknown) => e instanceof Error && "reason" in e && e.reason === "model_refused");
+  refused = false;
+  await assert.rejects(() => client.generateJsonFromPrompt("skill-compile", messages, { timeoutMs: 1_000 }),
+    (e: unknown) => e instanceof Error && "reason" in e && e.reason === "invalid_model_json");
+  assert.equal(fetcher.mock.callCount(), 2);
 });

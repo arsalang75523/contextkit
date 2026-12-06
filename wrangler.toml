@@ -4,7 +4,8 @@ pages_build_output_dir = ".vercel/output/static"
 
 [vars]
 BANKR_LLM_BASE_URL = "https://llm.bankr.bot/v1"
-BANKR_LLM_MODEL = "claude-sonnet-4.5"
+BANKR_LLM_MODEL = "gemini-3.8-flash"
+BANKR_SKILL_LLM_MODEL = "claude-sonnet-4.6"
 X402_NETWORK = "base"
 X402_FACILITATOR_URL = "https://facilitator.x402.org"
 
