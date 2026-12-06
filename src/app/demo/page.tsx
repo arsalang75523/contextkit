@@ -154,7 +154,7 @@ export default function DemoPage() {
               <div>
                 <h2 className="mb-3 text-sm uppercase tracking-[0.18em] text-muted-ink">Run every endpoint</h2>
                 <p className="mb-3 text-sm leading-6 text-muted-ink">
-                  Bankr-hosted x402 commands use <code>contextkit-core</code> for all core modes. Verified skill compilation, search, and purchase use the three MCP V2 registry lanes.
+                  Bankr-hosted x402 commands use <code>contextkit-core</code> for all core modes. Skill compilation, repository writes, search, and purchases each use a separate endpoint.
                 </p>
                 <Panel title="Full pipeline command" value={allEndpointsCommand} />
                 <p className="mt-3 text-xs leading-5 text-muted-ink">

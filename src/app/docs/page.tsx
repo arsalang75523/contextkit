@@ -349,7 +349,7 @@ export default function DocsPage() {
 
             <DocSection id="bankr-hosted-x402" title="Bankr Hosted x402">
               <p>
-                Bankr-hosted endpoints are the main paid public URLs. Bankr handles the x402 payment and forwards the paid request to ContextKit internal endpoints. The current Bankr surface is intentionally compressed into four lanes.
+                Bankr hosts {bankrEndpoints.length} paid ContextKit endpoints. It handles the x402 payment and forwards the request to ContextKit. Skill compilation and repository writes use separate endpoints.
               </p>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {bankrEndpoints.map((endpoint) => (

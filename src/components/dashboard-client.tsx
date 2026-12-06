@@ -19,6 +19,7 @@ type View = DashboardViewName;
 type ApiData = DashboardData;
 type WebhookView = "deliveries" | "endpoints";
 type Feedback = { message: string; error?: boolean; secret?: string };
+type CreatedKey = { key: string; record?: ApiData };
 
 const endpoints = {
   overview: "/api/analytics/overview",
@@ -192,8 +193,8 @@ export function DashboardClient({ view }: { view: View }) {
         </DashboardDetails>
       ) : (
         <DashboardPanel key={`${view}:${scope}`} view={view} session={session} access={access} onRefresh={refresh} refreshVersion={refreshVersion} onLoading={setRefreshing}
-          onCredential={(key) => {
-            if (principal) storeKey(key, principal);
+          onCredential={(key, persist = true) => {
+            if (principal && persist) storeKey(key, principal);
             if (access?.key === key) return access;
             const updated = createAccess(scope, key);
             setAccess(updated);
@@ -211,12 +212,13 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
   onRefresh: () => Promise<void>;
   refreshVersion: number;
   onLoading: (loading: boolean) => void;
-  onCredential: (key: string) => Access;
+  onCredential: (key: string, persist?: boolean) => Access;
 }) {
   const [keyDraft, setKeyDraft] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [actionPending, setActionPending] = useState(false);
-  const [newKey, setNewKey] = useState<Record<string, unknown> | null>(null);
+  const [newKey, setNewKey] = useState<CreatedKey | null>(null);
+  const savedKeyHeading = useRef<HTMLHeadingElement>(null);
   const [keyName, setKeyName] = useState("Production key");
   const [environment, setEnvironment] = useState<"test" | "live">("live");
   const [scopes, setScopes] = useState<string[]>([...allScopes]);
@@ -248,6 +250,10 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
   useEffect(() => {
     onLoading(loading);
   }, [onLoading, loading]);
+
+  useEffect(() => {
+    if (newKey) savedKeyHeading.current?.focus();
+  }, [newKey]);
 
   function applyKey(key: string) {
     const value = key.trim();
@@ -285,8 +291,9 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
     await runAction(fail, async () => {
       const payload = await post("/api/dashboard/create-key", { name: keyName, environment, scopes }, fail);
       if (typeof payload.key !== "string") throw new Error(fail);
-      setNewKey(payload);
-      await onCredential(payload.key).cache.load(resourceKey, { force: true });
+      setNewKey({ key: payload.key, record: payload.record as ApiData | undefined });
+      // Keep generated credentials in memory; only explicitly applied keys are saved.
+      await onCredential(payload.key, false).cache.load(resourceKey, { force: true });
     });
   }
 
@@ -296,7 +303,7 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
       const payload = await post("/api/auth/revoke-own-key", { keyId }, fail);
       if (!payload.revoked) throw new Error(fail);
       setFeedback({ message: "API key revoked." });
-      setNewKey(null);
+      if (newKey?.record?.id === keyId) setNewKey(null);
       access?.cache.remove(...scopedResources);
       await access?.cache.load(resourceKey, { force: true });
     });
@@ -423,18 +430,26 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
           </div>
         ) : null}
 
-        {view === "keys" && (owner || data) ? (
+        {view === "keys" && owner && newKey ? (
+          <section aria-labelledby="created-key-title" className="min-w-0 rounded-2xl border border-mint/30 bg-carbon/75 p-4 sm:p-6">
+            <h2 ref={savedKeyHeading} tabIndex={-1} id="created-key-title" className="flex scroll-mt-24 items-center gap-2 text-xl font-semibold text-white">
+              <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-mint" /> API key created
+            </h2>
+            <p className="mb-4 mt-2 text-sm leading-6 text-muted-ink">Copy this key now. You won’t see the full key again after leaving this view.</p>
+            <CodeBlock code={newKey.key} variant="api-key" />
+            {newKey.record ? (
+              <details className="group mt-2 min-w-0">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-muted-ink hover:text-white [&::-webkit-details-marker]:hidden">
+                  Key details (JSON) <ChevronDown aria-hidden="true" className="h-4 w-4 group-open:rotate-180" />
+                </summary>
+                <CodeBlock code={JSON.stringify(newKey.record, null, 2)} />
+              </details>
+            ) : null}
+            <button type="button" onClick={() => setNewKey(null)} className={`${quietButton} mt-3 w-full sm:w-auto`}>I saved this key</button>
+          </section>
+        ) : view === "keys" && owner ? (
           <section className="rounded-2xl border border-line bg-white/[0.035] p-4 sm:p-6">
             <h2 className="text-xl font-semibold text-white">Create scoped API key</h2>
-            {access && newKey ? (
-              <div className="mt-4 rounded-md border border-mint/30 bg-mint/10 p-3 sm:p-4">
-                <p className="text-sm font-semibold text-mint">New API key created. Copy it now; it will not be shown again.</p>
-                <div className="mt-3">
-                  <CodeBlock code={JSON.stringify(newKey, null, 2)} />
-                </div>
-                <button type="button" onClick={() => setNewKey(null)} className="mt-3 min-h-11 rounded-md border border-line px-4 text-sm text-white/70">I saved this key</button>
-              </div>
-            ) : null}
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
               <label className="text-sm text-white/70">
                 Key name

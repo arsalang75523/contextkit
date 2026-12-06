@@ -144,35 +144,35 @@ export const integrationGuides = [
 
 export const bankrEndpoints = [
   {
-    slug: "contextkit-core",
+    slug: "contextkit-core" as const,
     path: "contextkit-core",
     price: formatPrice(corePriceUsd),
     modes: ["summarize", "compress-context", "handoff", "extract-profile", "memory-enrichment"],
     description: "One paid Bankr endpoint for all core ContextKit operations. Select the operation with endpoint or mode."
   },
   {
-    slug: "contextkit-skill-compile",
+    slug: "contextkit-skill-compile" as const,
     path: "contextkit-skill-compile",
     price: formatPrice(skillCompilePriceUsd),
     modes: ["skill-compile"],
     description: "Compile completed agent work and source-grounded PASS evidence into a private, reusable Skill draft."
   },
   {
-    slug: "contextkit-experience-write",
+    slug: "contextkit-experience-write" as const,
     path: "contextkit-experience-write",
     price: formatPrice(skillWritePriceUsd),
     modes: ["skill-push", "skill-repository-publish"],
     description: "Push one immutable semantic version or publish with explicit approval. Validate without payment at the ContextKit API before pushing."
   },
   {
-    slug: "contextkit-experience-search",
+    slug: "contextkit-experience-search" as const,
     path: "contextkit-experience-search",
     price: formatPrice(skillSearchPriceUsd),
     modes: ["skill-search", "skill-inspect"],
     description: "Search verified skills or inspect public repository metadata, immutable version, digest, file manifest, and validation without exposing paid file contents."
   },
   {
-    slug: "contextkit-experience-buy",
+    slug: "contextkit-experience-buy" as const,
     path: "contextkit-experience-buy",
     price: formatPrice(skillBuyPriceUsd),
     modes: ["skill-buy", "skill-clone"],

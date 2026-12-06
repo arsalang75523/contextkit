@@ -6,16 +6,17 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  Bot,
   BrainCircuit,
   Cable,
   Check,
   CircleDollarSign,
   Copy,
+  FileCheck2,
   FileJson,
-  Gauge,
+  GitBranch,
   KeyRound,
   Network,
+  Search,
   ShieldCheck,
   Store,
   TrendingUp,
@@ -28,12 +29,13 @@ import { LiveMetrics } from "@/components/live-metrics";
 import { Section } from "@/components/section";
 import { bankrEndpoints } from "@/content/docs";
 
-const capabilities = [
-  ["Core Memory", "Summarize, compress, handoff, profile", BrainCircuit, "contextkit-core"],
-  ["Skill Repository", "Compile, validate, and push immutable source bundles", Gauge, "contextkit-experience-write"],
-  ["Repository Search", "Find verified skills by problem and ecosystem", Bot, "contextkit-experience-search"],
-  ["Skill Clone", "Buy complete source repositories through x402", FileJson, "contextkit-experience-buy"]
-] as const;
+const capabilities = {
+  "contextkit-core": ["Core Memory", "Summarize conversations, compress context, hand off tasks, or extract profiles.", BrainCircuit],
+  "contextkit-skill-compile": ["Skill Compile", "Turn completed work and passing test results into a private skill draft.", FileCheck2],
+  "contextkit-experience-write": ["Skill Repository", "Push a versioned source bundle or publish it with explicit approval.", GitBranch],
+  "contextkit-experience-search": ["Repository Search", "Find verified skills by problem and inspect their metadata before buying.", Search],
+  "contextkit-experience-buy": ["Skill Clone", "Buy a complete skill repository, including source, tests, and checksums.", FileJson]
+} as const;
 
 const memoryNodes = [
   ["01", "Compile", "Reusable work"],
@@ -137,24 +139,30 @@ export default function HomePage() {
         <Architecture />
       </Section>
 
-      <Section eyebrow="Bankr x402 Lanes" title="Four paid lanes for memory, skill compilation, discovery, and installation.">
-        <div className="mb-6 grid gap-3 sm:mb-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
-          {bankrEndpoints.map((endpoint) => (
-            <div key={endpoint.slug} className="ck-surface min-w-0 p-4">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mint">{endpoint.price} / req</p>
-              <h3 className="mt-2 text-lg font-semibold text-white [overflow-wrap:anywhere]">{endpoint.slug}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-ink">{endpoint.description}</p>
-            </div>
-          ))}
-        </div>
+      <Section eyebrow="Bankr x402 / USDC on Base" title={`${bankrEndpoints.length} paid endpoints for agent memory and skills.`}>
         <div className="ck-surface divide-y divide-[var(--ck-hairline)]">
-          {capabilities.map(([title, description, Icon, path], index) => (
-            <motion.article key={title} initial={{ opacity: 0, x: -12 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: 0.35, delay: index * 0.05 }} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-4 motion-reduce:!transform-none motion-reduce:!opacity-100 md:grid-cols-[3.5rem_minmax(0,1fr)_auto] md:items-center md:gap-4 md:px-7 md:py-5">
-              <div className="flex flex-col items-start gap-1.5 md:gap-2"><span className="font-mono text-xs text-muted-ink">0{index + 1}</span><Icon className="h-5 w-5 text-mint" /></div>
-              <div className="min-w-0"><h3 className="text-lg font-medium text-white sm:text-xl">{title}</h3><p className="mt-1 text-sm text-muted-ink">{description}</p></div>
-              <Link href="/api-reference" className="group/link col-start-2 inline-flex min-h-11 min-w-0 max-w-full items-center justify-between gap-3 justify-self-start rounded-lg border border-line bg-ink/40 px-3 py-2 font-mono text-xs text-aqua transition hover:border-aqua/40 hover:text-white md:col-start-auto md:justify-self-end"><span className="[overflow-wrap:anywhere]">{path}</span><ArrowRight className="h-3.5 w-3.5 shrink-0 transition group-hover/link:translate-x-1" /></Link>
-            </motion.article>
-          ))}
+          {bankrEndpoints.map(({ slug, price }, index) => {
+            const [title, description, Icon] = capabilities[slug];
+            return (
+              <article key={slug} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 px-4 py-4 md:grid-cols-[2rem_minmax(0,1fr)_16rem] md:items-center md:gap-4 md:px-6 md:py-5 lg:grid-cols-[3.5rem_minmax(0,1fr)_16rem]">
+                <div aria-hidden="true" className="flex flex-col items-start gap-2">
+                  <span className="font-mono text-xs text-muted-ink">{String(index + 1).padStart(2, "0")}</span>
+                  <Icon className="h-5 w-5 text-mint" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h3 className="text-lg font-medium text-white sm:text-xl">{title}</h3>
+                    <span className="whitespace-nowrap font-mono text-xs text-mint">{price} / req</span>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-ink">{description}</p>
+                </div>
+                <Link href={`/api-reference#${slug}`} className="group/link col-start-2 inline-flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-line bg-ink/40 px-3 py-2 font-mono text-xs text-aqua transition hover:border-aqua/40 hover:text-white md:col-start-auto">
+                  <span className="[overflow-wrap:anywhere]">{slug}</span>
+                  <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 motion-safe:transition-transform motion-safe:group-hover/link:translate-x-1" />
+                </Link>
+              </article>
+            );
+          })}
         </div>
       </Section>
 

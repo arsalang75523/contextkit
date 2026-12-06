@@ -93,7 +93,7 @@ export default function ApiReferencePage() {
         </div>
         <div className="mb-10 grid gap-5">
           {bankrEndpoints.map((endpoint) => (
-            <article key={endpoint.slug} className="ck-surface min-w-0 overflow-hidden p-4 sm:p-6">
+            <article key={endpoint.slug} id={endpoint.slug} tabIndex={-1} className="ck-surface min-w-0 scroll-mt-4 overflow-hidden p-4 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="font-mono text-xs text-mint">POST {bankrHostedUrl(endpoint.slug)}</p>
