@@ -180,7 +180,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_validate_bundle",
     {
       title: "Validate a complete skill repository bundle",
-      description: "Validate a private compiled skill's complete source bundle without storing it. Checks safe paths, secrets, identity/version alignment, source/tests/examples, package lock, config schema, and executable contract.",
+      description: "Free dry run on an existing private draft; does not store or publish files. Checks paths, credentials, identity/version and the executable contract. Credential findings report file:line and rule without the matched value. Keep .env out, read credentials from the environment, and mock the transport in tests. Correct the bundle and validate again with the same skillId; do not recompile.",
       inputSchema: {
         skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
         repository: z.string().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
+import { firstBundleCredentialFinding } from "@/lib/bundle-credentials";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import type { SkillBundleFileInput } from "@/types/api";
@@ -10,9 +11,6 @@ const MAX_FILE_BYTES = 240_000;
 const ARTIFACT_FORMAT = "contextkit-skill-repository/v1" as const;
 const FORBIDDEN_SEGMENTS = new Set([".git", ".hg", ".svn", "node_modules", ".next", "dist", "coverage"]);
 const FORBIDDEN_FILE_NAMES = new Set([".env", ".npmrc", ".pypirc", "id_rsa", "id_ed25519"]);
-const TOKEN_LIKE_PATTERN = /(?:\b(?:sk|bk|ck|re)_[A-Za-z0-9_-]{12,}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{12,}\b|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/i;
-const SECRET_ASSIGNMENT_PATTERN = /\b(?:api[_-]?key|private[_-]?key|client[_-]?secret|password|access[_-]?token)\s*[:=]\s*["']?([^\s,"'}]{8,})/gi;
-const SAFE_PLACEHOLDER_PATTERN = /^(?:replace(?:[_-]?me)?|example|placeholder|changeme|your[_-].*|<[^>]+>|\$\{[^}]+\})$/i;
 
 export type SkillBundleFile = {
   path: string;
@@ -134,9 +132,10 @@ export function buildSkillBundle(input: BuildBundleInput): StoredSkillBundle {
 
     const bytes = decodeContent(source.content, source.encoding, source.path, findings);
     if (bytes.byteLength > MAX_FILE_BYTES) findings.push(`${path || source.path} exceeds ${MAX_FILE_BYTES} bytes.`);
-    if (source.encoding === "utf8" && containsCredentialLikeMaterial(source.content)) {
+    const credential = firstBundleCredentialFinding(path, source.encoding === "utf8" ? source.content : bytes.toString("utf8"));
+    if (credential) {
       secretScan = false;
-      findings.push(`${path || source.path} contains credential-like material.`);
+      findings.push(`${path || source.path}:${credential.line} contains credential-like material (${credential.rule}).`);
     }
 
     return {
@@ -314,7 +313,8 @@ function normalizeBundlePath(value: string) {
   if (!normalized || normalized === "." || normalized === ".." || normalized.startsWith("../")) return "";
   const segments = normalized.split("/");
   if (segments.some((segment) => !segment || segment === ".." || FORBIDDEN_SEGMENTS.has(segment))) return "";
-  if (FORBIDDEN_FILE_NAMES.has(segments.at(-1) ?? "")) return "";
+  const filename = (segments.at(-1) ?? "").toLowerCase();
+  if (FORBIDDEN_FILE_NAMES.has(filename) || (filename.startsWith(".env.") && filename !== ".env.example")) return "";
   if (/\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(normalized)) return "";
   return normalized;
 }
@@ -378,15 +378,6 @@ function hasExecutableTest(file: SkillBundleFile) {
       /\bAssert\.[A-Za-z0-9_]+\s*\(/.test(content);
   }
 
-  return false;
-}
-
-function containsCredentialLikeMaterial(value: string) {
-  if (TOKEN_LIKE_PATTERN.test(value)) return true;
-  SECRET_ASSIGNMENT_PATTERN.lastIndex = 0;
-  for (const match of value.matchAll(SECRET_ASSIGNMENT_PATTERN)) {
-    if (!SAFE_PLACEHOLDER_PATTERN.test(match[1])) return true;
-  }
   return false;
 }
 

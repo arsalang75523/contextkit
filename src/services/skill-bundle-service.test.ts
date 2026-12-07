@@ -83,6 +83,57 @@ test("rejects path traversal and credential material", () => {
   assert.ok(bundle.validation.findings.some((finding) => finding.includes("credential-like")));
 });
 
+function checkFile(path: string, text: string, encoding: "utf8" | "base64" = "utf8") {
+  const content = encoding === "utf8" ? text : Buffer.from(text).toString("base64");
+  return buildSkillBundle({ repository: skill().name, version: skill().version, skill: skill(),
+    files: [...files().filter(file => file.path !== path), { path, content, encoding }] }).validation;
+}
+
+test("runtime env lookups, a mocked placeholder and a names-only template pass bundle validation", () => {
+  for (const [path, content] of [
+    ["src/cli.js", "const apiKey = process.env.CONTEXTKIT_API_KEY;\nif (!apiKey) throw new Error('Missing configuration');"],
+    ["examples/verify-connection.js", "const apiKey = process.env['CONTEXTKIT_API_KEY']\nif (!apiKey) throw new Error('Missing configuration');"],
+    ["src/headers.ts", "const { CONTEXTKIT_API_KEY } = process.env;\nconst headers = { Authorization: `Bearer ${CONTEXTKIT_API_KEY}` };"],
+    ["tests/mcp-doctor.test.js", "test('mock transport', () => { const apiKey = 'example'; assert.equal(mockAuth(apiKey), true); });"],
+    [".env.example", "API_KEY=\nPASSWORD=\nCLIENT_SECRET=replace_me\n"]
+  ]) {
+    const result = checkFile(path, content);
+    assert.equal(result.publishEligible, true, result.findings.join("; "));
+  }
+});
+
+test("credential findings identify the first matching line and rule without exposing source values", () => {
+  const sentinel = "offline-fixture-not-a-secret";
+  for (const [path, content, line, rule] of [
+    ["src/config.ts", "const apiKey = process.env.DEMO_KEY;\r\nconst password =\r\n'" + sentinel + "';", 3, "credential-assignment"],
+    ["tests/mock.js", "const apiKey=process.env.DEMO_KEY;const password='" + sentinel + "';", 1, "credential-assignment"],
+    ["src/options.js", "const apiKey = process.env.DEMO_KEY\n  ?? '" + sentinel + "';", 1, "credential-assignment"],
+    ["examples/literal.js", "const apiKey = 'process.env.DEMO_KEY';", 1, "credential-assignment"],
+    ["tests/mcp-doctor.test.js", "// local fixture\nconst auth = 'Bearer " + sentinel + "';", 2, "bearer-literal"],
+    ["examples/verify-connection.js", "// local fixture\nconst auth = 'ck_" + sentinel + "';", 2, "token-literal"],
+    ["fixtures/config.json", '{\n  "password": "' + sentinel + '"\n}', 2, "credential-assignment"],
+    ["docs/fixture.txt", "\n-----BEGIN PRIVATE KEY-----", 2, "private-key-header"]
+  ] as const) {
+    for (const encoding of ["utf8", "base64"] as const) {
+      const result = checkFile(path, content, encoding);
+      assert.equal(result.checks.secretScan, false);
+      assert.equal(result.writeEligible, false);
+      assert.equal(result.publishEligible, false);
+      assert.deepEqual(result.findings, [path + ":" + line + " contains credential-like material (" + rule + ")."]);
+      assert.ok(!JSON.stringify(result).includes(sentinel));
+    }
+  }
+});
+
+test("local dotenv files remain forbidden regardless of contents", () => {
+  for (const path of [".env", "nested/.env", ".env.local", "config/.env.production"]) {
+    const result = checkFile(path, "");
+    assert.equal(result.checks.safePaths, false);
+    assert.equal(result.writeEligible, false);
+    assert.equal(result.publishEligible, false);
+  }
+});
+
 test("keeps instruction-only bundles private", () => {
   const instructionFiles = files().filter((file) => !file.path.startsWith("src/") && !["package.json", "package-lock.json", "config.schema.json"].includes(file.path) && !file.path.startsWith("tests/") && !file.path.startsWith("examples/"));
   const descriptor = instructionFiles.find((file) => file.path === "skill.json");

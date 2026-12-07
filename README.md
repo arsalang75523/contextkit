@@ -83,6 +83,21 @@ Seller payout flow:
 
 Every repository version requires `SKILL.md`, `skill.json`, and `LICENSE`. Public executable bundles also require `package.json`, `package-lock.json`, `config.schema.json`, meaningful `src/`, `tests/`, and `examples/`. V1 rejects unsafe paths, credentials, private key material, install lifecycle hooks, identity mismatches, and decoded bundles above 320KB. Published versions cannot be overwritten. Legacy `SKILL.md` purchases remain compatible.
 
+**Runtime credentials in a skill.** Keep `.env` and local dotenv variants out of the bundle.
+If needed, ship only `.env.example` with empty settings (e.g. `CONTEXTKIT_API_KEY=`).
+Inject credentials on the user's machine at runtime, never as a literal in source, docs, tests, or example headers:
+
+```js
+const { CONTEXTKIT_API_KEY } = process.env;
+if (!CONTEXTKIT_API_KEY) throw new Error("Set CONTEXTKIT_API_KEY locally.");
+const headers = { Authorization: `Bearer ${CONTEXTKIT_API_KEY}` };
+```
+
+In tests, mock the transport and pass an inert placeholder such as `example`; never send it to a real service.
+Credential findings give the first matching `path:line` (1-based) and rule per file, never the source line or value.
+A finding is a pattern match, not proof of a live secret. Correct the files locally and rerun
+`contextkit_skill_validate_bundle` on the **same draft**. Validation is free and does not store or publish a bundle.
+
 Install the repository CLI for a safe Git-like creator and buyer workflow:
 
 ```bash

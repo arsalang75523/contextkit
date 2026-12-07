@@ -332,6 +332,23 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   ];
 
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
+  const validate = (files: typeof bundleFiles) => post("validate", sellerKey, { skillId, repository, version, files });
+  const beforeValidate = await credits.balance(seller.id);
+  const sentinel = "offline-only-validation-fixture";
+  const invalid = await validate(bundleFiles.map(file => file.path === "src/index.ts" ? {
+    ...file, content: "const apiKey = process.env.CONTEXTKIT_API_KEY;\nconst password = '" + sentinel + "';\n"
+  } : file));
+  assert.equal(invalid.status, 422);
+  const invalidBody = await invalid.json() as { error: { message: string } };
+  assert.equal(invalidBody.error.message, "src/index.ts:2 contains credential-like material (credential-assignment).");
+  assert.ok(!JSON.stringify(invalidBody).includes(sentinel));
+  const validated = await validate(bundleFiles);
+  assert.equal(validated.status, 200);
+  assert.equal((await validated.json() as { stored: boolean }).stored, false);
+  assert.equal(await credits.balance(seller.id), beforeValidate);
+  assert.deepEqual(forwarded, ["skill-compile"]);
+  assert.equal((await kv.list({ prefix: "skill-bundle:" })).keys.length, 0);
+  assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
   const pushResponse = await post("push", sellerKey, {
     mode: "skill-push",
     skillId,
