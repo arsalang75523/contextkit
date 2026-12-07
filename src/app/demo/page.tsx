@@ -148,9 +148,7 @@ export default function DemoPage() {
                   <button type="button" key={name} aria-pressed={name === output} onClick={() => setOutput(name)} className="ck-tab flex-auto text-sm">{outputNames[name]}</button>
                 ))}
               </div>
-              <div className="[&_.code-block]:h-44">
-                <Panel title={`${outputNames[output]} output`} value={outputText} />
-              </div>
+              <Panel key={output} title={`${outputNames[output]} output`} value={outputText} scrollable />
               <div>
                 <h2 className="mb-3 text-sm uppercase tracking-[0.18em] text-muted-ink">Run every endpoint</h2>
                 <p className="mb-3 text-sm leading-6 text-muted-ink">
@@ -196,11 +194,11 @@ function Metric({ icon, label, value }: { icon: ReactNode; label: string; value:
   );
 }
 
-function Panel({ title, value }: { title: string; value: string }) {
+function Panel({ title, value, scrollable = false }: { title: string; value: string; scrollable?: boolean }) {
   return (
     <div className="min-w-0 rounded-xl border border-line bg-ink/45">
       <h2 className="border-b border-line px-3 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink sm:px-4">{title}</h2>
-      <div className="p-3 sm:p-4"><CodeBlock code={value} /></div>
+      <div className="p-3 sm:p-4"><CodeBlock code={value} scrollLabel={scrollable ? title : undefined} /></div>
     </div>
   );
 }

@@ -3,7 +3,11 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export function CodeBlock({ code, variant = "snippet" }: { code: string; variant?: "snippet" | "api-key" }) {
+export function CodeBlock({ code, variant = "snippet", scrollLabel }: {
+  code: string;
+  variant?: "snippet" | "api-key";
+  scrollLabel?: string;
+}) {
   const isKey = variant === "api-key";
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const snippet = useRef<HTMLPreElement>(null);
@@ -44,7 +48,14 @@ export function CodeBlock({ code, variant = "snippet" }: { code: string; variant
           {isKey ? "Copy key" : "Copy"}
         </button>
       </div>
-      <pre ref={snippet} tabIndex={-1} onBlur={() => setCopyState("idle")} className="code-block focus-visible:-outline-offset-2 focus-visible:outline-mint">
+      <pre
+        ref={snippet}
+        role={scrollLabel ? "region" : undefined}
+        aria-label={scrollLabel}
+        tabIndex={scrollLabel ? 0 : -1}
+        onBlur={() => setCopyState("idle")}
+        className={`code-block focus-visible:-outline-offset-2 focus-visible:outline-mint${scrollLabel ? " h-44 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]" : ""}`}
+      >
         <code className={isKey ? "select-all" : undefined}>{code}</code>
       </pre>
     </div>
