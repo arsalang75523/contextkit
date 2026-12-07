@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { generatePrivateKey } from "viem/accounts";
 import { app } from "@/app-api";
+import { createContextKitMcpServer } from "@/lib/mcp-server";
 import { AccountService } from "@/services/account-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
@@ -335,16 +338,49 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const validate = (files: typeof bundleFiles) => post("validate", sellerKey, { skillId, repository, version, files });
   const beforeValidate = await credits.balance(seller.id);
   const sentinel = "offline-only-validation-fixture";
-  const invalid = await validate(bundleFiles.map(file => file.path === "src/index.ts" ? {
+  const invalidFiles = bundleFiles.map(file => file.path === "src/index.ts" ? {
     ...file, content: "const apiKey = process.env.CONTEXTKIT_API_KEY;\nconst password = '" + sentinel + "';\n"
-  } : file));
+  } : file);
+  const invalid = await validate(invalidFiles);
   assert.equal(invalid.status, 422);
-  const invalidBody = await invalid.json() as { error: { message: string } };
+  const invalidBody = await invalid.json() as {
+    error: { code: string; message: string; requestId: string };
+    stored: boolean; validation: { writeEligible: boolean; publishEligible: boolean; findings: string[] };
+  };
+  assert.equal(invalidBody.stored, false);
+  assert.equal(invalidBody.validation.writeEligible, false);
+  assert.equal(invalidBody.validation.publishEligible, false);
+  assert.equal(invalidBody.error.code, "skill_bundle_invalid");
+  assert.ok(invalidBody.error.requestId);
   assert.equal(invalidBody.error.message, "src/index.ts:2 contains credential-like material (credential-assignment).");
+  assert.deepEqual(invalidBody.validation.findings, [invalidBody.error.message]);
   assert.ok(!JSON.stringify(invalidBody).includes(sentinel));
   const validated = await validate(bundleFiles);
   assert.equal(validated.status, 200);
   assert.equal((await validated.json() as { stored: boolean }).stored, false);
+  await t.test("MCP returns eligibility for failed and successful dry runs on the same draft", async (m) => {
+    const handle = app.fetch;
+    m.mock.method(app, "fetch", (request: Request) => handle(request, env));
+    const server = createContextKitMcpServer({ apiKey: sellerKey, transportRequestId: "req_000000000000000000000011" });
+    const client = new Client({ name: "offline-validator", version: "1" });
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await server.connect(s);
+    await client.connect(c);
+    m.after(async () => { await client.close(); await server.close(); });
+    for (const [files, eligible] of [[invalidFiles, false], [bundleFiles, true]] as const) {
+      const result = await client.callTool({ name: "contextkit_skill_validate_bundle", arguments: { skillId, repository, version, files } });
+      assert.equal(Boolean(result.isError), !eligible);
+      const [part] = result.content as Array<{ type: string; text: string }>;
+      assert.equal(part.type, "text");
+      const body = JSON.parse(part.text);
+      assert.deepEqual(result.structuredContent, body);
+      assert.equal(body.stored, false);
+      assert.equal(body.validation.writeEligible, eligible);
+      assert.equal(body.validation.publishEligible, eligible);
+      assert.ok(!JSON.stringify(result).includes(sentinel));
+      if (!eligible) assert.deepEqual(body.validation.findings, invalidBody.validation.findings);
+    }
+  });
   assert.equal(await credits.balance(seller.id), beforeValidate);
   assert.deepEqual(forwarded, ["skill-compile"]);
   assert.equal((await kv.list({ prefix: "skill-bundle:" })).keys.length, 0);

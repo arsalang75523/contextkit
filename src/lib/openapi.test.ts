@@ -62,6 +62,11 @@ test("documents free validation and consent to the digest-pinned review price", 
   const validation = paths?.["/api/skills/validate"]?.post;
   assert.deepEqual(validation?.security, [{ ApiKeyAuth: [] }]);
   assert.equal(validation?.responses?.["402"], undefined);
+  for (const status of ["200", "422"]) {
+    const report = JSON.stringify(validation?.responses?.[status]);
+    assert.match(report, /"writeEligible"/);
+    assert.match(report, /"findings"/);
+  }
   const review = paths?.["/api/skills/review"]?.post;
   assert.match(JSON.stringify(review), /expectedDigest/);
   assert.match(JSON.stringify(review), /maxPriceUsd/);

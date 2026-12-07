@@ -25,6 +25,7 @@ import {
 } from "@/services/skill-validation";
 import {
   SkillBundleService,
+  SkillBundleValidationError,
   type SkillBundleManifest,
   type SkillBundleValidation
 } from "@/services/skill-bundle-service";
@@ -712,7 +713,7 @@ export class ExperienceService {
     });
 
     if (!bundle.validation.writeEligible) {
-      throw new Error(`skill_bundle_invalid:${bundle.validation.findings.join(" ")}`);
+      throw new SkillBundleValidationError(bundle.validation);
     }
     if (existingVersion && (existingVersion.digest !== bundle.manifest.digest || existingVersion.skillId !== skillId)) {
       throw new Error("skill_version_immutable");

@@ -4,10 +4,19 @@ import { ZodError } from "zod";
 import { log } from "@/lib/logger";
 import { BankrLlmGatewayError, BankrLlmTimeoutError } from "@/lib/bankr-llm";
 import { BankrLlmOutputError } from "@/lib/bankr-response";
+import { SkillBundleValidationError } from "@/services/skill-bundle-service";
 import type { AppBindings } from "@/types/bindings";
 
 export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
   const requestId = c.get("requestId") ?? "unknown";
+  if (error instanceof SkillBundleValidationError) {
+    log("warn", "Skill bundle rejected", { requestId, status: 422, findingCount: error.validation.findings.length });
+    return c.json({
+      stored: false,
+      validation: error.validation,
+      error: { code: "skill_bundle_invalid", message: error.message, requestId }
+    }, 422);
+  }
   if (error instanceof BankrLlmOutputError || error instanceof BankrLlmTimeoutError) {
     const timedOut = error instanceof BankrLlmTimeoutError;
     const status = timedOut ? 504 : 502;

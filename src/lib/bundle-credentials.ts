@@ -13,8 +13,13 @@ const dotenvAssignments = assignments("[\\t ]*");
 const placeholder = /^(?:replace(?:[_-]?me)?|example|placeholder|changeme|your[_-].*|<[^>]+>|\$\{[^}]+\})$/i;
 const jsPath = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 
-// Accept an unquoted, complete env lookup, not an expression with a literal fallback.
-const envLookup = /process\.env(?:\.[A-Za-z_]\w*|\[\s*(?:"[A-Za-z_]\w*"|'[A-Za-z_]\w*')\s*\])/y;
+// Recognize the complete runtime expression, never a prefix of a nonempty fallback.
+const envStart = /(?:\(\s*)?process\.env\b/y;
+const envMember = /process\.env(?:\.[A-Za-z_]\w*|\[\s*(?:"[A-Za-z_]\w*"|'[A-Za-z_]\w*')\s*\])/.source;
+const trimCall = /(?:\s*\??\.trim\s*\(\s*\))?/.source;
+const emptyDefault = /(?:\s*(?:\?\?|\|\|)\s*(?:''|""))?/.source;
+const envValue = envMember + trimCall + emptyDefault;
+const envLookup = new RegExp(`(?:\\(\\s*${envValue}\\s*\\)${trimCall}|${envValue})`, "y");
 const expressionEnd = /(?:\s*(?:[,;)}\]]|$)|[ \t]*(?:\r\n|[\n\r])[ \t]*(?:const|let|if|return|throw|export|import)\b)/y;
 
 function isEnvLookup(text: string, offset: number) {
@@ -34,14 +39,17 @@ export function firstBundleCredentialFinding(path: string, text: string): { line
   const pattern = /(?:^|\/)\.env\.example$/i.test(path) ? dotenvAssignments : sourceAssignments;
   for (const assignment of text.matchAll(pattern)) {
     const start = assignment.index + assignment[0].length;
-    value.lastIndex = start;
-    const match = value.exec(text);
-    if (!match) continue;
-    const [, quote, candidate] = match;
-    const offset = start + quote.length;
+    let offset = start;
+    envStart.lastIndex = start;
+    if (jsPath.test(path) && envStart.test(text)) {
+      if (isEnvLookup(text, start)) continue;
+    } else {
+      value.lastIndex = start;
+      const match = value.exec(text);
+      if (!match || placeholder.test(match[2])) continue;
+      offset += match[1].length;
+    }
     if (first && first.offset <= offset) break;
-    if (placeholder.test(candidate)) continue;
-    if (!quote && jsPath.test(path) && isEnvLookup(text, offset)) continue;
     first = { offset, rule: "credential-assignment" };
     break;
   }

@@ -92,7 +92,10 @@ function checkFile(path: string, text: string, encoding: "utf8" | "base64" = "ut
 test("runtime env lookups, a mocked placeholder and a names-only template pass bundle validation", () => {
   for (const [path, content] of [
     ["src/cli.js", "const apiKey = process.env.CONTEXTKIT_API_KEY;\nif (!apiKey) throw new Error('Missing configuration');"],
+    ["src/cli.js", "const apiKey = process.env.CONTEXTKIT_API_KEY?.trim() ?? '';"],
+    ["test/mcp-doctor.test.js", "const options = { apiKey: process.env.LOCAL_TEST_KEY || \"\" };"],
     ["examples/verify-connection.js", "const apiKey = process.env['CONTEXTKIT_API_KEY']\nif (!apiKey) throw new Error('Missing configuration');"],
+    ["examples/verify-connection.js", "const apiKey = (process.env['CONTEXTKIT_API_KEY'] ?? '').trim();"],
     ["src/headers.ts", "const { CONTEXTKIT_API_KEY } = process.env;\nconst headers = { Authorization: `Bearer ${CONTEXTKIT_API_KEY}` };"],
     ["tests/mcp-doctor.test.js", "test('mock transport', () => { const apiKey = 'example'; assert.equal(mockAuth(apiKey), true); });"],
     [".env.example", "API_KEY=\nPASSWORD=\nCLIENT_SECRET=replace_me\n"]
@@ -108,6 +111,9 @@ test("credential findings identify the first matching line and rule without expo
     ["src/config.ts", "const apiKey = process.env.DEMO_KEY;\r\nconst password =\r\n'" + sentinel + "';", 3, "credential-assignment"],
     ["tests/mock.js", "const apiKey=process.env.DEMO_KEY;const password='" + sentinel + "';", 1, "credential-assignment"],
     ["src/options.js", "const apiKey = process.env.DEMO_KEY\n  ?? '" + sentinel + "';", 1, "credential-assignment"],
+    ["test/mcp-doctor.test.js", "const apiKey = process.env.LOCAL_TEST_KEY?.trim() || '" + sentinel + "';", 1, "credential-assignment"],
+    ["examples/verify-connection.js", "const apiKey = (process.env.DEMO_KEY ?? '" + sentinel + "').trim();", 1, "credential-assignment"],
+    ["src/options.js", "const apiKey = (process.env.DEMO_KEY || '').trim()\n  || '" + sentinel + "';", 1, "credential-assignment"],
     ["examples/literal.js", "const apiKey = 'process.env.DEMO_KEY';", 1, "credential-assignment"],
     ["tests/mcp-doctor.test.js", "// local fixture\nconst auth = 'Bearer " + sentinel + "';", 2, "bearer-literal"],
     ["examples/verify-connection.js", "// local fixture\nconst auth = 'ck_" + sentinel + "';", 2, "token-literal"],

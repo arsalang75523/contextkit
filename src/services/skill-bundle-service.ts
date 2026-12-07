@@ -66,6 +66,12 @@ export type StoredSkillBundle = {
   validation: SkillBundleValidation;
 };
 
+export class SkillBundleValidationError extends Error {
+  constructor(readonly validation: SkillBundleValidation) {
+    super(validation.findings.join(" "));
+  }
+}
+
 type BuildBundleInput = {
   repository: string;
   version: string;

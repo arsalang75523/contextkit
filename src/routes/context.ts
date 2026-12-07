@@ -831,9 +831,6 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
     if (error instanceof Error && error.message === "skill_version_immutable") {
       throw new HTTPException(409, { message: "That repository version already exists with a different digest. Bump the semantic version instead of overwriting it." });
     }
-    if (error instanceof Error && error.message.startsWith("skill_bundle_invalid:")) {
-      throw new HTTPException(422, { message: error.message.slice("skill_bundle_invalid:".length) });
-    }
     if (error instanceof Error && error.message.startsWith("skill_not_writeable:")) {
       throw new HTTPException(422, { message: error.message.slice("skill_not_writeable:".length) });
     }

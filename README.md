@@ -88,15 +88,18 @@ If needed, ship only `.env.example` with empty settings (e.g. `CONTEXTKIT_API_KE
 Inject credentials on the user's machine at runtime, never as a literal in source, docs, tests, or example headers:
 
 ```js
-const { CONTEXTKIT_API_KEY } = process.env;
-if (!CONTEXTKIT_API_KEY) throw new Error("Set CONTEXTKIT_API_KEY locally.");
-const headers = { Authorization: `Bearer ${CONTEXTKIT_API_KEY}` };
+const apiKey = process.env.CONTEXTKIT_API_KEY?.trim() ?? "";
+if (!apiKey) throw new Error("Set CONTEXTKIT_API_KEY locally.");
+const headers = { Authorization: `Bearer ${apiKey}` };
 ```
 
 In tests, mock the transport and pass an inert placeholder such as `example`; never send it to a real service.
 Credential findings give the first matching `path:line` (1-based) and rule per file, never the source line or value.
 A finding is a pattern match, not proof of a live secret. Correct the files locally and rerun
 `contextkit_skill_validate_bundle` on the **same draft**. Validation is free and does not store or publish a bundle.
+When the bundle itself is rejected, the API returns HTTP 422 with `error.code: "skill_bundle_invalid"`,
+`stored: false`, `validation.writeEligible: false`, and `validation.findings`. The MCP tool keeps
+this report in both its JSON text and `structuredContent`, with `isError: true`. Do not push a rejected bundle.
 
 Install the repository CLI for a safe Git-like creator and buyer workflow:
 

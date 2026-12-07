@@ -435,6 +435,14 @@ routes.forEach(([path, summary, responseSchema, price]) => {
   });
 });
 
+const bundleDryRunReport = z.object({
+  stored: z.literal(false),
+  validation: z.object({
+    valid: z.boolean(), writeEligible: z.boolean(), publishEligible: z.boolean(),
+    findings: z.array(z.string()), warnings: z.array(z.string()), checks: z.record(z.boolean())
+  }).passthrough()
+});
+
 const skillRoutes = [
   ["/api/skills/compile", "Compile completed work into a private verified-skill draft", experienceConsiderSchema, endpointPricing["skill-compile"]],
   ["/api/skills/validate", "Validate a complete skill repository bundle without storing it (free)", skillBundlePushSchema, 0],
@@ -462,12 +470,16 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
       }
     },
     responses: {
-      200: response("Successful verified-skill operation.", z.record(z.unknown())),
+      200: path === "/api/skills/validate"
+        ? response("Bundle passed the dry run without storing files.", bundleDryRunReport.extend({ repository: z.record(z.unknown()) }))
+        : response("Successful verified-skill operation.", z.record(z.unknown())),
       201: response("Skill draft or public listing created.", z.record(z.unknown())),
       401: response("Invalid API key.", errorSchema),
       ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),
-      422: response("Validation or skill eligibility failed.", errorSchema),
+      422: path === "/api/skills/validate"
+        ? response("A rejected bundle returns skill_bundle_invalid and validation.writeEligible=false. Draft precondition errors have no bundle report.", z.union([errorSchema.merge(bundleDryRunReport), errorSchema]))
+        : response("Validation or skill eligibility failed.", errorSchema),
       ...(path === "/api/skills/compile" ? {
         502: response("llm_invalid_response: no usable model response; no skill was saved.", errorSchema),
         503: response("Model gateway inference credits are unavailable.", errorSchema),
