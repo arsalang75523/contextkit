@@ -273,7 +273,13 @@ function McpEndpointCard() {
   return (
     <div className="ck-console min-w-0 border-l-2 border-l-aqua/55 p-3.5">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-        <div className="min-w-0"><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-aqua">Remote MCP / Streamable HTTP</p><code className="mt-1.5 block font-mono text-sm text-white/90 [overflow-wrap:anywhere]">{endpoint}</code></div>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-aqua">Remote MCP / Streamable HTTP</p>
+            <Link href="/mcp-guide#bankr" className="text-xs text-mint underline underline-offset-4">Bankr setup</Link>
+          </div>
+          <code className="mt-1.5 block font-mono text-sm text-white/90 [overflow-wrap:anywhere]">{endpoint}</code>
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <button type="button" onClick={copyEndpoint} className="ck-button ck-button--quiet ck-button--compact">
             {copyState === "copied" ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}{copyState === "copied" ? "Copied" : "Copy"}

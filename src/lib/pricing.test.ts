@@ -8,6 +8,8 @@ import { PricingEndpointStats } from "@/components/pricing-live";
 import { pricingUsageSnapshot } from "@/lib/pricing-usage";
 import { resolveBankrProxyRoute } from "@/lib/bankr-credit-proxy";
 import { app } from "@/app-api";
+import { AnalyticsService } from "@/services/analytics-service";
+import { AppKV } from "@/storage/app-kv";
 
 test("the first-render pricing catalog matches the actual Bankr prices", () => {
   const config = JSON.parse(readFileSync("bankr.x402.json", "utf8"));
@@ -67,13 +69,13 @@ test("pricing metrics use actual lanes on the first render, with no fabricated z
   assert.equal(snapshot["contextkit-skill-compile"]?.requests, 1);
   assert.equal(snapshot["contextkit-experience-write"]?.requests, 6);
   assert.equal(snapshot["contextkit-experience-search"], undefined);
-  const empty = renderToStaticMarkup(createElement(PricingEndpointStats, {}));
-  const unavailable = renderToStaticMarkup(createElement(PricingEndpointStats, { usage: null }));
+  const empty = renderToStaticMarkup(createElement(PricingEndpointStats, { lane: "contextkit-experience-search" }));
+  const unavailable = renderToStaticMarkup(createElement(PricingEndpointStats, { lane: "contextkit-skill-compile", usage: null }));
   assert.match(empty, /No requests recorded yet/);
   assert.match(unavailable, /Usage stats unavailable/);
   assert.doesNotMatch(empty + unavailable, />0|0 ms/);
 
-  const html = renderToStaticMarkup(createElement(PricingEndpointStats, { usage: snapshot["contextkit-core"] }));
+  const html = renderToStaticMarkup(createElement(PricingEndpointStats, { lane: "contextkit-core", usage: snapshot["contextkit-core"] }));
   for (const label of ["Recorded requests", "Recorded payments", "Input tokens", "Output tokens", "Saved tokens", "Token reduction", "Average latency", "Last request"]) {
     assert.ok(html.includes(label), `Missing first-render metric: ${label}`);
   }
@@ -81,5 +83,39 @@ test("pricing metrics use actual lanes on the first render, with no fabricated z
   assert.match(html, /200 ms/);
   assert.match(html, /\$0\.192/);
   assert.match(html, /61%/);
+  assert.doesNotMatch(html, /Requests \((24h|7d)\)/);
   assert.ok(html.includes(`dateTime="${lastRequestAt}"`));
+});
+
+test("skill pricing renders rolling counts from individual completed requests across route aliases", async (t) => {
+  const now = Date.parse("2026-12-08T10:00:00Z");
+  const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+  const log = (route: string, completedAt?: string) => ({ route, completedAt, inputTokens: 30, outputTokens: 10 });
+  const read = t.mock.method(AppKV.prototype, "getMany", async () => [
+    log("/internal/experience/publish", ago(0)), log("/api/skills/push", ago(23)),
+    log("/api/skills/validate", ago(24)), log("/api/skills/validate", ago(167)),
+    log("/api/skills/push", ago(168)), log("/api/skills/push", ago(-1)),
+    log("/api/skills/publish"), log("/api/skills/publish", "invalid"),
+    log("/api/skills/compile"), log("/internal/experience/search", ago(169)),
+    log("/api/skills/clone", ago(48))
+  ]);
+  const analytics = new AnalyticsService();
+  const snapshot = pricingUsageSnapshot(await analytics.endpointStats({ activityAsOfMs: now }));
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(read.mock.calls[0].arguments[0], "request:");
+
+  for (const [lane, total, day, week] of [
+    ["contextkit-experience-write", "8", "2", "4"],
+    ["contextkit-skill-compile", "1", "Not measured", "Not measured"],
+    ["contextkit-experience-search", "1", "0", "0"],
+    ["contextkit-experience-buy", "1", "0", "1"]
+  ] as const) {
+    const html = renderToStaticMarkup(createElement(PricingEndpointStats, { lane, usage: snapshot[lane] }));
+    const values = Object.fromEntries(Array.from(html.matchAll(/<dt[^>]*>([^<]+)<\/dt><dd[^>]*>([^<]+)<\/dd>/g), m => [m[1], m[2]]));
+    assert.equal(values["Recorded requests"], total, lane);
+    assert.equal(values["Requests (24h)"], day, lane);
+    assert.equal(values["Requests (7d)"], week, lane);
+    assert.doesNotMatch(html, /Saved tokens|Token reduction/);
+  }
+  assert.ok((await analytics.endpointStats()).every(row => !("recent" in row)), "Unchanged public metrics contract");
 });

@@ -10,6 +10,7 @@
     "test": "node --import tsx --test src/**/*.test.ts scripts/*.test.mjs",
     "verify": "npm run typecheck && npm test && npm run autocapture:test && npm test --workspace @basedchef/contextkit-cli && npm test --workspace @basedchef/contextkit && npm run typecheck --workspaces --if-present && npm run build",
     "smoke": "node scripts/smoke-test.mjs",
+    "crawl:check": "node scripts/check-discovery.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

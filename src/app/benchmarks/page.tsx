@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import { Section } from "@/components/section";
 
 export const metadata: Metadata = {
@@ -6,6 +7,7 @@ export const metadata: Metadata = {
   description: "See ContextKit token reduction and continuation benchmarks for summaries, compressed context, handoffs, and agent memory.",
   alternates: { canonical: "/benchmarks" },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit Benchmarks",
     description: "Measure the context and token savings that keep long-running agents moving.",
     url: "/benchmarks"

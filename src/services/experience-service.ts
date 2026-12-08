@@ -99,6 +99,11 @@ export type SkillReviewRecord = {
 export type MarketplaceSort = "trending" | "latest" | "rating" | "installs";
 const purchaseLocks = new Map<string, Promise<void>>();
 
+function isPublicMarketplaceSkill(record: ExperienceRecord | null): record is ExperienceRecord & { skill: VerifiedSkillDraft } {
+  return record?.visibility === "public" && record.moderation?.status !== "suspended" &&
+    Boolean(record.skill && validateSkill(record.skill).eligible);
+}
+
 export class ExperienceService {
   private readonly kv: AppKV;
 
@@ -294,7 +299,7 @@ export class ExperienceService {
     limit?: number;
   } = {}) {
     const records = (await this.recordsFromIndex("experience-public:"))
-      .filter((record) => record.visibility === "public" && Boolean(record.skill && validateSkill(record.skill).eligible));
+      .filter(isPublicMarketplaceSkill);
     const query = normalizeQuery(input.query);
     const category = normalizeTag(input.category ?? "");
     const sort = input.sort ?? "trending";
@@ -346,10 +351,9 @@ export class ExperienceService {
 
   async marketplaceSeoListings() {
     const records = (await this.recordsFromIndex("experience-public:"))
-      .filter((record) => record.visibility === "public" && Boolean(record.skill && validateSkill(record.skill).eligible));
+      .filter(isPublicMarketplaceSkill);
 
     return records
-      .filter((record): record is ExperienceRecord & { skill: VerifiedSkillDraft } => Boolean(record.skill))
       .map((record) => ({
         id: record.id,
         name: record.skill.name,
@@ -375,7 +379,7 @@ export class ExperienceService {
 
   async publicListing(skillId: string) {
     const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
-    if (!record || record.visibility !== "public" || !record.skill || !validateSkill(record.skill).eligible) {
+    if (!isPublicMarketplaceSkill(record)) {
       return null;
     }
     const [reviews, seller, reviewItems] = await Promise.all([
@@ -398,7 +402,12 @@ export class ExperienceService {
     };
   }
 
-  async reviews(skillId: string, limit = 20) {
+  async publicReviews(skillId: string, limit = 20) {
+    const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
+    return isPublicMarketplaceSkill(record) ? this.reviews(skillId, limit) : null;
+  }
+
+  private async reviews(skillId: string, limit = 20) {
     const reviews = await this.kv.getMany<SkillReviewRecord>(reviewIndexPrefix(skillId));
     return reviews
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

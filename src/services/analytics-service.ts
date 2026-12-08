@@ -15,6 +15,9 @@ type RequestLogInput = {
   status?: "success" | "error";
 };
 
+export type RecentRequestCounts = { last24h: number; last7d: number };
+const dayMs = 24 * 60 * 60 * 1000;
+
 export class AnalyticsService {
   constructor(private readonly env: AppBindings["Bindings"] = {}) {}
 
@@ -147,7 +150,7 @@ export class AnalyticsService {
       .sort((a, b) => b.requests - a.requests);
   }
 
-  async endpointStats() {
+  async endpointStats({ activityAsOfMs }: { activityAsOfMs?: number } = {}) {
     const requests = await new AppKV(this.env.CONTEXTKIT_KV).getMany<RequestLogInput & { completedAt?: string }>("request:");
     const stats = new Map<string, {
       endpoint: string;
@@ -158,6 +161,7 @@ export class AnalyticsService {
       latencyMs: number;
       paymentTotal: number;
       lastRequestAt?: string;
+      recent?: RecentRequestCounts;
     }>();
 
     for (const request of requests) {
@@ -169,7 +173,8 @@ export class AnalyticsService {
         outputTokens: 0,
         savedTokens: 0,
         latencyMs: 0,
-        paymentTotal: 0
+        paymentTotal: 0,
+        recent: undefined
       };
 
       current.requests += 1;
@@ -179,6 +184,14 @@ export class AnalyticsService {
       current.latencyMs += request.latencyMs ?? 0;
       current.paymentTotal = Number((current.paymentTotal + (request.amountUsd ?? 0)).toFixed(6));
       current.lastRequestAt = latestIso(current.lastRequestAt, request.completedAt);
+      if (activityAsOfMs !== undefined && request.completedAt) {
+        const ageMs = activityAsOfMs - Date.parse(request.completedAt);
+        if (ageMs >= 0) {
+          const recent = current.recent ??= { last24h: 0, last7d: 0 };
+          if (ageMs < dayMs) recent.last24h++;
+          if (ageMs < 7 * dayMs) recent.last7d++;
+        }
+      }
       stats.set(endpoint, current);
     }
 
@@ -191,7 +204,8 @@ export class AnalyticsService {
       averageReductionPercent: entry.inputTokens === 0 ? 0 : Math.max(0, Math.round(((entry.inputTokens - entry.outputTokens) / entry.inputTokens) * 100)),
       averageLatencyMs: entry.requests === 0 ? 0 : Math.round(entry.latencyMs / entry.requests),
       paymentTotal: entry.paymentTotal,
-      lastRequestAt: entry.lastRequestAt
+      lastRequestAt: entry.lastRequestAt,
+      ...(entry.recent && { recent: entry.recent })
     }));
   }
 }

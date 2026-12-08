@@ -1,5 +1,6 @@
 import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Architecture } from "@/components/architecture";
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
   description: "Call ContextKit through Bankr-hosted x402 endpoints with USDC settlement before context compute and verified skill marketplace actions.",
   alternates: { canonical: "/x402" },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit x402",
     description: "Paid agent context infrastructure for Bankr and autonomous workflows.",
     url: "/x402"

@@ -18,6 +18,7 @@ function cardHtml(cardUrl: string) {
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <link rel="canonical" href="${siteUrl}/">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="base:app_id" content="${baseAppId}">
     <title>${title}</title>

@@ -1,4 +1,6 @@
 import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
+import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, CheckCircle2, KeyRound, Laptop, LockKeyhole, Network, ShieldCheck, Sparkles, Workflow, Wrench } from "lucide-react";
@@ -282,12 +284,17 @@ ContextKit: Run Agent with Guaranteed Auto-Capture`,
   }
 ];
 
-export const metadata = {
+const description = "Connect Bankr, Claude, Codex, or another MCP host to ContextKit over Streamable HTTP with OAuth, then capture skills from completed work.";
+
+export const metadata: Metadata = {
   title: "MCP Guide",
-  description: "Connect ContextKit MCP and evidence-gated verified skill capture from Claude, Codex, Hermes, OpenClaw, OpenCode, Cursor, and popular IDEs."
+  description,
+  alternates: { canonical: "/mcp-guide" },
+  openGraph: { ...websiteCard, url: "/mcp-guide", title: "ContextKit MCP Guide", description }
 };
 
 const navItems = [
+  { href: "#bankr", label: "Bankr connector" },
   { href: "#first-sale", label: "First skill sale" },
   { href: "#claude", label: "Claude connector" },
   { href: "#codex", label: "Codex setup" },
@@ -331,6 +338,23 @@ export default function McpGuidePage() {
               <FlowStep index="03" icon={<CheckCircle2 className="h-4 w-4" />} title="Approve access" text="Tools now spend the same scoped account credits." />
               <FlowStep index="04" icon={<Sparkles className="h-4 w-4" />} title="Versioned repository" text="Compile, validate, push, approve, inspect, then clone." />
             </ol>
+
+        <section id="bankr" aria-labelledby="bankr-title" tabIndex={-1} className="ck-surface mt-8 min-w-0 scroll-mt-24 p-4 sm:p-6">
+          <p className="ck-kicker text-aqua">Bankr / Custom MCPs</p>
+          <h2 id="bankr-title" className="mt-2 text-2xl font-semibold tracking-tight text-white">Connect ContextKit to your Bankr agent</h2>
+          <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-muted-ink">
+            <li>In the Bankr Console account menu, open <strong>Connections</strong>. Find <strong>Custom MCPs</strong> and choose <strong>Connect</strong>.</li>
+            <li>Name the server <strong>ContextKit</strong>. Choose <strong>HTTP</strong> (Streamable HTTP), enter the URL below, select <strong>OAuth</strong> for authentication, and save. Leave custom headers empty.
+              <div className="ck-console mt-2 flex w-fit max-w-full flex-wrap items-center gap-3 px-3 py-2"><code className="text-white">{endpoint}</code><CopyMcpButton endpoint={endpoint} /></div>
+            </li>
+            <li>On the saved server card, choose <strong>Connect</strong>. In the popup, sign in to ContextKit and approve <code>context:write</code>. No client ID or API key to enter.</li>
+            <li>In your private Bankr chat, ask <q>List tools from the ContextKit server.</q> Expect {mcpToolNames.length} tools. Listing them does not spend ContextKit credits; running a paid tool does.</li>
+          </ol>
+          <details className="mt-4 border-t border-line pt-3 text-sm leading-6 text-muted-ink">
+            <summary className="w-fit cursor-pointer font-medium text-white">What if OAuth is unavailable in Bankr?</summary>
+            <p className="mt-2"><a className="text-aqua underline" href="https://docs.bankr.bot/agent/advanced/#mcp-servers">Bankr enables OAuth per provider</a>. If it is not enabled for ContextKit, use <strong>Header</strong> instead. In Bankr under <strong>Tools / Environment Variables</strong>, store a dedicated ContextKit API key scoped to <code>context:write</code> as <code>CONTEXTKIT_MCP_KEY</code>. Set the header name to <code>Authorization</code> and its value to <code>{"Bearer {{CONTEXTKIT_MCP_KEY}}"}</code>. Do not paste the key into chat.</p>
+          </details>
+        </section>
 
         <section id="first-sale" tabIndex={-1} className="mt-8 scroll-mt-4 sm:mt-14">
           <SectionHeading

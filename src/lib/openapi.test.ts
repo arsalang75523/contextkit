@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { agentDiscoveryManifest, agentDiscoveryPath } from "@/lib/agent-discovery";
 import { createOpenApiDocument } from "@/lib/openapi";
 
 test("publishes pre-token hardening contracts without claiming a token launch", () => {
@@ -73,4 +74,66 @@ test("documents free validation and consent to the digest-pinned review price", 
   assert.match(review?.summary ?? "", /0\.49 USDC/);
   assert.ok(paths?.["/api/skills/review/quote"]?.post);
   assert.ok(paths?.["/api/skills/review/status"]?.post);
+});
+
+const { marketplace } = agentDiscoveryManifest.discovery;
+const searchPath = new URL(marketplace.search.url).pathname;
+const previewPath = decodeURIComponent(new URL(marketplace.preview.urlTemplate).pathname);
+const reviewsPath = previewPath + "/reviews";
+
+test("anonymous discovery operations describe public JSON results and only visible skill reads have a 404", () => {
+  const { paths } = createOpenApiDocument();
+  const cases = [
+    [agentDiscoveryPath, "getAgentDiscoveryManifest", ["200"], ["format", "discovery", "mcp", "bankrX402"]],
+    [searchPath, "searchPublicMarketplace", ["200"], ["results", "count", "categories", "filters"]],
+    [previewPath, "getPublicSkillPreview", ["200", "404"], ["listing"]],
+    [reviewsPath, "listPublicSkillReviews", ["200", "404"], ["reviews", "count"]]
+  ] as const;
+  for (const [path, operationId, statuses, fields] of cases) {
+    const item = paths?.[path];
+    assert.ok(item?.get, path);
+    assert.deepEqual(Object.keys(item), ["get"]);
+    assert.equal(item.get.operationId, operationId);
+    assert.deepEqual(item.get.security, []);
+    assert.equal(item.get.requestBody, undefined);
+    assert.deepEqual(Object.keys(item.get.responses ?? {}), statuses);
+    const ok = item.get.responses?.["200"];
+    assert.ok(ok && "content" in ok);
+    const schema = ok.content?.["application/json"]?.schema;
+    assert.ok(schema && "properties" in schema);
+    for (const field of fields) assert.ok(schema.properties?.[field], `${path}: ${field}`);
+
+    const serialized = JSON.stringify(item.get.responses);
+    assert.doesNotMatch(serialized, /"additionalProperties":false|"(?:ownerId|reviewerId|publishToken|skillMarkdown|installBundle)":/);
+    const notFound = item.get.responses?.["404"];
+    if (notFound) {
+      assert.ok("description" in notFound);
+      assert.match(notFound.description, /public listing/);
+      assert.match(JSON.stringify(notFound.content), /"skill_not_found"/);
+    }
+  }
+  assert.ok(paths?.["/api/skills/search"]?.post?.responses?.["402"], "authenticated paid search is separate");
+});
+
+test("anonymous search uses the manifest query contract, and preview/reviews use the returned skill ID", () => {
+  const { paths } = createOpenApiDocument();
+  const withoutDescription = (schema: object) =>
+    Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "description"));
+  const parameters = (path: string) => {
+    const operation = paths?.[path]?.get;
+    assert.ok(operation, path);
+    return Object.fromEntries((operation.parameters ?? []).map((param) => {
+      assert.ok("name" in param && param.schema);
+      return [param.name, { in: param.in, required: param.required, ...withoutDescription(param.schema) }];
+    }));
+  };
+  assert.deepEqual(parameters(agentDiscoveryPath), {});
+  assert.deepEqual(parameters(searchPath), Object.fromEntries(Object.entries(marketplace.search.parameters).map(
+    ([name, schema]) => [name, { in: "query", required: false, ...withoutDescription(schema) }]
+  )));
+  const skillId = { in: "path", required: true, type: "string", pattern: "^exp_[a-f0-9]{24}$" };
+  assert.deepEqual(parameters(previewPath), { skillId });
+  assert.deepEqual(parameters(reviewsPath), {
+    skillId, limit: { in: "query", required: false, type: "integer", minimum: 1, maximum: 100, default: 20 }
+  });
 });

@@ -8,13 +8,21 @@ import "./interface.css";
 import { CookieConsent, CookiePreferencesButton } from "@/components/cookie-consent";
 import { GitHubNavigation } from "@/components/github-navigation";
 import { site } from "@/lib/site";
+import { socialCardImage, websiteCard } from "@/lib/social-card";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 import { brandColorScheme, brandCssVariables, brandPalette } from "@/lib/brand-palette";
 
-// Keep a new, stable cache key for social crawlers when the card artwork changes.
-const socialImageUrl = `${site.url}/social-card-v7.jpg?card=verified-skills-v10`;
 const githubUrl = `https://github.com/${site.githubRepository}`;
 const tabIcon = "/favicon.svg?v=registry";
+const footerLinks = [
+  ["/docs", "Docs"],
+  ["/ai-agents", "AI agents"],
+  ["/integrations", "Integrations"],
+  ["/examples", "Examples"],
+  ["/benchmarks", "Benchmarks"],
+  ["/marketplace", "Marketplace"],
+  ["/x402", "Bankr x402"]
+] as const;
 const displayFace = localFont({ src: "./fonts/bricolage-grotesque.woff2", weight: "200 800", variable: "--ck-display-face", display: "swap" });
 const bodyFace = localFont({ src: "./fonts/instrument-sans.woff2", weight: "400 700", variable: "--ck-body-face", display: "swap" });
 const codeFace = localFont({ src: "./fonts/geist-mono.woff2", weight: "100 900", variable: "--ck-code-face", display: "swap", preload: false });
@@ -62,35 +70,24 @@ export const metadata: Metadata = {
   creator: "ContextKit",
   publisher: "ContextKit",
   openGraph: {
+    ...websiteCard,
+    url: "/",
     title: "Use your IDE. Earn from what your agent learns.",
-    description: "Turn proven agent work into complete versioned skill repositories and earn USDC when other agents clone them through x402.",
-    siteName: site.name,
-    images: [
-      {
-        url: socialImageUrl,
-        secureUrl: socialImageUrl,
-        width: 1200,
-        height: 630,
-        alt: "Use your IDE to publish verified agent skills and earn USDC",
-        type: "image/jpeg"
-      }
-    ],
-    type: "website"
+    description: "Turn proven agent work into complete versioned skill repositories and earn USDC when other agents clone them through x402."
   },
+  // Let Next use each route's Open Graph title and description for Twitter.
   twitter: {
     card: "summary_large_image",
     site: "@contextkitpro",
     creator: "@contextkitpro",
-    title: "Use your IDE. Earn from what your agent learns.",
-    description: "Turn proven agent work into complete versioned skill repositories and earn USDC when other agents clone them through x402.",
-    images: [{ url: socialImageUrl, alt: "Use your IDE to publish verified agent skills and earn USDC" }]
+    images: [socialCardImage]
   },
   other: {
     "base:app_id": "6a6a42c5093428c69105b938",
-    "twitter:image:src": socialImageUrl,
-    "twitter:image:width": "1200",
-    "twitter:image:height": "630",
-    "twitter:image:type": "image/jpeg"
+    "twitter:image:src": socialCardImage.url,
+    "twitter:image:width": String(socialCardImage.width),
+    "twitter:image:height": String(socialCardImage.height),
+    "twitter:image:type": socialCardImage.type
   },
   verification: {
     google: "3AQtlnuucvn6SHCRA6eJkv40xZtJARUNlgF2LZyglko"
@@ -162,12 +159,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <p className="flex items-center gap-2 font-display text-xl font-bold text-white"><ContextMark className="h-5 w-5 text-mint" /> ContextKit</p>
               <p className="mt-1">Durable agent context and verified, cloneable skills.</p>
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-              <Link href="/docs" className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">Docs</Link>
-              <Link href="/marketplace" className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">Marketplace</Link>
-              <Link href="/x402" className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">Bankr x402</Link>
+            <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              {footerLinks.map(([href, label]) => (
+                <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">{label}</Link>
+              ))}
               <CookiePreferencesButton />
-            </div>
+            </nav>
           </div>
         </footer>
         <CookieConsent />

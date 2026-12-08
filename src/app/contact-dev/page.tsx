@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import { ArrowUpRight, BadgeCheck, Fingerprint, MessageCircle, Radio, Send } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -6,6 +7,7 @@ export const metadata: Metadata = {
   description: "Talk with the ContextKit builder about agent memory, x402 payments, MCP integrations, and evidence-backed skill marketplaces.",
   alternates: { canonical: "/contact-dev" },
   openGraph: {
+    ...websiteCard,
     title: "Contact ContextKit Dev",
     description: "Bring a difficult agent workflow and build a sharper system with ContextKit.",
     url: "/contact-dev"

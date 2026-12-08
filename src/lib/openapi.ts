@@ -359,6 +359,106 @@ registry.registerPath({
   }
 });
 
+const publicDiscoveryGet = { method: "get" as const, tags: ["Public Discovery"], security: [] };
+const publicSkillId = z.string().regex(/^exp_[a-f0-9]{24}$/);
+const publicSkillParams = z.object({ skillId: publicSkillId.describe("Use results[].id from public marketplace search.") });
+const marketplaceSort = z.enum(["trending", "latest", "rating", "installs"]);
+const resultCount = z.number().int().nonnegative();
+const resultLimit = z.number().int().min(1).max(100).describe("Clamped to 1 through 100. Non-finite values use the default.");
+
+const publicListing = z.object({
+  id: publicSkillId,
+  name: z.string(),
+  description: z.string(),
+  category: z.string(),
+  version: z.string(),
+  priceUsd: z.number().nonnegative()
+}).passthrough();
+
+const publicReview = z.object({
+  id: z.string(),
+  skillId: publicSkillId,
+  rating: z.number().int().min(1).max(5),
+  title: z.string().optional(),
+  body: z.string(),
+  verifiedPurchase: z.boolean(),
+  updatedAt: z.string().datetime()
+}).passthrough();
+
+const publicSkillNotFound = response("Malformed skill ID, or no verified public listing is visible for this ID.", z.object({
+  error: z.object({ code: z.literal("skill_not_found"), message: z.string() }).passthrough()
+}).passthrough());
+
+registry.registerPath({
+  ...publicDiscoveryGet,
+  path: "/.well-known/contextkit.json",
+  operationId: "getAgentDiscoveryManifest",
+  summary: "Read the ContextKit agent discovery manifest",
+  description: "Free project-specific metadata. Reading the catalog does not invoke MCP tools or paid services.",
+  responses: {
+    200: response("Public discovery links, authenticated MCP tool names and Bankr service prices.", z.object({
+      format: z.literal("contextkit-agent-discovery"), version: z.number().int(), name: z.string(),
+      discovery: z.object({
+        manifest: z.string().url(), authentication: z.literal("none"), paymentRequired: z.literal(false)
+      }).passthrough(),
+      mcp: z.object({ url: z.string().url(), tools: z.array(z.string()) }).passthrough(),
+      bankrX402: z.object({
+        network: z.string(), currency: z.string(), paymentRequired: z.literal(true),
+        services: z.array(z.object({ name: z.string(), price: z.string() }).passthrough())
+      }).passthrough()
+    }).passthrough())
+  }
+});
+
+registry.registerPath({
+  ...publicDiscoveryGet,
+  path: "/api/public/marketplace",
+  operationId: "searchPublicMarketplace",
+  summary: "Search verified public skill listings without payment",
+  request: { query: z.object({
+    q: z.string().optional().describe("Text to match against public listing metadata."),
+    category: z.string().optional().describe("A category name returned by marketplace search."),
+    sort: marketplaceSort.default("trending").describe("Unrecognized sorts fall back to trending."),
+    featured: z.boolean().default(false).describe('Only the query value "true" restricts results to featured listings.'),
+    limit: resultLimit.default(24)
+  }) },
+  responses: {
+    200: response("Matching previews; an empty results array is a successful search. No paid source files.", z.object({
+      results: z.array(publicListing), count: resultCount, totalListings: resultCount,
+      categories: z.array(z.object({ name: z.string(), count: resultCount }).passthrough()),
+      filters: z.object({ query: z.string(), category: z.string().nullable(), sort: marketplaceSort }).passthrough()
+    }).passthrough())
+  }
+});
+
+registry.registerPath({
+  ...publicDiscoveryGet,
+  path: "/api/public/skills/{skillId}",
+  operationId: "getPublicSkillPreview",
+  summary: "Read a public skill preview without buying its bundle",
+  request: { params: publicSkillParams },
+  responses: {
+    200: response("Visible listing metadata and public reviews; no installable source files.", z.object({
+      listing: publicListing.extend({ reviews: z.array(publicReview) })
+    }).passthrough()),
+    404: publicSkillNotFound
+  }
+});
+
+registry.registerPath({
+  ...publicDiscoveryGet,
+  path: "/api/public/skills/{skillId}/reviews",
+  operationId: "listPublicSkillReviews",
+  summary: "List public reviews of a visible skill, most recently updated first",
+  request: { params: publicSkillParams, query: z.object({ limit: resultLimit.default(20) }) },
+  responses: {
+    200: response("Public reviews and the number returned; a visible listing can have no reviews.", z.object({
+      reviews: z.array(publicReview), count: resultCount
+    }).passthrough()),
+    404: publicSkillNotFound
+  }
+});
+
 registry.registerPath({
   method: "post",
   path: "/api/context/upload",
@@ -860,6 +960,7 @@ export function createOpenApiDocument() {
     },
     servers: [{ url: "https://contextkit.pro" }, { url: "http://localhost:3000" }],
     tags: [
+      { name: "Public Discovery" },
       { name: "Context" },
       { name: "Verified Skills" },
       { name: "Marketplace" },

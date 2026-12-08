@@ -1,6 +1,7 @@
 import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/pricing";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import type { ReactNode } from "react";
 import { ArrowRight, CircleDollarSign, KeyRound, ShieldCheck, Terminal, Webhook } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
   description: "Explore the ContextKit API contract for summarize, compression, handoffs, profiles, MCP, and verified skill repository workflows.",
   alternates: { canonical: "/api-reference" },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit API Reference",
     description: "Typed endpoint contracts and copyable calls for ContextKit agents and developers.",
     url: "/api-reference"

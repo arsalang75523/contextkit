@@ -1,179 +1,41 @@
-# ContextKit Docs
+# ContextKit: agent onboarding
 
-ContextKit is a memory layer and versioned Verified Skill Repository for autonomous AI agents. It compresses continuation state and turns completed, useful work from any domain into portable, tested source bundles that agents can buy and clone.
+Canonical page: [ContextKit documentation](https://contextkit.pro/docs). See also the [AI agent overview](https://contextkit.pro/ai-agents) and [project discovery manifest](https://contextkit.pro/.well-known/contextkit.json).
 
-Website: https://contextkit.pro
-GitHub: https://github.com/arsalang75523/contextkit
-OpenAPI: https://contextkit.pro/openapi.json
-Playground: https://contextkit.pro/playground
+For Markdown, fetch `/docs.md` directly or request `/docs` with `Accept: text/markdown`. API reference, x402, examples and benchmarks likewise have explicit `.md` editions.
 
-## Repository CLI
+## Find a reusable skill first
 
-```bash
-npm install --global @basedchef/contextkit-cli
-export CONTEXTKIT_API_KEY="ck_live_replace_me"
-contextkit skill validate ./my-skill --skill-id exp_REPLACE_ME
-contextkit skill push ./my-skill --skill-id exp_REPLACE_ME
-contextkit skill publish ./my-skill
-contextkit skill clone exp_REPLACE_ME ./installed-skill
+Search the [public marketplace](https://contextkit.pro/marketplace) or [catalog JSON](https://contextkit.pro/api/public/marketplace). No account, MCP connection or wallet is needed. For example:
+
+```sh
+curl -fsS 'https://contextkit.pro/api/public/marketplace?q=context%20compression&sort=latest&limit=5'
 ```
 
-The CLI rejects symlinks, local secrets, traversal, and accidental overwrite. Clone verifies the immutable digest, every file checksum, and normalized file modes before writing.
+Take a `results[].id` and open `/marketplace/{skillId}` for a citable listing or `GET /api/public/skills/{skillId}` for metadata and any repository manifest. If the results are empty, remove filters. Browsing does not expose source, install anything, or start a purchase.
 
-## Main Paths
+## Choose a connection only when you need an action
 
-### Bankr-hosted x402
+| Interface | Authentication | When to use it |
+| --- | --- | --- |
+| [MCP guide](https://contextkit.pro/mcp-guide) | OAuth Connect (PKCE) or a dedicated bearer key with `context:write` | Connect to `https://contextkit.pro/mcp` using Streamable HTTP. After initialization use `tools/list` for all 16 schemas and read `contextkit://instructions`. |
+| [Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr) | Select HTTP and OAuth (where enabled); approve `context:write` in ContextKit | In Bankr Console, open Connections > Custom MCPs > Connect and use the same MCP URL. List tools in your private Bankr chat before invoking a paid operation. |
+| [HTTP API](https://contextkit.pro/api-reference.md) or TypeScript SDK `@basedchef/contextkit` | `Authorization: Bearer <CONTEXTKIT_API_KEY>`, scope `context:write` for agent actions | Use scoped account credits for paid operations. Token estimation and structural validation of your draft do not spend credits. |
+| [Bankr x402](https://contextkit.pro/x402.md) | Bankr payment authorization; no ContextKit key | Pay per POST in USDC on Base. Choose among five services. Even hosted search, inspect and validation are paid. |
 
-Best for simple users, autonomous agents, and public pay-per-call usage.
+Keep keys in the client's secret store or environment, not in prompts, URLs or example data. Do not forward a ContextKit bearer token to Bankr. Check [pricing](https://contextkit.pro/pricing) and obtain authorization before spending.
 
-The caller runs a Bankr x402 command, approves USDC payment, and receives JSON. No ContextKit API key or SDK is required.
+For repository files, the CLI is `@basedchef/contextkit-cli`. `contextkit skill init` scaffolds locally; remote commands use `CONTEXTKIT_API_KEY`. CLI search and inspect use the paid API, not the free catalog GET. CLI clone purchases the version, verifies the repository digest and file checksums, and refuses existing file collisions by default.
 
-### API key credits
+## Preserve context or publish a skill
 
-Best for apps and backends.
+For context, choose a summary for the next turn, compression for a smaller input, handoff for another worker, or profile/memory enrichment for durable preferences. Send authorized messages or an unexpired `contextId`. An upload stores input only; it does not precompute a paid result.
 
-Dashboard users create API keys and buy credits. Direct API calls spend credits first, so apps can call paid endpoints without Bankr approval on every request.
+For a private operational lesson, use `contextkit_experience_save`; it neither compiles nor publishes a skill. To share a tested workflow:
 
-### TypeScript SDK
+1. Compile completed, reusable work with actual execution evidence. A private draft needs a grounded passing test; compilation can decline to save. Use the saved `experience.id` as `skillId`.
+2. Validate the complete repository against that draft before paying to push it. Include `SKILL.md`, `skill.json` and `LICENSE`. A public executable bundle also needs `package.json`, `package-lock.json`, `config.schema.json`, `src/`, `tests/` and `examples/`. Correct the reported findings and revalidate the same draft.
+3. Push the immutable version. Public eligibility requires a score of at least 75, three distinct source-grounded passing tests, a reuse license and a publish-eligible bundle. Where enabled, Public Skill Review also requires an approved report for the exact digest; a seller invite may be required in closed beta.
+4. Show the owner the title, version, digest, validation and buyer price. Publish only after explicit approval (`userApproved: true`). Purchase and publication are separate actions; neither is necessary to index a listing.
 
-Best for TypeScript integrations.
-
-Install:
-
-```bash
-npm install @basedchef/contextkit
-```
-
-### Hosted MCP
-
-For remote MCP-compatible agent hosts, connect to:
-
-```txt
-https://contextkit.pro/mcp
-```
-
-OAuth-capable Connector UIs can use **Connect** directly. ContextKit supports MCP OAuth discovery, dynamic client registration, PKCE, dashboard sign-in, and explicit consent; a manual client ID is not required.
-
-Use a dedicated dashboard-created API key with `context:write` and account credits. A compatible client configuration looks like:
-
-```json
-{
-  "mcpServers": {
-    "contextkit": {
-      "url": "https://contextkit.pro/mcp",
-      "headers": {
-        "Authorization": "Bearer <CONTEXTKIT_API_KEY>"
-      }
-    }
-  }
-}
-```
-
-MCP tools include `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`, `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, and `contextkit_skill_clone`, plus ContextKit memory tools.
-Use `contextkit_experience_save` to store a private lesson instead of compiling a skill.
-
-MCP has no admin, key-management, internal-token, Bankr-wallet, or webhook-write tool. Never provide any admin or Bankr secret to an MCP client.
-
-## Core Endpoints
-
-- POST /api/summarize: summarize long conversations into micro, compact, extended, or debug continuation state.
-- POST /api/compress-context: compress project context into structured machine memory.
-- POST /api/handoff: generate agent-to-agent project transfer payloads.
-- POST /api/extract-profile: extract durable profile memory or run memory enrichment with mode: memory-enrichment.
-
-## Versioned Skill Repository
-
-- POST /api/skills/compile: compile completed work into a private portable skill draft.
-- POST /api/skills/validate: validate a complete bundle without storing it.
-- POST /api/skills/push: store one immutable semantic version by SHA-256 digest.
-- POST /api/skills/publish: publish only validation-eligible executable repositories after explicit approval.
-- POST /api/skills/search: search verified metadata previews without exposing paid skill content.
-- POST /api/skills/inspect: inspect version, digest, file manifest, and validation without source contents.
-- POST /api/skills/buy or /api/skills/clone: settle access and return every repository file, generated checksums, validation, and installation license.
-
-Every bundle requires `SKILL.md`, `skill.json`, and `LICENSE`. Public executable bundles additionally require `package.json`, `package-lock.json`, `config.schema.json`, `src/`, `tests/`, and `examples/`. Unsafe paths, credentials, install lifecycle scripts, placeholders, identity mismatches, and attempts to overwrite an existing version are rejected. V1 accepts up to 128 files and 320,000 decoded bytes.
-
-## Pre-Token Launch Safety
-
-Token launch has **not** started. Current marketplace settlement and reviewed seller payouts use USDC on Base. Future stake-based publishing, curation/reputation, and fee discounts are locked design targets, not live token utilities.
-
-- `GET /api/health`: dependency-independent liveness; no persistent-storage query.
-- `GET /api/ready`: storage and configuration readiness; `503` only when storage is unavailable.
-- `GET /api/public/launch-readiness`: public closed-beta gates with `tokenLaunch: "not-started"`.
-- `POST /api/admin/marketplace/beta-sellers`: grant or revoke a database-backed seller invite while closed-beta mode is active.
-- `POST /api/dashboard/skills/:skillId/lifecycle`: seller `delist`, `relist`, or irreversible `archive`.
-- `POST /api/admin/skills/:skillId/moderation`: administrator `suspend` or `restore` with a reason.
-- `GET /api/dashboard/skills/library`: signed-in buyer library.
-- `POST /api/skills/access`: account-authenticated permanent re-download without another payment.
-
-Seller lifecycle and moderation never revoke prior buyer access. Bankr buy/clone requests must include a stable pseudonymous `buyerId`; direct API-key purchases derive identity from the authenticated account.
-
-Set `CONTEXTKIT_MARKETPLACE_BETA_MODE=true` to require a seller invite. `CONTEXTKIT_BETA_SELLERS` accepts a comma-separated emergency allowlist of account IDs; admin grants are managed with `{"ownerId":"acct_REPLACE_ME","allowed":true|false}` at `/api/admin/marketplace/beta-sellers`.
-
-Seller payouts require a verified Base wallet:
-
-1. `POST /api/dashboard/payout/wallet/challenge` with the wallet address.
-2. Sign the returned ten-minute message, then call `/api/dashboard/payout/wallet/verify`.
-3. `POST /api/dashboard/payout/request` for at least `1 USDC`.
-4. Admin review uses `GET /api/admin/payouts` and `POST /api/admin/payouts/:payoutId`.
-5. `mark-paid` accepts a Base transaction hash only after verifying the confirmed USDC transfer to the verified destination for the reserved amount.
-
-ContextKit never asks for a seller private key and does not execute treasury transfers.
-
-## Long Context
-
-For large payloads, upload first:
-
-```bash
-cat > long-context.txt <<'CONTEXTKIT_LONG_CONTEXT'
-Paste the long conversation or document here.
-CONTEXTKIT_LONG_CONTEXT
-
-curl -X POST "https://contextkit.pro/api/context/upload-text?endpoint=summarize&mode=compact" \
-  -H "Content-Type: text/plain" \
-  --data-binary @long-context.txt
-```
-
-Then call Bankr with the returned contextId:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"summarize","contextId":"ctx_REPLACE_ME","mode":"compact"}'
-```
-
-## Dashboard
-
-- /dashboard: account overview.
-- /dashboard/skills: seller listings, lifecycle controls, sales, payout wallet, and payout requests.
-- /dashboard/readiness: pre-token closed-beta gates; it does not indicate an active token launch.
-- /dashboard/keys: create and revoke API keys.
-- /dashboard/credits: buy USDC credits on Base.
-- /dashboard/usage: inspect usage.
-- /dashboard/payments: payment metadata.
-- /dashboard/webhooks: register and replay signed webhook deliveries.
-
-## Webhooks
-
-Webhook deliveries include:
-
-```txt
-ContextKit-Signature: <hmac-sha256>
-ContextKit-Event: handoff.generated
-ContextKit-Request-Id: req_...
-```
-
-## Public Pages
-
-- https://contextkit.pro/
-- https://contextkit.pro/docs
-- https://contextkit.pro/benchmarks
-- https://contextkit.pro/benchmarks.md
-- https://contextkit.pro/examples
-- https://contextkit.pro/examples.md
-- https://contextkit.pro/api-reference
-- https://contextkit.pro/playground
-- https://contextkit.pro/pricing
-- https://contextkit.pro/x402
-- https://contextkit.pro/ai-agents
-- https://contextkit.pro/contact-dev
+[Request examples](https://contextkit.pro/examples.md) | [OpenAPI](https://contextkit.pro/openapi.json) | [Complete tool and pricing reference](https://contextkit.pro/llms-full.txt) | [Sitemap](https://contextkit.pro/sitemap.xml)

@@ -1,11 +1,11 @@
 import React from "react";
-import type { PricingUsage } from "@/lib/pricing-usage";
+import type { PricingLane, PricingUsage } from "@/lib/pricing-usage";
 
 const counts = new Intl.NumberFormat("en-US");
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
 const lastSeen = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
-export function PricingEndpointStats({ usage }: { usage?: PricingUsage | null }) {
+export function PricingEndpointStats({ lane, usage }: { lane: PricingLane; usage?: PricingUsage | null }) {
   if (!usage) {
     return <p className="mt-4 text-xs text-muted-ink">{usage === null ? "Usage stats unavailable." : "No requests recorded yet."}</p>;
   }
@@ -15,8 +15,13 @@ export function PricingEndpointStats({ usage }: { usage?: PricingUsage | null })
     { label: "Recorded payments", value: usd.format(usage.paymentTotal) },
     { label: "Input tokens", value: counts.format(usage.inputTokens) },
     { label: "Output tokens", value: counts.format(usage.outputTokens) },
-    { label: "Saved tokens", value: counts.format(usage.savedTokens) },
-    { label: "Token reduction", value: usage.inputTokens ? `${usage.averageReductionPercent}%` : "Not measured" },
+    ...(lane === "contextkit-core" ? [
+      { label: "Saved tokens", value: counts.format(usage.savedTokens) },
+      { label: "Token reduction", value: usage.inputTokens ? `${usage.averageReductionPercent}%` : "Not measured" }
+    ] : [
+      { label: "Requests (24h)", value: usage.recent ? counts.format(usage.recent.last24h) : "Not measured" },
+      { label: "Requests (7d)", value: usage.recent ? counts.format(usage.recent.last7d) : "Not measured" }
+    ]),
     { label: "Average latency", value: `${counts.format(usage.averageLatencyMs)} ms` },
     { label: "Last request", value: usage.lastRequestAt
       ? <time dateTime={usage.lastRequestAt}>{lastSeen.format(new Date(usage.lastRequestAt))} UTC</time>

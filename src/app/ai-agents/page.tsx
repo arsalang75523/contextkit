@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ArrowRight, BadgeCheck, Bot, BrainCircuit, Cable, FileJson, PackageCheck } from "lucide-react";
 import { Button } from "@/components/button";
+import { agentDiscoveryPath, marketplaceSearchExamplePath } from "@/lib/agent-discovery";
+import { websiteCard } from "@/lib/social-card";
 
 export const metadata: Metadata = {
   title: "AI Agents: Durable Context and Verified Skills",
   description: "Give autonomous agents durable continuation memory, remote MCP tools, x402 access, and portable skills with ContextKit.",
-  alternates: { canonical: "/ai-agents" },
+  alternates: { canonical: "/ai-agents", types: { "application/json": agentDiscoveryPath } },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit for AI Agents",
     description: "Infrastructure for agents that need memory, paid tools, and reusable verified workflows.",
     url: "/ai-agents"
   }
 };
+
+const discoveryLink = "font-medium text-mint underline decoration-mint/50 underline-offset-4 hover:text-white";
 
 const agentFlows = [
   {
@@ -63,6 +69,18 @@ export default function AiAgentsPage() {
                 <Button href="/playground" className="px-3 sm:px-5">Try Playground <ArrowRight className="h-4 w-4 shrink-0" /></Button>
                 <Button href="/docs" variant="secondary" className="px-3 sm:px-5">Read Docs</Button>
               </div>
+              <section aria-labelledby="public-discovery" className="mt-5 max-w-xl space-y-2 text-sm leading-6 text-muted-ink sm:mt-8">
+                <h2 id="public-discovery" className="text-lg font-semibold text-white">Discover without signing in</h2>
+                <p>
+                  Read the <a href={agentDiscoveryPath} type="application/json" className={discoveryLink}>agent manifest (JSON)</a> for tool names and prices.
+                  {" "}<Link href="/marketplace" prefetch={false} className={discoveryLink}>Browse the marketplace</Link> or
+                  {" "}<a href={marketplaceSearchExamplePath} type="application/json" className={discoveryLink}>search public previews (JSON)</a> for free.
+                </p>
+                <p>
+                  To call tools, follow the <Link href="/mcp-guide" className={discoveryLink}>MCP setup guide</Link>.
+                  MCP requires authentication; billable calls spend account credits.
+                </p>
+              </section>
               <div className="mt-5 max-w-xl rounded-md border border-aqua/20 bg-aqua/10 p-4 sm:mt-8 sm:p-5">
                 <p className="font-mono text-sm leading-6 text-aqua sm:leading-7">
                   Agent rule: preserve continuation state early; compile a skill only after non-trivial work completes with hard proof, and never publish without user approval.

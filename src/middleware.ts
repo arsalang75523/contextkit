@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { markdownAlternates, prefersMarkdown } from "@/lib/crawl-policy";
 
 const publicPreviewPaths = new Set(["/", "/share", "/share-card", "/social-card-v7.jpg"]);
 const publicPreviewHeaders = {
@@ -15,17 +16,27 @@ const noStorePreviewHeaders = {
 };
 const socialPreviewCrawlerPattern = /twitterbot|facebookexternalhit|linkedinbot|slackbot|discordbot/i;
 
-function isProgrammaticPreviewRequest(request: NextRequest) {
-  const accept = request.headers.get("accept")?.trim();
-  const fetchDestination = request.headers.get("sec-fetch-dest");
-
-  // Server-side card validators commonly use the Fetch default Accept header.
-  // Browsers send an HTML Accept value plus Sec-Fetch-Dest: document instead.
-  return accept === "*/*" && !fetchDestination;
+function readerLinks(alternate: string) {
+  return `<${alternate}>; rel="alternate"; type="text/markdown", </.well-known/contextkit.json>; rel="describedby"; type="application/json"`;
 }
 
 export function middleware(request: NextRequest) {
-  if (publicPreviewPaths.has(request.nextUrl.pathname)) {
+  const path = request.nextUrl.pathname;
+  const alternate = markdownAlternates.get(path);
+  const documentRequest = (request.method === "GET" || request.method === "HEAD") &&
+    !request.headers.has("rsc") && !request.headers.has("next-router-prefetch") && !request.nextUrl.searchParams.has("_rsc");
+  if (alternate && documentRequest && prefersMarkdown(request.headers.get("accept"))) {
+    // Serve the public file internally: a reverse proxy's upstream hostname must never reach the reader.
+    const target = request.nextUrl.clone();
+    target.pathname = alternate;
+    target.search = "";
+    return NextResponse.rewrite(target, {
+      headers: { ...publicPreviewHeaders, Vary: "Accept", "Cache-Control": "private, no-store",
+        "Content-Type": "text/markdown; charset=utf-8", "Content-Location": alternate, Link: `<${path}>; rel="canonical"` }
+    });
+  }
+
+  if (publicPreviewPaths.has(path)) {
     if (request.method === "OPTIONS") {
       return new NextResponse(null, {
         status: 204,
@@ -34,9 +45,7 @@ export function middleware(request: NextRequest) {
     }
 
     if (
-      request.nextUrl.pathname === "/" &&
-      ["GET", "HEAD"].includes(request.method) &&
-      (socialPreviewCrawlerPattern.test(request.headers.get("user-agent") ?? "") || isProgrammaticPreviewRequest(request))
+      path === "/" && documentRequest && socialPreviewCrawlerPattern.test(request.headers.get("user-agent") ?? "")
     ) {
       const shareUrl = request.nextUrl.clone();
       shareUrl.pathname = "/share-card";
@@ -45,6 +54,7 @@ export function middleware(request: NextRequest) {
         response.headers.set(key, value);
       }
       response.headers.set("X-ContextKit-Preview-Rewrite", "/share-card");
+      response.headers.set("Vary", "Accept, User-Agent");
       return response;
     }
 
@@ -56,6 +66,22 @@ export function middleware(request: NextRequest) {
     for (const [key, value] of Object.entries(responseHeaders)) {
       response.headers.set(key, value);
     }
+    if (path === "/" && alternate) {
+      response.headers.set("Vary", "Accept, User-Agent");
+      response.headers.set("Link", readerLinks(alternate));
+    }
+    if (path === "/share" || (path === "/share-card" && !socialPreviewCrawlerPattern.test(request.headers.get("user-agent") ?? ""))) {
+      response.headers.set("X-Robots-Tag", "noindex, follow");
+    }
+    return response;
+  }
+
+  if (alternate) {
+    const response = NextResponse.next();
+    // Next can replace Vary on prerendered HTML. Do not let a CDN pin one format over the other.
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Vary", "Accept");
+    response.headers.set("Link", readerLinks(alternate));
     return response;
   }
 
@@ -75,5 +101,6 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/share", "/share-card", "/social-card-v7.jpg", "/dashboard/:path*"]
+  matcher: ["/", "/docs", "/api-reference", "/benchmarks", "/examples", "/x402",
+    "/share", "/share-card", "/social-card-v7.jpg", "/dashboard/:path*"]
 };

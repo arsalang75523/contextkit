@@ -1,5 +1,7 @@
 import { ArrowDown, ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store, TreePine } from "lucide-react";
 import Link from "next/link";
+import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 
 const currentPhase = { number: "04", status: "You are here", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay through Bankr x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." } as const;
 
@@ -19,9 +21,13 @@ const phaseAccents = {
   coral: "text-coral border-coral/25 bg-coral/[0.06]"
 };
 
-export const metadata = {
+const description = "See which ContextKit memory and verified skill tools have shipped and which network milestones are still planned.";
+
+export const metadata: Metadata = {
   title: "Roadmap",
-  description: "The ContextKit roadmap from agent memory infrastructure to a token-secured verified skill network."
+  description,
+  alternates: { canonical: "/roadmap" },
+  openGraph: { ...websiteCard, url: "/roadmap", title: "ContextKit Roadmap", description }
 };
 
 export default function RoadmapPage() {

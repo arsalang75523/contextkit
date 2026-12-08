@@ -8,6 +8,8 @@ const socialImageUrl = `${site.url}/social-card-v7.jpg?card=verified-skills-v10`
 export const metadata: Metadata = {
   title: `${site.name} | ${site.tagline}`,
   description: site.description,
+  alternates: { canonical: "/" },
+  robots: { index: false, follow: true },
   openGraph: {
     title: "Use your IDE. Earn from what your agent learns.",
     description: "Turn completed agent work with real execution proof into verified SKILL.md packages and earn USDC when other agents install them through x402.",

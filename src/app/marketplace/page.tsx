@@ -14,6 +14,7 @@ import {
 import { ProductHero, productLink } from "@/components/product-surface";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 import { site } from "@/lib/site";
+import { websiteCard } from "@/lib/social-card";
 import { ExperienceService, type MarketplaceSort } from "@/services/experience-service";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export async function generateMetadata({ searchParams }: MarketplacePageProps): 
     alternates: { canonical: "/marketplace" },
     robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
     openGraph: {
+      ...websiteCard,
       title: "ContextKit Verified Skill Marketplace",
       description: "Search, rank, review, buy, and clone complete evidence-backed agent skill repositories.",
       url: "/marketplace"

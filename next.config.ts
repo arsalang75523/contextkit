@@ -16,8 +16,30 @@ const nextConfig: NextConfig = {
       { key: "Pragma", value: "no-cache" },
       { key: "Expires", value: "0" }
     ];
+    const markdownHeaders = [
+      { key: "Content-Type", value: "text/markdown; charset=utf-8" },
+      { key: "Vary", value: "Accept" },
+      { key: "Cache-Control", value: "no-store" }
+    ];
+    const discoveryLink = { key: "Link", value: "</.well-known/contextkit.json>; rel=\"describedby\"; type=\"application/json\"" };
 
     return [
+      ...["/dashboard/:path*", "/oauth/:path*", "/api/:path*", "/mcp"].map(source => ({
+        source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]
+      })),
+      {
+        source: "/:doc(docs|api-reference|benchmarks|examples|x402).md",
+        headers: [
+          ...markdownHeaders,
+          { key: "Link", value: "</:doc>; rel=\"canonical\"" }
+        ]
+      },
+      ...["/llms.txt", "/llms-full.txt"].map(source => ({
+        source, headers: [...markdownHeaders, discoveryLink]
+      })),
+      ...["/ai-agents", "/openapi.json"].map(source => ({
+        source, headers: [discoveryLink]
+      })),
       {
         source: "/",
         headers: publicPreviewHeaders

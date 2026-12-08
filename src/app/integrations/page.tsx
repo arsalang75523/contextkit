@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
   description: "Connect ContextKit to Bankr agents, remote MCP hosts, TypeScript backends, and the agent tools your team already uses.",
   alternates: { canonical: "/integrations" },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit Integrations",
     description: "Add durable context and evidence-backed skills to the agent hosts you already run.",
     url: "/integrations"
@@ -62,6 +64,9 @@ export default function IntegrationsPage() {
                 <p className="mt-3 text-sm leading-6 text-white/70">
                   Add ContextKit as a context lifecycle and verified-skill tool: preserve continuation state, then compile completed reusable work from any legitimate domain with source-grounded execution proof. Publishing always remains approval-gated.
                 </p>
+                {guide === "Bankr Agents" && (
+                  <p className="mt-3 text-sm leading-6 text-muted-ink">For MCP tools in Bankr chat, follow the <Link href="/mcp-guide#bankr" className="text-mint underline underline-offset-4">custom MCP connector setup</Link> (HTTP with OAuth). The CLI example uses x402 instead.</p>
+                )}
               </div>
               <div className="min-w-0 self-center p-3 sm:p-4">
                 <p className="ck-kicker mb-2 text-aqua">{guide === "Bankr Agents" ? "Bankr terminal" : "Tool definition"}</p>

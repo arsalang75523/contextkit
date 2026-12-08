@@ -464,9 +464,19 @@ test("delisting removes public discovery while preserving permanent buyer access
   await service.buy({ skillId: record.id }, "buyer-two", record.priceUsd);
   assert.equal((await service.marketplace({ limit: 10 })).count, 1);
   assert.ok(await service.publicListing(record.id));
+  assert.equal((await service.marketplaceSeoListings()).length, 1);
+  const reviewsUrl = "/api/public/skills/" + record.id + "/reviews";
+  const readReviews = () => app.request(reviewsUrl, {}, { CONTEXTKIT_KV: kv });
+  await service.review(record.id, { rating: 5, body: "The public handoff worked as documented." }, { ownerId: "buyer-two", name: "Buyer" });
+  const before = await readReviews();
+  assert.equal(before.status, 200);
+  assert.equal(before.headers.get("cache-control"), "no-store");
+  assert.equal((await before.json() as { count: number }).count, 1);
 
   const lifecycle = await service.updateListing(record.id, record.ownerId, "delist");
   assert.equal(lifecycle.experience.visibility, "delisted");
+  assert.equal((await readReviews()).status, 404);
+  assert.deepEqual(await service.marketplaceSeoListings(), []);
   assert.equal(lifecycle.buyerAccessPreserved, true);
   assert.equal((await service.marketplace({ limit: 10 })).count, 0);
   assert.equal((await service.search({

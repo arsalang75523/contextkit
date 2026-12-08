@@ -153,7 +153,7 @@ Advanced developers can install `@basedchef/contextkit` for typed API calls, cre
 
 ### 4. Hosted MCP
 
-Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https://contextkit.pro/mcp`. MCP uses a normal dashboard-created API key with `context:write`; every paid tool spends account credits and is executed through the matching Bankr x402 lane.
+Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https://contextkit.pro/mcp` with OAuth or a dedicated dashboard API key scoped to `context:write`. Paid tools spend ContextKit account credits. For Bankr chat, use the [Bankr custom MCP connector guide](https://contextkit.pro/mcp-guide#bankr); this is separate from calling an x402 endpoint directly.
 
 ## Paid Endpoints
 
@@ -439,7 +439,9 @@ https://contextkit.pro/mcp
 
 Hosts with an OAuth-based connector flow can add this URL and choose **Connect**. ContextKit supports MCP OAuth discovery, dynamic client registration, PKCE, dashboard sign-in, and explicit account consent. No manual client ID is required.
 
-Create a dedicated live API key in `/dashboard/keys` with `context:write`, top up credits in `/dashboard/credits`, then add the endpoint to a compatible Streamable HTTP MCP client:
+**Bankr Console:** Open the account menu, then **Connections > Custom MCPs > Connect**. Enter the server URL above, select **HTTP** and **OAuth**, and save. Click **Connect** on the saved card and approve `context:write` in ContextKit. In your private Bankr chat, ask it to list the ContextKit tools; discovery does not spend ContextKit credits. The [Bankr setup guide](https://contextkit.pro/mcp-guide#bankr) includes a header fallback if OAuth is not available.
+
+For clients using bearer keys instead of OAuth, create a dedicated live API key in `/dashboard/keys` with `context:write`, top up credits in `/dashboard/credits` for paid tools, then add the endpoint:
 
 ```json
 {
@@ -740,6 +742,16 @@ Use `.env.example` as a placeholder reference only. Never commit real `.env` fil
 /pricing
 /x402
 ```
+
+### Public crawl and agent discovery
+
+Start at [the agent directory](https://contextkit.pro/ai-agents), [the JSON discovery manifest](https://contextkit.pro/.well-known/contextkit.json) or [llms.txt](https://contextkit.pro/llms.txt).
+Search public previews with `GET /api/public/marketplace?q=handoff&limit=5`; no API key, purchase or MCP session is needed.
+The sitemap lists canonical HTML and indexable public skill pages, not private records, filter combinations or alternate file formats. The Markdown guides are linked separately; sending `Accept: text/markdown` to a matching guide also returns the Markdown body without a redirect.
+Robots rules guide crawlers; authenticated routes still enforce their own access controls.
+
+After deploying, run `docker compose exec -T app npm run crawl:check` on the server. To test your public edge instead, run `npm run crawl:check -- https://contextkit.pro`. Both checks use anonymous GETs and never invoke a paid operation.
+If you manage the domain in Search Console, submit the canonical [sitemap](https://contextkit.pro/sitemap.xml) after deployment. Submission is separate from deployment and does not guarantee indexing.
 
 ## Troubleshooting
 

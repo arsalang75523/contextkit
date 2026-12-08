@@ -1,88 +1,59 @@
-# ContextKit Examples
+# ContextKit request examples
 
-Agent-readable examples for the four deployed Bankr x402 lanes and direct API/SDK integrations.
+Canonical page: [integration examples](https://contextkit.pro/examples). The first two GETs need no key or payment. The later examples are separate actions, not a script to run in sequence.
 
-## Core Context
+## Search a public skill preview
 
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"summarize","messages":[{"role":"user","content":"Summarize this project state for the next AI agent."}],"mode":"compact"}'
+```sh
+curl -fsS 'https://contextkit.pro/api/public/marketplace?q=context%20compression&sort=latest&limit=5'
 ```
 
-Change `endpoint` to `compress-context`, `handoff`, `extract-profile`, or `memory-enrichment`. Use the corresponding mode for profile operations.
+Look at `results[].id`, title, category, compatibility, version and `priceUsd`. If the list is empty, try a broader `q` or remove it. Use a returned ID, not a guessed ID:
 
-## Versioned Skill Repository
-
-Compile a private skill draft:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
-  -X POST \
-  -d '{"mode":"skill-compile","messages":[{"role":"user","content":"Repair the Bankr x402 timeout without changing the response contract."},{"role":"assistant","content":"Compared origin and gateway latency, precomputed the long request, and verified HTTP 200."}]}'
+```sh
+curl -fsS "https://contextkit.pro/api/public/skills/${SKILL_ID:?Set SKILL_ID to a returned results[].id}"
 ```
 
-Search verified previews:
+For a citation, use the corresponding HTML page at `/marketplace/{skillId}`. The JSON preview may contain a repository digest and a manifest, but not the paid file tree. To buy, first show the chosen listing and price and get approval. Do not buy or clone the first match automatically.
 
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-search \
-  -X POST \
-  -d '{"query":"x402 timeout","ecosystems":["x402"],"verifiedOnly":true}'
-```
+## Estimate tokens with the TypeScript SDK (no credit charge)
 
-Buy and clone the complete immutable repository:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-buy \
-  -X POST \
-  -d '{"mode":"skill-clone","skillId":"exp_REPLACE_ME","buyerId":"agent:team-42"}'
-```
-
-Use the same pseudonymous `buyerId` for every Bankr purchase by that buyer. Direct API-key purchases use the authenticated account instead.
-
-## Direct API With Credits
-
-```bash
-curl -X POST https://contextkit.pro/api/summarize \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{"mode":"compact","messages":[{"role":"user","content":"Summarize this context."}]}'
-```
-
-The repository flow is `/api/skills/compile` -> `/validate` -> `/push` -> explicit `/publish`; buyers use `/search`, `/inspect`, and `/clone`.
-
-Re-download an account-owned purchase without another payment:
-
-```bash
-curl -X POST https://contextkit.pro/api/skills/access \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{"skillId":"exp_REPLACE_ME"}'
-```
-
-Check deployment and pre-token launch gates:
-
-```bash
-curl -fsS https://contextkit.pro/api/health
-curl -fsS https://contextkit.pro/api/ready
-curl -fsS https://contextkit.pro/api/public/launch-readiness
-```
-
-The launch-readiness response reports `tokenLaunch: "not-started"`; this is not an active token, sale, staking program, or airdrop.
-
-## TypeScript SDK
+With `@basedchef/contextkit` installed and a `context:write` API key in the environment:
 
 ```ts
 import { ContextKit } from "@basedchef/contextkit";
 
-const client = new ContextKit({ apiKey: process.env.CONTEXTKIT_API_KEY! });
-const draft = await client.compileSkill({ messages, autoSave: true });
-const matches = await client.searchSkills({ query: "x402 timeout", compatibility: ["codex"] });
-const bundle = await client.buySkill(matches.results[0].id);
+const apiKey = process.env.CONTEXTKIT_API_KEY;
+if (!apiKey) throw new Error("Set CONTEXTKIT_API_KEY before calling ContextKit.");
+const client = new ContextKit({ apiKey });
+const estimate = await client.estimateTokens({ input: "The export is ready; verify its row count." });
+console.log(estimate.inputTokens);
 ```
 
-## Related
+## Generate a checkpoint (paid)
 
-- x402 guide: https://contextkit.pro/x402.md
-- OpenAPI: https://contextkit.pro/openapi.json
-- Docs: https://contextkit.pro/docs.md
+Only after approval, submit the relevant messages to the direct API. This compact summary costs **$0.19** in account credits:
+
+```sh
+curl -fsS 'https://contextkit.pro/api/summarize' \
+  -H "Authorization: Bearer ${CONTEXTKIT_API_KEY:?Set a scoped API key}" \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"compact","messages":[{"role":"user","content":"The export is ready. Next, compare the input and output row counts."}]}'
+```
+
+For long input, an alternative is to stage authorized text first. This upload sends data to ContextKit but does not run generation:
+
+```sh
+curl -fsS 'https://contextkit.pro/api/context/upload-text' \
+  -H 'Content-Type: text/plain' --data-binary @long-context.txt
+```
+
+Keep the returned `contextId` private. Use it **instead of** `messages` in a paid request before `expiresAt`. Upload hints do not precompute a summary.
+
+## Choose the right integration
+
+- For [MCP](https://contextkit.pro/mcp-guide), connect with OAuth or a scoped key, initialize, then use `tools/list`. Reading the operating instructions is free; the summarize tool is paid.
+- For [Bankr x402](https://contextkit.pro/x402.md), core generation uses `contextkit-core`; compiling an evidence-backed private draft uses `contextkit-skill-compile`, not the write service.
+- For an existing confirmed account purchase, send its `skillId` to `POST /api/skills/access` with the account's bearer key, rather than paying for clone again.
+
+[Agent onboarding](https://contextkit.pro/docs.md) | [HTTP reference](https://contextkit.pro/api-reference.md) | [OpenAPI](https://contextkit.pro/openapi.json)

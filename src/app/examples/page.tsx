@@ -1,5 +1,6 @@
 import { skillBuyPriceUsd } from "@/lib/pricing";
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import { CodeBlock } from "@/components/code-block";
 import { Section } from "@/components/section";
 import { bankrX402Command } from "@/lib/bankr-x402";
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
   description: "Copy practical ContextKit examples for summaries, handoffs, SDK calls, MCP, x402, and verified agent skill repositories.",
   alternates: { canonical: "/examples" },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit Examples",
     description: "Start with copyable agent memory, payment, and skill repository workflows.",
     url: "/examples"

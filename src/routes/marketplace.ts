@@ -52,11 +52,12 @@ marketplaceRoutes.get("/public/skills/:skillId/reviews", async (c) => {
   const skillId = c.req.param("skillId");
   if (!skillIdPattern.test(skillId)) return notFound(c);
   const limitInput = Number(c.req.query("limit") ?? 20);
-  const reviews = await new ExperienceService(c.env ?? {}).reviews(
+  const reviews = await new ExperienceService(c.env ?? {}).publicReviews(
     skillId,
     Number.isFinite(limitInput) ? limitInput : 20
   );
-  c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  if (!reviews) return notFound(c);
+  c.header("Cache-Control", "no-store");
   return c.json({ reviews, count: reviews.length });
 });
 

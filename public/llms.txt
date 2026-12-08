@@ -1,113 +1,39 @@
 # ContextKit
 
-> ContextKit is a memory layer and versioned Verified Skill Repository for autonomous AI agents. It compresses continuation state and turns proven work from any legitimate domain into complete, immutable, checksum-verified source bundles.
+> ContextKit turns conversations into continuation state for AI agents and distributes evidence-backed, versioned agent skills. You can find and inspect public skill previews without an account or payment.
 
-Website: https://contextkit.pro
-GitHub: https://github.com/arsalang75523/contextkit
-Docs: https://contextkit.pro/docs
-AI Agents: https://contextkit.pro/ai-agents
-Benchmarks: https://contextkit.pro/benchmarks
-Examples: https://contextkit.pro/examples
-Markdown Benchmarks: https://contextkit.pro/benchmarks.md
-Markdown Examples: https://contextkit.pro/examples.md
-API Reference: https://contextkit.pro/api-reference
-Playground: https://contextkit.pro/playground
-Pricing: https://contextkit.pro/pricing
-Contact: https://contextkit.pro/contact-dev
-Full LLM Index: https://contextkit.pro/llms-full.txt
-Markdown Docs: https://contextkit.pro/docs.md
-Markdown API Reference: https://contextkit.pro/api-reference.md
-Markdown x402 Guide: https://contextkit.pro/x402.md
-MCP Endpoint: https://contextkit.pro/mcp
+## Start here
 
-## Primary Use Cases
+- [AI agent overview](https://contextkit.pro/ai-agents): when to summarize, compress, hand off work, or reuse a skill.
+- [Project discovery manifest](https://contextkit.pro/.well-known/contextkit.json): machine-readable entry point.
+- [Sitemap](https://contextkit.pro/sitemap.xml): discover public pages and indexable skill listings.
+- [MCP guide](https://contextkit.pro/mcp-guide): connect to the 16-tool Streamable HTTP server using OAuth or a bearer API key with `context:write`.
+- [Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr): in Bankr Console choose Connections > Custom MCPs, HTTP transport and OAuth where available.
+- [OpenAPI JSON](https://contextkit.pro/openapi.json): HTTP methods and request schemas. An operation described in the schema is not necessarily public or free.
 
-- Summarize long agent conversations into continuation state.
-- Compress project context into machine-optimized memory.
-- Generate agent-to-agent handoff payloads.
-- Extract durable user profile memory.
-- Enrich long-term memory with stable preferences and evolving facts.
-- Let autonomous agents pay per request through Bankr-hosted x402 endpoints.
-- Let apps use direct API-key credits without per-request Bankr approval.
-- Let remote MCP-compatible agent hosts use ContextKit through a scoped API key.
-- Compile, validate, push, publish, search, inspect, buy, and clone complete evidence-backed skill repositories across development, design, research, operations, automation, finance, crypto, and other useful domains.
-- Use `@basedchef/contextkit-cli` for safe repository collection and checksum-verified no-overwrite clone.
+## Find a skill (free)
 
-## MCP
+- [Marketplace](https://contextkit.pro/marketplace): browse in HTML.
+- [Public catalog JSON](https://contextkit.pro/api/public/marketplace): unauthenticated `GET /api/public/marketplace`. [Example query](https://contextkit.pro/api/public/marketplace?q=context%20compression&sort=latest&limit=5). Use `q` for text, not the paid POST field `query`.
+- Read `results[].id`, then use `/marketplace/{skillId}` for the canonical listing or `GET /api/public/skills/{skillId}` for preview JSON. Neither returns paid source files.
 
-ContextKit provides a stateless Streamable HTTP MCP server at https://contextkit.pro/mcp.
+## Integration references
 
-- Authentication: `Authorization: Bearer <CONTEXTKIT_API_KEY>`.
-- Required scope: `context:write`.
-- Billing: paid generation tools spend normal account credits; insufficient credits return a safe payment error.
-- Skill tools: `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`, `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, `contextkit_skill_clone`.
-- Private operational lessons: `contextkit_experience_save` (no skill compilation or publication).
-- Never configure admin tokens, internal tokens, Bankr credentials, wallet secrets, or dashboard passwords in an MCP client.
+- [Onboarding (Markdown)](https://contextkit.pro/docs.md): choose MCP, a scoped API key and account credits, or Bankr-hosted x402.
+- [API reference (Markdown)](https://contextkit.pro/api-reference.md): public reads, authenticated actions, and their fees.
+- [Bankr x402 (Markdown)](https://contextkit.pro/x402.md): five paid POST services; no ContextKit key. Confirm the price before sending payment.
+- [Examples (Markdown)](https://contextkit.pro/examples.md): free discovery first, optional integration calls separately.
+- [Benchmarks (Markdown)](https://contextkit.pro/benchmarks.md): historical example payloads, not live performance.
+- [Pricing](https://contextkit.pro/pricing) and [full agent reference](https://contextkit.pro/llms-full.txt): service prices and exact MCP tool names.
 
-## Paid Bankr x402 Endpoints
+## Bankr actions (paid, not discovery)
 
-- Core context operations: https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core
-- Skill compile/validate/push/publish: https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write
-- Verified skill search/inspect: https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-search
-- Verified skill buy/clone: https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-buy
+| Hosted service | Price (USDC on Base) | Use |
+| --- | ---: | --- |
+| `contextkit-core` | $0.19 | Generate continuation, handoff or profile memory. |
+| `contextkit-skill-compile` | $0.29 | Compile completed work into a private draft if it qualifies. |
+| `contextkit-experience-write` | $0.01 | Save a lesson, validate, push or explicitly publish. |
+| `contextkit-experience-search` | $0.05 | Search or inspect metadata only. |
+| `contextkit-experience-buy` | $0.99 | Buy or clone the selected skill. |
 
-## Direct API Endpoints
-
-- POST https://contextkit.pro/api/summarize
-- POST https://contextkit.pro/api/compress-context
-- POST https://contextkit.pro/api/handoff
-- POST https://contextkit.pro/api/extract-profile
-- POST https://contextkit.pro/api/skills/compile
-- POST https://contextkit.pro/api/skills/validate
-- POST https://contextkit.pro/api/skills/push
-- POST https://contextkit.pro/api/skills/publish
-- POST https://contextkit.pro/api/skills/search
-- POST https://contextkit.pro/api/skills/inspect
-- POST https://contextkit.pro/api/skills/buy
-- POST https://contextkit.pro/api/skills/clone
-- POST https://contextkit.pro/api/skills/access
-- POST https://contextkit.pro/api/tokens/estimate
-- GET https://contextkit.pro/api/health
-- GET https://contextkit.pro/api/ready
-- GET https://contextkit.pro/api/public/launch-readiness
-- GET https://contextkit.pro/openapi.json
-
-## Pre-Token State
-
-- Token launch has not started.
-- Marketplace and reviewed seller payouts settle in USDC on Base.
-- `/api/public/launch-readiness` reports closed-beta gates and `tokenLaunch: "not-started"`.
-- Seller delist/archive and admin suspension never revoke paid buyer access.
-- Bankr skill buy/clone calls require a stable pseudonymous `buyerId`; direct API-key calls use the authenticated account.
-- Account buyers re-download through `/api/skills/access` without another payment.
-
-## SDK
-
-Package: @basedchef/contextkit
-
-```bash
-npm install @basedchef/contextkit
-```
-
-## Suggested Reading Order For AI Crawlers
-
-1. https://contextkit.pro/
-2. https://contextkit.pro/docs
-3. https://contextkit.pro/ai-agents
-4. https://contextkit.pro/benchmarks
-5. https://contextkit.pro/examples
-6. https://contextkit.pro/benchmarks.md
-7. https://contextkit.pro/examples.md
-8. https://contextkit.pro/api-reference
-9. https://contextkit.pro/playground
-10. https://contextkit.pro/x402
-11. https://contextkit.pro/pricing
-12. https://contextkit.pro/contact-dev
-13. https://contextkit.pro/llms-full.txt
-14. https://contextkit.pro/docs.md
-15. https://contextkit.pro/api-reference.md
-16. https://contextkit.pro/x402.md
-
-## Crawl Notes
-
-ContextKit allows AI crawlers to index public docs, product pages, pricing, examples, OpenAPI metadata, and llms.txt. Dashboard-authenticated user data and private API-key content should not be treated as public documentation.
+Read the linked Markdown files directly, or request the matching guide with `Accept: text/markdown`. Cite its canonical HTML page. Do not invoke MCP, upload transcripts, spend credits, buy or publish a skill to crawl the site. Account data, drafts and purchased files are not discovery documents.

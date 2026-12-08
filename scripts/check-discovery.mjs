@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+
+// Anonymous, same-origin GETs only. Never follow a link to OAuth, MCP or a paid action.
+async function checkDiscovery(base = "http://127.0.0.1:3000") {
+  const origin = new URL(base);
+  assert.ok(["http:", "https:"].includes(origin.protocol) && !origin.username && !origin.password, "Expected a public HTTP(S) origin");
+  async function get(path, accept = "*/*", status = 200) {
+    const response = await fetch(new URL(path, origin), {
+      headers: { accept, "user-agent": "ContextKit-Discovery-Check" },
+      redirect: "manual", signal: AbortSignal.timeout(15000)
+    });
+    assert.equal(response.status, status, `${path}: HTTP ${response.status}, expected ${status}`);
+    return response;
+  }
+
+  const manifest = await (await get("/.well-known/contextkit.json")).json();
+  assert.equal(manifest.format, "contextkit-agent-discovery");
+  assert.equal(new Set(manifest.mcp.tools).size, 16);
+  assert.equal(manifest.bankrX402.services.length, 5);
+  assert.equal(manifest.discovery.marketplace.search.method, "GET");
+  console.log("PASS anonymous manifest: 16 MCP tools, 5 Bankr services");
+
+  const connector = new URL(manifest.discovery.documentation.bankrMcpConnector);
+  assert.equal(connector.href, "https://contextkit.pro/mcp-guide#bankr");
+  const mcpGuide = await (await get(connector.pathname, "text/html")).text();
+  assert.ok(mcpGuide.includes(`id="${connector.hash.slice(1)}"`) && mcpGuide.includes(`href="${connector.hash}"`), "Missing Bankr connector section or navigation");
+  console.log("PASS Bankr MCP connector guide and anchor");
+
+  const policy = await (await get("/robots.txt")).text();
+  assert.match(policy, /^Disallow: \/mcp\$$/m);
+  assert.match(policy, /^Sitemap: https:\/\/contextkit\.pro\/sitemap\.xml$/m);
+  const xml = await (await get("/sitemap.xml")).text();
+  const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => new URL(match[1]));
+  assert.ok(urls.some(url => url.pathname === "/ai-agents") && urls.some(url => url.pathname === "/mcp-guide"), "Public guides missing");
+  assert.ok(urls.every(url => url.origin === "https://contextkit.pro" && !url.search && !url.hash &&
+    !/^\/(?:dashboard|api|oauth|mcp|share|share-card)(?:\/|$)/.test(url.pathname)), "Noncanonical or operational sitemap entry");
+  console.log("PASS robots and canonical sitemap");
+
+  const home = await get("/");
+  assert.equal(home.headers.has("x-contextkit-preview-rewrite"), false);
+  assert.match(await home.text(), /href="\/ai-agents"/);
+  const html = await get("/docs", "text/html");
+  assert.ok((html.headers.get("vary") ?? "").split(",").some(value => value.trim().toLowerCase() === "accept") ||
+    /no-store/i.test(html.headers.get("cache-control") ?? ""), "HTML cache must vary on Accept or use no-store");
+  const guide = await get("/docs", "text/markdown");
+  assert.equal(guide.headers.get("content-location"), "/docs.md");
+  assert.match(guide.headers.get("content-type") ?? "", /text\/markdown/);
+  assert.match(guide.headers.get("cache-control") ?? "", /no-store/);
+  const markdown = await get("/docs.md");
+  assert.equal(await guide.text(), await markdown.text(), "Negotiated guide differs from the direct Markdown file");
+  assert.match(markdown.headers.get("content-type") ?? "", /text\/markdown/);
+  assert.match(markdown.headers.get("link") ?? "", /<\/docs>; rel="canonical"/);
+  const login = await get("/dashboard/login", "text/html");
+  assert.match(login.headers.get("x-robots-tag") ?? "", /noindex/);
+  console.log("PASS home, Markdown alternate and login noindex");
+
+  const spec = await (await get("/openapi.json")).json();
+  assert.ok(spec.paths?.["/api/public/marketplace"]?.get);
+  const results = await (await get("/api/public/marketplace?q=handoff&limit=1")).json();
+  assert.ok(Array.isArray(results.results) && results.count === results.results.length);
+  console.log("PASS anonymous marketplace search and OpenAPI contract");
+}
+
+checkDiscovery(process.argv[2]).catch(error => {
+  console.error("Discovery check failed:", error.message);
+  process.exitCode = 1;
+});

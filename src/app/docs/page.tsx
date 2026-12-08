@@ -1,6 +1,7 @@
 import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd, skillSearchPriceUsd, skillWritePriceUsd } from "@/lib/pricing";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { websiteCard } from "@/lib/social-card";
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
   description: "Learn how to call ContextKit through Bankr x402, the TypeScript SDK, API credits, MCP, and the evidence-gated skill marketplace.",
   alternates: { canonical: "/docs" },
   openGraph: {
+    ...websiteCard,
     title: "ContextKit Developer Docs",
     description: "Integration guides for context memory, MCP, x402 endpoints, and verified agent skill repositories.",
     url: "/docs"
@@ -337,6 +339,7 @@ export default function DocsPage() {
               <p className="mt-3">
                 The simplest public product path is Bankr-hosted x402. API keys and the SDK are for dashboard operations, server integrations, credit-backed direct calls, MCP hosts, and advanced developer workflows.
               </p>
+              <p className="mt-3">For machine-readable discovery, read the <a href="/.well-known/contextkit.json" type="application/json" className="text-mint underline decoration-mint/30 underline-offset-4">ContextKit agent manifest (JSON)</a>.</p>
             </DocSection>
 
             <DocSection id="access-paths" title="Access Paths">
@@ -429,6 +432,7 @@ export default function DocsPage() {
               <p>
                 ContextKit exposes a secure, stateless Streamable HTTP MCP server at <code>https://contextkit.pro/mcp</code>. OAuth-capable Connector UIs can use Connect directly; ContextKit handles MCP OAuth discovery, dynamic registration, PKCE, dashboard sign-in, and account consent.
               </p>
+              <p className="mt-3">Using Bankr? Open <strong>Connections / Custom MCPs</strong>, then choose <strong>HTTP</strong> and <strong>OAuth</strong>. Follow the <Link href="/mcp-guide#bankr" className="text-mint underline underline-offset-4">Bankr connector setup</Link> to authorize and list your tools.</p>
               <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <InfoCard title="1. Connector UI" body="Add https://contextkit.pro/mcp and select Connect. Sign in to ContextKit, review the requested permission, and approve it. No client ID is needed." />
                 <InfoCard title="2. Add credits" body="Paid MCP tools spend the same account credits as direct API and SDK requests. Top up from Dashboard before long-running agent use." />

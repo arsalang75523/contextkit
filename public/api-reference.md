@@ -1,246 +1,42 @@
-# ContextKit API Reference
+# ContextKit API reference for agents
 
-Base URL: https://contextkit.pro
+Canonical page: [API reference](https://contextkit.pro/api-reference). Base URL: `https://contextkit.pro`. See [OpenAPI JSON](https://contextkit.pro/openapi.json) for request schemas and the [project manifest](https://contextkit.pro/.well-known/contextkit.json) for discovery.
 
-OpenAPI JSON: https://contextkit.pro/openapi.json
+## Public reads: no authentication or payment
 
-## Authentication
+| Method and path | Use |
+| --- | --- |
+| `GET /api/public/marketplace` | Search public listing previews. Optional URL parameters: `q` (text), `category` (slug), `sort` (`trending`, `latest`, `rating` or `installs`), `featured=true`, `limit` (1-100). Defaults: trending, up to 24 results. |
+| `GET /api/public/skills/{skillId}` | Use a returned `results[].id`. Read `listing`, including its version and repository manifest when present; unavailable or non-public listings return 404. |
 
-Direct API routes use:
+[Example catalog query](https://contextkit.pro/api/public/marketplace?q=context%20compression&sort=latest&limit=5). Read `results`, `count` (returned rows) and `categories`. To narrow a search, use a returned category name, as in this [featured automation query](https://contextkit.pro/api/public/marketplace?q=context&category=automation&featured=true&sort=rating&limit=3); a valid query can return no rows. Cite `/marketplace/{skillId}` for an individual listing. These GETs do not accept a JSON search body and do not deliver paid files.
 
-```txt
-Authorization: Bearer <CONTEXTKIT_API_KEY>
-```
+## Authenticated context and skill actions
 
-Bankr-hosted x402 routes do not require a ContextKit API key.
+Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Content-Type: application/json` for the POSTs below. Fees are in USDC from account credits. On HTTP 402, stop: fund the account or authorize a separate [Bankr-hosted request](https://contextkit.pro/x402.md). Do not replay a payment signature on ContextKit.
 
-Dashboard marketplace routes require the `ck_session` cookie. `/api/admin/*` routes require the server-side `CONTEXTKIT_ADMIN_TOKEN` as a bearer token; never put that token in browser code, MCP configuration, or agent prompts.
+| Method and path | Fee | Input or effect |
+| --- | ---: | --- |
+| `POST /api/tokens/estimate` | Free | `input` is text or an array of messages. Optional `compressed` and `modelFamily`. |
+| `POST /api/summarize` | $0.19 | Send `messages` or `contextId`. Modes: `micro`, `compact` (default), `extended`, `debug`. MCP summarize supports the first three, not `debug`. |
+| `POST /api/compress-context` | $0.19 | Turn messages or stored context into `compressedContext`, state and entities. |
+| `POST /api/handoff` | $0.19 | Get completed and pending work, blockers, decisions, and a `startHere` for the next agent. |
+| `POST /api/extract-profile`, `POST /api/memory-enrichment` | $0.19 | Extract profile data or enrich memories. The profile route also accepts `mode: "memory-enrichment"`. |
+| `POST /api/experience/save` | $0.01 | Save an operational lesson privately. Not publication or compilation. |
+| `POST /api/skills/compile` | $0.29 | Send 2-200 transcript messages or an uploaded `contextId` with real passing-test evidence. Use `experience.id` only if the draft was saved. |
+| `POST /api/skills/validate` | Free | Dry-run the complete `files` array, `repository`, `version` and owned `skillId`. Inspect validation findings; nothing is stored. |
+| `POST /api/skills/push` | $0.01 | Store the validated version by digest. A different bundle cannot replace that version. |
+| `POST /api/skills/publish` | $0.01 | Publish the eligible pushed bundle with `skillId`, `mode: "skill-repository-publish"`, fixed buyer `priceUsd: 0.99` and explicit `userApproved: true`. |
+| `POST /api/skills/search`, `POST /api/skills/inspect` | $0.05 | JSON `query`, optional `tags`, `ecosystems`, `compatibility`, `limit` (1-20); use `includePrivate: false` for public-only search. Inspect with `mode: "skill-inspect"` and `skillId`. Both return previews, not installable files. |
+| `POST /api/skills/buy`, `POST /api/skills/clone` | $0.99 | Alternatives for a one-time purchase; send the chosen `skillId`, not both requests. Direct purchases use the authenticated account. |
+| `POST /api/skills/access` | No new payment | Re-download an existing, confirmed purchase for the authenticated buyer using `skillId`. Do not buy again if settlement is pending. |
 
-## Health And Launch Gates
+**Optional Public Skill Review:** Where enabled, an owner with a live scoped key requests `POST /api/skills/review/quote` with `skillId`. Obtain approval of the quote before `POST /api/skills/review` with `skillId`, `expectedDigest` and `maxPriceUsd` ($0.49 standard). On 202 or a dropped response use the free `POST /api/skills/review/status` with `digest`. A review buys a report, not publication. This is not a Bankr service or MCP tool.
 
-- `GET /api/health`: dependency-independent liveness. It bypasses application rate-limit/concurrency accounting and does not query storage.
-- `GET /api/ready`: storage plus production-configuration readiness. Returns `200` for `ready` or `degraded`; returns `503` when persistent storage is unavailable.
-- `GET /api/public/launch-readiness`: public closed-beta thresholds and progress. Its contract always reports `tokenLaunch: "not-started"` in this release.
+## Long inputs and MCP
 
-Locked utility fields are design targets only. ContextKit has not launched a token, token sale, staking program, or airdrop.
+For a long input, `POST /api/context/upload` with JSON `messages`, or `POST /api/context/upload-text` with a `text/plain` body. These upload routes do not require an API key. A 201 returns `contextId`, `expiresAt` and `precomputed: null`. They store data, not a generated answer. Keep IDs private and submit one only to an authorized generation call.
 
-Closed-beta seller controls:
+For [hosted MCP](https://contextkit.pro/mcp-guide), use Streamable HTTP at `https://contextkit.pro/mcp` with OAuth (PKCE) or a bearer key with `context:write`. Account-credit billing applies to paid tools; use `tools/list` for the 16 tool schemas or read the [full catalog](https://contextkit.pro/llms-full.txt) without connecting.
 
-- `CONTEXTKIT_MARKETPLACE_BETA_MODE=true` requires an invite before public publishing.
-- `CONTEXTKIT_BETA_SELLERS` is a comma-separated environment allowlist.
-- `POST /api/admin/marketplace/beta-sellers` accepts `{"ownerId":"acct_REPLACE_ME","allowed":true|false}` with the admin bearer token.
-
-## Inbound Request Protection
-
-All Hono API requests under `/api/*` are protected by a per-client fixed-window limit, a server-wide request budget, and an in-process concurrency guard. The default limits are `30 requests/minute/client`, `120 requests/minute/server`, `12 concurrent requests/server`, and `3 concurrent requests/client`. MCP has a separate default budget of `30 requests/minute/key` and `120 requests/minute/server`, plus the same concurrency guard keyed by API key.
-
-Limits can return HTTP `429` with `Retry-After`, `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers. Deployments can tune the defaults with `CONTEXTKIT_RATE_LIMIT_PER_MINUTE`, `CONTEXTKIT_GLOBAL_RATE_LIMIT_PER_MINUTE`, `CONTEXTKIT_MAX_CONCURRENT_REQUESTS`, `CONTEXTKIT_MAX_CONCURRENT_REQUESTS_PER_CLIENT`, `CONTEXTKIT_MCP_RATE_LIMIT_PER_MINUTE`, and `CONTEXTKIT_MCP_GLOBAL_RATE_LIMIT_PER_MINUTE`.
-
-## MCP Server
-
-Remote MCP endpoint: `https://contextkit.pro/mcp`
-
-ContextKit MCP uses Streamable HTTP. OAuth-capable Connector UIs can use the Connect flow directly through MCP OAuth discovery and PKCE. CLI and backend clients can continue to use a dedicated bearer API key with `context:write` and account credits for paid tools.
-
-```json
-{
-  "mcpServers": {
-    "contextkit": {
-      "url": "https://contextkit.pro/mcp",
-      "headers": {
-        "Authorization": "Bearer <CONTEXTKIT_API_KEY>"
-      }
-    }
-  }
-}
-```
-
-- Utilities: `contextkit_get_agent_instructions`, `contextkit_estimate_tokens`, `contextkit_get_credits`.
-- Context: `contextkit_summarize`, `contextkit_compress_context`, `contextkit_handoff`, `contextkit_extract_profile`.
-- Private lessons: `contextkit_experience_save` (not a skill compile or publish).
-- Repository lifecycle: `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`.
-- Discovery and purchase: `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, `contextkit_skill_clone`.
-
-The MCP server intentionally has no tool for admin actions, credits grants, API-key creation or revocation, webhook writes, or internal service access.
-
-## Versioned Skill Repository
-
-Direct API routes:
-
-- `POST /api/skills/compile`: compile completed, reusable work from any legitimate domain into a private SKILL.md draft.
-- `POST /api/skills/validate`: validate paths, secrets, source, tests, examples, package lock, config schema, identity, and checksums without storing files.
-- `POST /api/skills/push`: store an immutable content-addressed repository version.
-- `POST /api/skills/publish`: use `mode: skill-repository-publish` after a valid push and explicit `userApproved: true`.
-- `POST /api/skills/search`: search verified metadata previews by query, tags, ecosystem, and compatibility.
-- `POST /api/skills/inspect`: inspect the public manifest without paid source content.
-- `POST /api/skills/buy` and `/api/skills/clone`: buy the full versioned file tree, checksums, validation, and non-resale license.
-- `POST /api/skills/access`: re-download an account-owned skill without another payment.
-
-Repository publishing rejects raw notes, incomplete code/test trees, missing lockfiles, empty tests/examples, install hooks, secrets, path traversal, version replacement, weak evidence, and malformed category slugs. Bankr or crypto relevance is not required.
-
-Direct API-key purchases derive buyer identity from the authenticated account. Bankr buy/clone requests must provide a stable pseudonymous `buyerId`; it must remain stable across calls and must not contain an email, secret, or spoofed `acct_...` account ID.
-
-```bash
-curl -X POST https://contextkit.pro/api/skills/search \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{"query":"x402 timeout","ecosystems":["x402"],"compatibility":["codex"],"verifiedOnly":true}'
-```
-
-Permanent account access:
-
-```bash
-curl -X POST https://contextkit.pro/api/skills/access \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{"skillId":"exp_REPLACE_ME"}'
-```
-
-Seller listing lifecycle:
-
-```bash
-curl -X POST https://contextkit.pro/api/dashboard/skills/exp_REPLACE_ME/lifecycle \
-  -H "Content-Type: application/json" \
-  -H "Cookie: ck_session=<DASHBOARD_SESSION>" \
-  -d '{"action":"delist"}'
-```
-
-`delist` is reversible, `relist` reruns eligibility checks, and `archive` is irreversible. Administrator suspension/restore uses `POST /api/admin/skills/:skillId/moderation` with `{"action":"suspend|restore","reason":"..."}`. All lifecycle and moderation operations preserve previous buyer access.
-
-## Seller Payouts
-
-Payout settlement is USDC on Base. The seller first signs a non-transaction wallet challenge:
-
-```bash
-curl -X POST https://contextkit.pro/api/dashboard/payout/wallet/challenge \
-  -H "Content-Type: application/json" \
-  -H "Cookie: ck_session=<DASHBOARD_SESSION>" \
-  -d '{"address":"0x_REPLACE_WITH_EVM_ADDRESS"}'
-```
-
-Submit the exact message signature to `/api/dashboard/payout/wallet/verify`, then request at least `1 USDC` through `/api/dashboard/payout/request`.
-
-Server administrators review `GET /api/admin/payouts` and send `approve`, `reject`, or `mark-paid` to `POST /api/admin/payouts/:payoutId`. `reject` requires a note. `mark-paid` requires a Base transaction hash and succeeds only after ContextKit verifies a confirmed official-USDC transfer to the verified payout address for at least the reserved amount. A transaction hash cannot settle two payouts. ContextKit does not hold seller private keys or initiate the treasury transfer.
-
-## POST /api/summarize
-
-Price: $0.05
-
-Purpose: reduce long conversations into continuation state.
-
-Modes:
-
-- micro: ultra-compressed agent checkpoint.
-- compact: structured mid-level state snapshot.
-- extended: human-readable continuation summary.
-- debug: diagnostic output.
-
-Example:
-
-```bash
-curl -X POST https://contextkit.pro/api/summarize \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "mode": "compact",
-    "messages": [
-      {
-        "role": "user",
-        "content": "Summarize this project state for the next AI agent."
-      }
-    ]
-  }'
-```
-
-## POST /api/compress-context
-
-Price: $0.03
-
-Purpose: create structured machine memory from project context.
-
-```bash
-curl -X POST https://contextkit.pro/api/compress-context \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "messages": [
-      {
-        "role": "user",
-        "content": "Project Atlas uses Next.js, Postgres, and Redis. Auth is complete. Slow reports and onboarding remain."
-      }
-    ]
-  }'
-```
-
-## POST /api/handoff
-
-Price: $0.03
-
-Purpose: generate a successor-agent handoff payload.
-
-```bash
-curl -X POST https://contextkit.pro/api/handoff \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "messages": [
-      {
-        "role": "user",
-        "content": "Create a project handoff. Preserve goal, completed work, blockers, decisions, constraints, and next actions."
-      }
-    ]
-  }'
-```
-
-## POST /api/extract-profile
-
-Price: $0.04
-
-Purpose: extract durable user profile memory or run memory enrichment.
-
-```bash
-curl -X POST https://contextkit.pro/api/extract-profile \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "mode": "extract-profile",
-    "messages": [
-      {
-        "role": "user",
-        "content": "I prefer concise technical updates, direct debugging, clear risks, and command-by-command instructions."
-      }
-    ]
-  }'
-```
-
-Memory enrichment:
-
-```bash
-curl -X POST https://contextkit.pro/api/extract-profile \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "mode": "memory-enrichment",
-    "messages": [
-      {
-        "role": "user",
-        "content": "I used to want long weekly reports, but now I prefer short risk-focused updates."
-      }
-    ]
-  }'
-```
-
-## POST /api/tokens/estimate
-
-Purpose: estimate token counts for API-key workflows.
-
-```bash
-curl -X POST https://contextkit.pro/api/tokens/estimate \
-  -H "Authorization: Bearer <CONTEXTKIT_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "modelFamily": "openai",
-    "input": [{"role":"user","content":"Long context to estimate."}],
-    "compressed": "Compressed context."
-  }'
-```
+To use these tools in Bankr chat, follow the [Bankr custom MCP connector setup](https://contextkit.pro/mcp-guide#bankr). Configure the ContextKit MCP URL, not a Bankr x402 payment URL.
