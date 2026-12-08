@@ -82,16 +82,22 @@ Endpoint: https://contextkit.pro/mcp
 
 Authentication: `Authorization: Bearer <CONTEXTKIT_API_KEY>`
 
-The key must have `context:write`. Paid MCP generation tools spend the same account credits as direct API calls. MCP is stateless, rate-limited, and exposes only execution and read utilities:
+The key must have `context:write`. Paid MCP tools spend the same account credits as direct API calls. The current tool catalog is available through MCP tools/list:
 
+- `contextkit_get_agent_instructions`
 - `contextkit_summarize`
 - `contextkit_compress_context`
 - `contextkit_handoff`
 - `contextkit_extract_profile`
+- `contextkit_experience_save` (private operational lesson, not a marketplace skill)
 - `contextkit_skill_compile`
-- `contextkit_skill_publish`
+- `contextkit_skill_validate_bundle`
+- `contextkit_skill_push`
+- `contextkit_skill_repository_publish`
 - `contextkit_skill_search`
+- `contextkit_skill_inspect`
 - `contextkit_skill_buy`
+- `contextkit_skill_clone`
 - `contextkit_estimate_tokens`
 - `contextkit_get_credits`
 

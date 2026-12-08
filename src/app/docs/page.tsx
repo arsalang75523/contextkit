@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { bankrEndpoints, endpoints } from "@/content/docs";
+import { mcpToolNames } from "@/content/mcp-tools";
 import { bankrHostedUrl, bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -445,22 +446,9 @@ export default function DocsPage() {
                   <CodeBlock code={mcpConfig} />
                 </div>
                 <div className="rounded-md border border-line bg-white/[0.035] p-5 text-sm leading-6 text-muted-ink">
-                  <h3 className="font-semibold text-white">Available tools</h3>
+                  <h3 className="font-semibold text-white">Available tools ({mcpToolNames.length})</h3>
                   <ul className="mt-3 space-y-2 font-mono text-xs text-muted-ink">
-                    <li>contextkit_get_agent_instructions</li>
-                    <li>contextkit_summarize</li>
-                    <li>contextkit_compress_context</li>
-                    <li>contextkit_handoff</li>
-                    <li>contextkit_extract_profile</li>
-                    <li>contextkit_skill_compile</li>
-                    <li>contextkit_skill_validate_bundle</li>
-                    <li>contextkit_skill_push</li>
-                    <li>contextkit_skill_repository_publish</li>
-                    <li>contextkit_skill_search</li>
-                    <li>contextkit_skill_inspect</li>
-                    <li>contextkit_skill_clone</li>
-                    <li>contextkit_estimate_tokens</li>
-                    <li>contextkit_get_credits</li>
+                    {mcpToolNames.map(tool => <li key={tool}>{tool}</li>)}
                   </ul>
                 </div>
               </div>

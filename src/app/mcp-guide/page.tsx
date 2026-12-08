@@ -5,6 +5,7 @@ import { ArrowRight, CheckCircle2, KeyRound, Laptop, LockKeyhole, Network, Shiel
 import { CodeBlock } from "@/components/code-block";
 import { CopyMcpButton } from "@/components/copy-mcp-button";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
+import { mcpToolNames } from "@/content/mcp-tools";
 
 const endpoint = "https://contextkit.pro/mcp";
 
@@ -441,12 +442,12 @@ export default function McpGuidePage() {
         </section>
 
         <section id="tools" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
-          <SectionHeading number="04" eyebrow="Tools" title="What your connected agent can call." text="All tools use the authenticated account&apos;s ContextKit credits and the same request safeguards as direct API calls." />
+          <SectionHeading number="04" eyebrow="Tools" title="What your connected agent can call." text={`The server exposes ${mcpToolNames.length} tools. Paid calls use the connected account's credits. Use experience_save to keep a private lesson without compiling or publishing a skill.`} />
           <div className="mt-8 rounded-[1.2rem] border border-amber/25 bg-amber/[0.07] p-5 text-sm leading-7 text-muted-ink">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber">Auto-capture rule</p>
             <p className="mt-2">Agents can read <code>contextkit://instructions</code> or call <code>contextkit_get_agent_instructions</code>. Policy: call <code>contextkit_skill_compile</code> only after completed, non-trivial work with reusable cross-project value in any legitimate domain. Bankr or crypto relevance is optional. ContextKit rejects generic notes, plans, placeholders, project diaries, and plain assertions. A private draft requires a complete reusable workflow plus one executed PASS backed by verbatim command output, test log, HTTP response, or artifact evidence. Public publishing requires three independent grounded PASS results, score 75+, safety checks, and user approval. The generated SKILL.md carries the proof in <code>Source evidence</code> and <code>Test evidence</code>.</p>
           </div>
-          <div className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">{["contextkit_get_agent_instructions", "contextkit_summarize", "contextkit_compress_context", "contextkit_handoff", "contextkit_extract_profile", "contextkit_skill_compile", "contextkit_skill_validate_bundle", "contextkit_skill_push", "contextkit_skill_repository_publish", "contextkit_skill_search", "contextkit_skill_inspect", "contextkit_skill_clone", "contextkit_estimate_tokens", "contextkit_get_credits"].map((tool, index) => <div key={tool} className="flex items-baseline gap-2 bg-carbon/90 p-3 sm:gap-3 sm:p-4"><span className="shrink-0 font-mono text-[10px] text-muted-ink">{String(index + 1).padStart(2, "0")}</span><code className="min-w-0 text-xs text-mint sm:text-sm">{tool}</code></div>)}</div>
+          <div className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">{mcpToolNames.map((tool, index) => <div key={tool} className="flex items-baseline gap-2 bg-carbon/90 p-3 sm:gap-3 sm:p-4"><span className="shrink-0 font-mono text-[10px] text-muted-ink">{String(index + 1).padStart(2, "0")}</span><code className="min-w-0 text-xs text-mint sm:text-sm">{tool}</code></div>)}</div>
         </section>
 
         <section id="repository-lifecycle" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">

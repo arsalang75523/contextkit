@@ -70,6 +70,7 @@ Use a dedicated dashboard-created API key with `context:write` and account credi
 ```
 
 MCP tools include `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`, `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, and `contextkit_skill_clone`, plus ContextKit memory tools.
+Use `contextkit_experience_save` to store a private lesson instead of compiling a skill.
 
 MCP has no admin, key-management, internal-token, Bankr-wallet, or webhook-write tool. Never provide any admin or Bankr secret to an MCP client.
 

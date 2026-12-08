@@ -454,14 +454,19 @@ Create a dedicated live API key in `/dashboard/keys` with `context:write`, top u
 }
 ```
 
-Available MCP tools:
+Available MCP tools (`tools/list` is authoritative):
 
-- `contextkit_summarize`
-- `contextkit_compress_context`
-- `contextkit_handoff`
-- `contextkit_extract_profile` with `extract-profile` or `memory-enrichment` mode
-- `contextkit_estimate_tokens`
-- `contextkit_get_credits`
+- Setup and utilities: `contextkit_get_agent_instructions`, `contextkit_estimate_tokens`, `contextkit_get_credits`.
+- Context: `contextkit_summarize`, `contextkit_compress_context`, `contextkit_handoff`, `contextkit_extract_profile` (includes memory-enrichment mode).
+- Private lessons: `contextkit_experience_save` records a task, outcome, and reusable lesson without compiling a skill or publishing a listing.
+- Create and publish: `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`.
+- Discover and buy: `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, `contextkit_skill_clone`.
+
+Upgrading an MCP client? The old aliases are no longer callable. With the common `contextkit_` prefix omitted:
+`experience_consider` becomes `skill_compile`; `experience_search` becomes `skill_search`; `experience_buy` becomes
+`skill_buy` (pass `skillId`, not `experienceId`). Replace both `skill_publish` and `experience_publish` with
+`skill_repository_publish` for a validated, pushed repository and explicit user approval. Refresh the client's tool list after deployment.
+Existing HTTP routes, Bankr x402 services, and saved records are unchanged.
 
 MCP is stateless and rate-limited. It does not expose API-key management, webhook writes, admin actions, payment-wallet controls, internal forwarding, or any server secret. Never place `CONTEXTKIT_ADMIN_TOKEN`, `CONTEXTKIT_INTERNAL_TOKEN`, Bankr credentials, or a dashboard password in an MCP configuration.
 

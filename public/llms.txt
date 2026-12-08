@@ -41,6 +41,7 @@ ContextKit provides a stateless Streamable HTTP MCP server at https://contextkit
 - Required scope: `context:write`.
 - Billing: paid generation tools spend normal account credits; insufficient credits return a safe payment error.
 - Skill tools: `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`, `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, `contextkit_skill_clone`.
+- Private operational lessons: `contextkit_experience_save` (no skill compilation or publication).
 - Never configure admin tokens, internal tokens, Bankr credentials, wallet secrets, or dashboard passwords in an MCP client.
 
 ## Paid Bankr x402 Endpoints

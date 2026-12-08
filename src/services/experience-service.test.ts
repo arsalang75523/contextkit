@@ -511,7 +511,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(inventory.results[0]?.skill.id, skillId);
 });
 
-test("never publishes an uncompiled legacy note", async () => {
+test("keeps a saved experience private, owner-searchable and ineligible for publication", async () => {
   const service = new ExperienceService({ CONTEXTKIT_KV: memoryNamespace() });
   const owner = { ownerId: "account-test" };
   const saved = await service.save({
@@ -524,6 +524,13 @@ test("never publishes an uncompiled legacy note", async () => {
     },
     mode: "save"
   }, owner);
+
+  assert.equal(saved.experience.visibility, "private");
+  const lookup = { skillId: saved.experience.id, includePrivate: true, verifiedOnly: false, limit: 1 };
+  const ownResults = await service.search(lookup, owner.ownerId);
+  assert.deepEqual(ownResults.results.map((record) => record.id), [saved.experience.id]);
+  assert.equal((await service.search(lookup, "another-account")).count, 0);
+  assert.equal((await service.search({ ...lookup, verifiedOnly: true }, owner.ownerId)).count, 0);
 
   await assert.rejects(
     () => service.publish({

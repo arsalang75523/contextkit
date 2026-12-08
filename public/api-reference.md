@@ -55,7 +55,11 @@ ContextKit MCP uses Streamable HTTP. OAuth-capable Connector UIs can use the Con
 }
 ```
 
-Tools: `contextkit_summarize`, `contextkit_compress_context`, `contextkit_handoff`, `contextkit_extract_profile`, `contextkit_skill_compile`, `contextkit_skill_publish`, `contextkit_skill_search`, `contextkit_skill_buy`, `contextkit_estimate_tokens`, `contextkit_get_credits`.
+- Utilities: `contextkit_get_agent_instructions`, `contextkit_estimate_tokens`, `contextkit_get_credits`.
+- Context: `contextkit_summarize`, `contextkit_compress_context`, `contextkit_handoff`, `contextkit_extract_profile`.
+- Private lessons: `contextkit_experience_save` (not a skill compile or publish).
+- Repository lifecycle: `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`.
+- Discovery and purchase: `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, `contextkit_skill_clone`.
 
 The MCP server intentionally has no tool for admin actions, credits grants, API-key creation or revocation, webhook writes, or internal service access.
 

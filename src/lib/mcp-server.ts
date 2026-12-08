@@ -163,20 +163,6 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
   );
 
   server.registerTool(
-    "contextkit_skill_publish",
-    {
-      title: "Publish a verified paid skill",
-      description: "Legacy compatibility publish tool. Do not call it immediately after compile. New public skills require a pushed executable repository bundle, validation.eligible=true, three grounded PASS results, score 75+, safety checks, and explicit user approval; use contextkit_skill_repository_publish after validate and push.",
-      inputSchema: {
-        skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
-        priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
-        userApproved: z.literal(true)
-      }
-    },
-    async ({ skillId, priceUsd }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, userApproved: true })
-  );
-
-  server.registerTool(
     "contextkit_skill_validate_bundle",
     {
       title: "Validate a complete skill repository bundle",
@@ -335,7 +321,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_experience_save",
     {
       title: "Save private agent experience",
-      description: "Compatibility alias for private legacy experience storage. New agents should use contextkit_skill_compile to create a portable tested skill.",
+      description: "Save a private operational lesson with its task, outcome, and tags. This does not compile a skill or publish a marketplace listing. For an evidence-backed skill draft, use contextkit_skill_compile.",
       inputSchema: {
         ...conversationInput,
         ...experienceInput
@@ -344,82 +330,9 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     async (input) => {
       const invalid = validateExperienceWrite(input);
       if (invalid) return toolError(invalid);
-      return callContextKit(options, "/experience/save", experienceBody(input, "experience-save"));
+      const { messages, contextId, ...experience } = input;
+      return callContextKit(options, "/experience/save", { mode: "experience-save", messages, contextId, experience });
     }
-  );
-
-  server.registerTool(
-    "contextkit_experience_consider",
-    {
-      title: "Detect reusable completed experience",
-      description: "Compatibility alias for contextkit_skill_compile. Compiles qualifying completed work into a private portable skill draft.",
-      inputSchema: {
-        ...conversationInput,
-        minConfidence: z.number().min(0.5).max(0.95).default(0.72),
-        autoSave: z.boolean().default(true),
-        metadata: captureMetadataInput
-      }
-    },
-    async ({ messages, contextId, minConfidence, autoSave, metadata }) => {
-      const invalid = validateConversation({ messages, contextId });
-      if (invalid) return toolError(invalid);
-      return callContextKit(options, "/experience/consider", { messages, contextId, minConfidence, autoSave, metadata });
-    }
-  );
-
-  server.registerTool(
-    "contextkit_experience_publish",
-    {
-      title: "Publish verified skill (legacy alias)",
-      description: "Compatibility alias. Publishing now requires a compiled skill, passing validation, and explicit user approval.",
-      inputSchema: {
-        experienceId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
-        skillId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
-        priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
-        userApproved: z.literal(true),
-        ...conversationInput,
-        ...experienceInput
-      }
-    },
-    async (input) => {
-      const hasExisting = Boolean(input.experienceId || input.skillId);
-      const invalid = hasExisting ? null : validateExperienceWrite(input);
-      if (invalid) return toolError(invalid);
-      return callContextKit(options, "/experience/publish", {
-        ...experienceBody(input, "experience-publish"),
-        experienceId: input.experienceId,
-        skillId: input.skillId,
-        priceUsd: input.priceUsd,
-        userApproved: true
-      });
-    }
-  );
-
-  server.registerTool(
-    "contextkit_experience_search",
-    {
-      title: "Search skills (legacy alias)",
-      description: "Compatibility alias for verified skill search.",
-      inputSchema: {
-        query: z.string().max(800).optional(),
-        tags: z.array(z.string().min(1).max(48)).max(16).optional(),
-        includePrivate: z.boolean().default(true),
-        limit: z.number().int().min(1).max(20).default(10)
-      }
-    },
-    async (input) => callContextKit(options, "/experience/search", { ...input, verifiedOnly: true })
-  );
-
-  server.registerTool(
-    "contextkit_experience_buy",
-    {
-      title: "Buy verified skill (legacy alias)",
-      description: "Compatibility alias for buying an installable verified SKILL.md bundle.",
-      inputSchema: {
-        experienceId: z.string().regex(/^exp_[a-f0-9]{24}$/)
-      }
-    },
-    async (input) => callContextKit(options, "/experience/buy", input)
   );
 
   server.registerTool(
@@ -486,41 +399,6 @@ function validateExperienceWrite(input: ConversationInput & Record<string, unkno
   const tags = Array.isArray(input.tags) ? input.tags.filter((tag) => typeof tag === "string" && tag.trim()) : [];
   if (content.split(/\s+/).length >= 20 && task && outcome && lesson && tags.length >= 2) return null;
   return "Raw experience writes require 20+ words of operational content, task, observed outcome, reusable lesson, and at least two tags. Prefer contextkit_skill_compile for tested work.";
-}
-
-function experienceBody(input: Record<string, unknown>, mode: "experience-save" | "experience-publish") {
-  const {
-    messages,
-    contextId,
-    title,
-    content,
-    task,
-    outcome,
-    lesson,
-    constraints,
-    decisions,
-    tags,
-    confidence,
-    source
-  } = input;
-
-  return {
-    mode,
-    messages,
-    contextId,
-    experience: {
-      title,
-      content,
-      task,
-      outcome,
-      lesson,
-      constraints,
-      decisions,
-      tags,
-      confidence,
-      source
-    }
-  };
 }
 
 async function callContextKit(
