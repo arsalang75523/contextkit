@@ -33,7 +33,7 @@ export default function ContactDevPage() {
           </div>
           <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
             <div className="min-w-0 p-5 sm:p-10 xl:p-14">
-              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-mint">Contact the developer</p>
+              <p className="ck-index-mark font-mono text-[11px] uppercase tracking-[0.2em]">Contact the developer</p>
               <h1 className="contact-title mt-4 max-w-4xl text-balance text-[clamp(2.25rem,10vw,3.75rem)] font-semibold leading-[0.94] tracking-[-0.07em] text-white sm:mt-6 sm:text-7xl lg:text-[clamp(4rem,7.4vw,7rem)] lg:leading-[0.82] lg:tracking-[-0.085em]">Build agents<br /><span className="text-mint">that remember.</span></h1>
               <p className="mt-5 max-w-xl text-base leading-7 text-muted-ink sm:mt-8 sm:text-lg sm:leading-8">I build sharp infrastructure for autonomous systems: x402 payments, durable context, evidence-backed skill registries, and agent workflows that keep moving when the conversation ends.</p>
               <a href={telegramHref} target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-mint/30 bg-mint/[0.09] px-3 py-2 text-center text-sm text-mint transition hover:border-mint hover:bg-mint/15 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-mint sm:mt-7 sm:w-auto sm:px-4">
@@ -53,7 +53,7 @@ export default function ContactDevPage() {
 
         <section className="mt-8 grid gap-5 sm:mt-14 sm:gap-8 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
           <div className="min-w-0 lg:pt-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Choose a channel</p>
+            <p className="ck-index-mark font-mono text-[10px] uppercase tracking-[0.18em]">Choose a channel</p>
             <h2 className="mt-3 max-w-sm text-balance text-3xl font-semibold leading-[1.02] tracking-[-0.045em] text-white sm:mt-4 md:text-4xl">Bring a difficult workflow. Leave with a sharper system.</h2>
             <p className="mt-4 max-w-sm leading-7 text-muted-ink sm:mt-5">SDK integrations, Bankr-hosted x402, API credit flows, MCP connections, or a strange agent problem worth solving.</p>
           </div>

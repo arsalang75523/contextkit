@@ -1,3 +1,5 @@
+import { validSaleAuthorization, type SaleAuthorization } from "@/lib/base-usdc";
+
 const encoder = new TextEncoder();
 
 export const hostedDelegationHeader = "X-ContextKit-Delegation";
@@ -10,6 +12,7 @@ type HostedDelegationPayload = {
   path: string;
   bodySha256: string;
   expiresAt: number;
+  saleAuthorization?: SaleAuthorization;
 };
 
 type CreateHostedDelegationInput = Omit<HostedDelegationPayload, "version" | "bodySha256" | "expiresAt"> & {
@@ -26,6 +29,7 @@ export async function createHostedDelegation(secret: string, input: CreateHosted
     apiKeyId: input.apiKeyId,
     requestId: input.requestId,
     path: input.path,
+    ...(input.saleAuthorization ? { saleAuthorization: input.saleAuthorization } : {}),
     bodySha256: await sha256(input.body),
     expiresAt: Math.floor((input.now ?? Date.now()) / 1000) + (input.ttlSeconds ?? 120)
   };
@@ -58,6 +62,8 @@ export async function verifyHostedDelegation(
     !payload.apiKeyId ||
     !payload.requestId ||
     payload.path !== input.path ||
+    (payload.saleAuthorization !== undefined && (payload.path !== "/api/internal/experience/buy" ||
+      !payload.saleAuthorization || !validSaleAuthorization(payload.saleAuthorization))) ||
     payload.expiresAt < now ||
     payload.expiresAt > now + 300 ||
     payload.bodySha256 !== await sha256(input.body)

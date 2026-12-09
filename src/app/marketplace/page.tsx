@@ -104,7 +104,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
         />
 
           <form action="/marketplace" method="get" className="ck-surface mt-4 grid grid-cols-1 gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:p-4">
-            <p className="ck-kicker text-mint sm:col-span-2">Registry search</p>
+            <p className="ck-kicker ck-index-mark sm:col-span-2">Registry search</p>
             <label className="relative min-w-0">
               <span className="sr-only">Search verified skills</span>
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-ink" />

@@ -1,10 +1,11 @@
 "use client";
 
 import { Check, ExternalLink, LoaderCircle, LogOut, ShieldCheck, Wallet } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useConnect, useConnection, useDisconnect, useSignMessage } from "wagmi";
 import { WalletProvider } from "@/components/wallet-provider";
+import { positiveUsdcMicros, usdcQuantum } from "@/lib/pricing";
 
 type PayoutRequest = {
   id?: string;
@@ -13,13 +14,16 @@ type PayoutRequest = {
   destination?: string;
   createdAt?: string;
   txHash?: string;
+  automatic?: { phase: string };
+  note?: string;
 };
 
 type PayoutData = {
   availableUsd?: number;
   reservedUsd?: number;
   paidOutUsd?: number;
-  minimumPayoutUsd?: number;
+  maximumPayoutUsd?: number;
+  payoutMode?: "automatic" | "manual";
   settlement?: string;
   wallet?: {
     address?: string;
@@ -59,9 +63,10 @@ function SellerPayoutPanelInner({
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
   const availableUsd = Number(payout.availableUsd ?? 0);
-  const minimumPayoutUsd = Number(payout.minimumPayoutUsd ?? 1);
+  const automatic = payout.payoutMode === "automatic";
+  const claimable = Math.min(availableUsd, payout.maximumPayoutUsd ?? availableUsd);
   const verifiedAddress = payout.wallet?.address;
-  const [amount, setAmount] = useState(availableUsd ? String(availableUsd) : "");
+  const [amount, setAmount] = useState(claimable ? String(claimable) : "");
   const [phase, setPhase] = useState<"idle" | "challenging" | "signing" | "verifying" | "requesting">("idle");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -70,14 +75,28 @@ function SellerPayoutPanelInner({
   const walletMatches = Boolean(
     address && verifiedAddress && address.toLowerCase() === verifiedAddress.toLowerCase()
   );
+  const inFlight = payout.requests?.some(r => r.status === "approved" && r.automatic && ["queued", "sending", "confirming"].includes(r.automatic.phase));
+  const refreshPayout = useRef(onRefresh);
+  useEffect(() => { refreshPayout.current = onRefresh; }, [onRefresh]);
+  useEffect(() => {
+    if (!inFlight) return;
+    let refreshing = false;
+    const timer = window.setInterval(async () => {
+      if (refreshing || document.visibilityState !== "visible") return;
+      refreshing = true;
+      try { await refreshPayout.current(); } catch { /* Leave the last ledger visible and retry on the next poll. */ }
+      finally { refreshing = false; }
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [inFlight]);
 
   useEffect(() => {
-    setAmount(availableUsd > 0 ? String(availableUsd) : "");
-  }, [availableUsd]);
+    setAmount(claimable > 0 ? String(claimable) : "");
+  }, [claimable]);
 
   const amountUsd = Number(amount);
   const validAmount = /^\d+(?:\.\d{1,6})?$/.test(amount)
-    && amountUsd >= minimumPayoutUsd && amountUsd <= availableUsd;
+    && positiveUsdcMicros(amountUsd) !== null && amountUsd <= claimable;
 
   async function verifyPayoutWallet() {
     if (!address) return;
@@ -120,7 +139,7 @@ function SellerPayoutPanelInner({
   async function requestPayout() {
     if (!verifiedAddress || busy) return;
     if (!validAmount) {
-      setError(`Enter an amount from ${formatAmount(minimumPayoutUsd)} to ${formatAmount(availableUsd)} USDC.`);
+      setError(`Enter a positive amount up to ${formatAmount(claimable)} USDC, using at most six decimal places.`);
       return;
     }
     if (!window.confirm(`Request ${formatAmount(amountUsd)} USDC on Base to ${verifiedAddress}?`)) return;
@@ -129,14 +148,20 @@ function SellerPayoutPanelInner({
     setMessage("");
     setPhase("requesting");
     try {
+      const intentKey = `ck-claim:${verifiedAddress.toLowerCase()}:${amountUsd}`;
+      const claimId = sessionStorage.getItem(intentKey) ?? crypto.randomUUID();
+      sessionStorage.setItem(intentKey, claimId);
       const response = await fetch("/api/dashboard/payout/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd, expectedDestination: verifiedAddress })
+        body: JSON.stringify({ amountUsd, expectedDestination: verifiedAddress, claimId })
       });
-      const payload = await response.json() as ChallengePayload;
+      const payload = await response.json() as ChallengePayload & { payout?: PayoutRequest };
       if (!response.ok) throw new Error(payload.error?.message ?? "Payout request failed.");
-      setMessage("Payout requested. The amount is reserved until settlement review completes.");
+      sessionStorage.removeItem(intentKey);
+      setMessage(payload.payout?.status === "paid" ? "This claim is already paid. See the Base receipt below."
+        : payload.payout?.automatic ? "Claim recorded. Track the transfer to your verified wallet below. Do not submit a second claim."
+        : "Amount reserved for manual approval. No transfer has been sent yet.");
       await onRefresh();
     } catch (caught) {
       setError(errorMessage(caught));
@@ -221,9 +246,9 @@ function SellerPayoutPanelInner({
               <span className="mt-2 flex h-12 items-center rounded-lg border border-line bg-carbon/70 px-3 focus-within:border-amber/45">
                 <input
                   type="number"
-                  min={minimumPayoutUsd}
-                  max={availableUsd}
-                  step="0.000001"
+                  min={usdcQuantum}
+                  max={claimable}
+                  step={usdcQuantum}
                   inputMode="decimal"
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
@@ -236,12 +261,14 @@ function SellerPayoutPanelInner({
             </label>
             <p id="payout-preview" className="mt-3 text-xs leading-5 text-muted-ink">
               {validAmount
-                ? `Requested payout: ${formatAmount(amountUsd)} USDC (≈ $${formatAmount(amountUsd)}), subject to review.`
-                : `Minimum withdrawal: ${formatAmount(minimumPayoutUsd)} USDC. Enter up to six decimal places.`}
+                ? `Requested payout: ${formatAmount(amountUsd)} USDC (≈ $${formatAmount(amountUsd)}). ${automatic ? "Sent automatically from the Bankr treasury on Base." : "Subject to manual approval."}`
+                : claimable > 0 ? `Enter a positive amount up to ${formatAmount(claimable)} USDC (up to six decimal places).`
+                : "No USDC is available to claim right now."}
             </p>
             <p id="payout-receiver" className="mt-2 text-xs leading-5 text-muted-ink">
               Receiver: <span className="block font-mono text-white/80">{verifiedAddress}</span>
             </p>
+            {automatic && <p className="mt-2 text-xs leading-5 text-muted-ink">Only confirmed sales are claimable. {payout.maximumPayoutUsd === 0 ? "Automatic payouts are temporarily unavailable." : `Limit per claim: ${formatAmount(payout.maximumPayoutUsd ?? claimable)} USDC.`}</p>}
             <button
               type="button"
               disabled={busy || !validAmount}
@@ -249,7 +276,7 @@ function SellerPayoutPanelInner({
               className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
             >
               {phase === "requesting" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Check className="h-4 w-4 shrink-0" />}
-              Request USDC payout
+              {automatic ? "Claim USDC" : "Request USDC payout"}
             </button>
           </div>
         ) : null}
@@ -286,17 +313,18 @@ function PayoutHistory({ requests }: { requests: PayoutRequest[] }) {
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="min-w-0 font-mono tabular-nums text-white">{formatAmount(Number(request.amountUsd ?? 0))} USDC</span>
               <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${request.status === "paid" ? "border-mint/25 text-mint" : request.status === "rejected" ? "border-coral/25 text-coral" : "border-amber/25 text-amber"}`}>
-                {request.status ?? "requested"}
+                {request.automatic && request.status === "approved" ? request.automatic.phase : request.status ?? "requested"}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
               <span className="text-muted-ink">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "Pending"}</span>
-              {request.status === "paid" && request.txHash && /^0x[0-9a-f]{64}$/i.test(request.txHash) ? (
+              {request.txHash && /^0x[0-9a-f]{64}$/i.test(request.txHash) ? (
                 <a href={`https://basescan.org/tx/${request.txHash}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-aqua hover:underline">
                   View transaction <ExternalLink className="h-3 w-3 shrink-0" />
                 </a>
               ) : null}
             </div>
+            {request.automatic && request.note && <p className="mt-1 text-muted-ink">{request.note}</p>}
           </div>
         ))}
       </div>

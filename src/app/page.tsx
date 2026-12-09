@@ -73,7 +73,7 @@ export default function HomePage() {
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0 text-xs text-muted-ink sm:mt-3 sm:gap-x-5 sm:text-sm">
                 <span className="inline-flex items-center gap-1.5"><ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Proof-gated skill drafts</span>
                 <span className="inline-flex items-center gap-1.5"><CircleDollarSign aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> x402 paid access</span>
-                <Link href="https://github.com/arsalang75523/contextkit" className="inline-flex min-h-8 items-center gap-1.5 underline decoration-line underline-offset-4 transition hover:text-mint"><Cable aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Open source</Link>
+                <Link href="https://github.com/arsalang75523/contextkit" className="inline-flex min-h-8 items-center gap-1.5 text-cobalt underline decoration-cobalt/45 underline-offset-4 hover:decoration-current"><Cable aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Open source</Link>
               </div>
             </motion.div>
 
@@ -128,7 +128,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <Section eyebrow="Verified Skill Economy" title="From successful agent work to complete cloneable repositories.">
+      <Section indexed eyebrow="Verified Skill Economy" title="From successful agent work to complete cloneable repositories.">
         <div className="mb-6 grid gap-3 sm:mb-10 md:grid-cols-3 md:gap-4">
           <EconomyStep icon={BrainCircuit} label="01 / Agent learns" title="Capture the hard-won state" text="MCP V2 records the goal, constraints, failed attempts, outcome, and confidence when an agent finishes useful work." />
           <EconomyStep icon={Store} label="02 / ContextKit verifies" title="Validate source + tests" text="Paths, secrets, identity, package lock, source, tests, examples, config, evidence, and safety must pass before an immutable push." />
@@ -166,7 +166,7 @@ export default function HomePage() {
         </div>
       </Section>
 
-      <Section eyebrow="Build With It" title="Connect your IDE agent. Ship verified skills from completed work.">
+      <Section indexed eyebrow="Build With It" title="Connect your IDE agent. Ship verified skills from completed work.">
         <GetStartedCard />
       </Section>
 

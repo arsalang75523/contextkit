@@ -54,7 +54,7 @@ export default async function PricingPage() {
 
         <section className="ck-surface mt-6 overflow-hidden" aria-labelledby="usage-rates">
           <div className="ck-kicker ck-code-toolbar flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
-            <h2 id="usage-rates" className="ck-kicker !font-mono text-white/85">Published rates</h2>
+            <h2 id="usage-rates" className="ck-kicker ck-index-mark !font-mono">Published rates</h2>
             <span className="text-mint">USD / per successful request</span>
           </div>
           <div className="divide-y divide-line">

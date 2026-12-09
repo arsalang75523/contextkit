@@ -15,7 +15,7 @@ function contrast(a: string, b: string) {
 
 test("the brand text and action states retain at least 4.5:1 contrast", () => {
   for (const surface of ["background", "surface", "raised"] as const) {
-    for (const ink of ["foreground", "muted", "accent", "secondary", "warm", "error"] as const) {
+    for (const ink of ["foreground", "muted", "accent", "secondary", "cobalt", "warm", "error"] as const) {
       assert.ok(contrast(brandPalette[ink], brandPalette[surface]) >= 4.5, `${ink} on ${surface}`);
     }
   }

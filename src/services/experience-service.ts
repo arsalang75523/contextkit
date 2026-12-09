@@ -32,7 +32,8 @@ import {
 import { AccountService } from "@/services/account-service";
 import { SellerPayoutService } from "@/services/seller-payout-service";
 import { skillBuyPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
-import { saleSettlementKey, sellerEarnings, type SkillSaleRecord } from "@/services/skill-sale-settlement";
+import { saleSettlementKey, sellerEarnings, SkillSaleSettlementService, type SkillSaleRecord } from "@/services/skill-sale-settlement";
+import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed } from "@/services/skill-review-service";
 
 export type ExperienceRecord = {
@@ -498,9 +499,11 @@ export class ExperienceService {
         pendingUsd: payout.availableUsd,
         pendingSettlementUsd: payout.pendingSettlementUsd,
         availableUsd: payout.availableUsd,
+        payoutMode: payout.payoutMode,
+        maximumPayoutUsd: payout.maximumPayoutUsd,
         reservedUsd: payout.reservedUsd,
         paidOutUsd: payout.paidOutUsd,
-        nextPayoutAt: nextFridayIso(),
+        nextPayoutAt: payout.payoutMode === "automatic" ? null : nextFridayIso(),
         status: payout.availableUsd > 0 ? "available" : payout.reservedUsd > 0 ? "processing" : "no-balance",
         settlement: payout.settlement,
         wallet: payout.wallet,
@@ -865,7 +868,8 @@ export class ExperienceService {
     buyerId: string,
     amountUsd = skillBuyPriceUsd,
     identityStrength: SkillSaleRecord["identityStrength"] = "declared",
-    bankrPayer?: string
+    bankrPayer?: string,
+    authorization?: SaleAuthorization
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
     return withPurchaseLock(id, async () => {
@@ -906,7 +910,7 @@ export class ExperienceService {
 
         await this.kv.set(purchaseKey(buyerId, purchaseId), sale);
         await this.kv.set(skillSaleKey(record.id, purchaseId), sale);
-        await this.kv.set(sellerKey, sale);
+        await this.kv.set(sellerKey, authorization ? { ...sale, authorization } : sale);
         if (bankrPayer) await this.kv.set(saleSettlementKey(purchaseId), { sellerKey });
         await this.writeRecord(updated);
         await this.writeAudit({
@@ -1131,7 +1135,8 @@ export class ExperienceService {
   private async purchaseConfirmed(purchase: SkillSaleRecord) {
     if (!purchase.bankrPayer) return true;
     const sale = await this.kv.get<SkillSaleRecord>(sellerSaleKey(purchase.sellerId, purchase.id));
-    return Boolean(sale?.settledTxHash);
+    if (sale?.settledTxHash) return true;
+    return !!sale && new SkillSaleSettlementService(this.env).retryPending(purchase.id);
   }
 
   private async assertBuyerAllowed(record: ExperienceRecord, buyerId: string) {

@@ -300,7 +300,7 @@ export default function DocsPage() {
       <div className="mx-auto max-w-7xl">
         <header className="ck-masthead grid min-w-0 gap-7 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.38fr)] md:items-end">
           <div className="min-w-0">
-            <p className="ck-kicker text-aqua">Documentation / integration guide</p>
+            <p className="ck-kicker ck-index-mark">Documentation / integration guide</p>
             <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Preserve agent context. <span className="text-mint">Share proven skills.</span></h1>
             <p className="mt-4 max-w-xl leading-7 text-white/70">Connect through Bankr x402, account credits, the TypeScript SDK, or MCP. Learn the path from reusable agent memory to verified skill installation.</p>
             <div className="mt-5 flex flex-wrap gap-2">
@@ -321,7 +321,7 @@ export default function DocsPage() {
 
         <div className="mt-8 grid grid-cols-1 gap-8 sm:mt-12 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-10">
           <aside className="ck-rail sticky top-24 hidden h-fit p-3 text-sm text-white/70 xl:block">
-            <div className="border-b border-line px-2 pb-3 pt-1"><p className="ck-kicker text-aqua">On this page</p><p className="mt-1 text-xs text-muted-ink">{navItems.length} integration topics</p></div>
+            <div className="border-b border-line px-2 pb-3 pt-1"><p className="ck-kicker ck-index-mark">On this page</p><p className="mt-1 text-xs text-muted-ink">{navItems.length} integration topics</p></div>
             <nav aria-label="On this page" className="mt-2 grid max-h-[calc(100dvh-12rem)] overflow-y-auto pr-1">
               {navItems.map(({ label, href }, index) => (
                 <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact mb-0.5 !justify-start !border-transparent !text-left">
@@ -339,7 +339,7 @@ export default function DocsPage() {
               <p className="mt-3">
                 The simplest public product path is Bankr-hosted x402. API keys and the SDK are for dashboard operations, server integrations, credit-backed direct calls, MCP hosts, and advanced developer workflows.
               </p>
-              <p className="mt-3">For machine-readable discovery, read the <a href="/.well-known/contextkit.json" type="application/json" className="text-mint underline decoration-mint/30 underline-offset-4">ContextKit agent manifest (JSON)</a>.</p>
+              <p className="mt-3">For machine-readable discovery, read the <a href="/.well-known/contextkit.json" type="application/json" className="text-cobalt underline decoration-cobalt/45 underline-offset-4 hover:decoration-current">ContextKit agent manifest (JSON)</a>.</p>
             </DocSection>
 
             <DocSection id="access-paths" title="Access Paths">
@@ -420,7 +420,7 @@ export default function DocsPage() {
                 <div className="rounded-md border border-amber/25 bg-amber/[0.07] p-5 text-sm leading-6 text-muted-ink">
                   <h3 className="font-semibold text-white">Marketplace safety contract</h3>
                   <p className="mt-3">Sellers can delist, relist, or irreversibly archive their own listing. Administrators can suspend or restore discovery. Prior buyers keep permanent payment-free access through <code>/api/skills/access</code>.</p>
-                  <p className="mt-3">Seller payouts require a signed wallet challenge, a minimum 1 USDC balance, admin review, and a confirmed one-time Base USDC transfer before the ledger becomes paid.</p>
+                  <p className="mt-3">Claim any positive available USDC amount with up to six decimal places to your verified wallet. A single confirmed $0.80 seller share is enough. Claims use manual review or automatic dispatch, depending on deployment settings; the ledger shows paid only after the Base transfer is verified.</p>
                 </div>
               </div>
               <div className="mt-4 rounded-md border border-mint/20 bg-mint/[0.07] p-4 text-sm leading-6 text-muted-ink">

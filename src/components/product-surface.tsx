@@ -17,7 +17,7 @@ export function ProductHero({ label, title, description, channel, telemetry, act
   return (
     <section data-accent={accent} className={`ck-masthead isolate overflow-hidden${compact ? " ck-masthead--compact" : ""}`}>
       <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-7">
-        <p className="ck-kicker flex items-center gap-2 text-mint"><Activity aria-hidden="true" className="h-3.5 w-3.5" /> {label}</p>
+        <p className="ck-kicker flex items-center gap-2 text-cobalt"><Activity aria-hidden="true" className="h-3.5 w-3.5" /> {label}</p>
         <p className="ck-kicker flex items-center gap-1.5 text-amber"><Radio aria-hidden="true" className="h-3.5 w-3.5" /> {channel}</p>
       </div>
       <div className="ck-masthead-content grid min-w-0 gap-5 p-4 sm:gap-8 sm:px-7 sm:py-9 lg:grid-cols-[minmax(0,1.35fr)_minmax(19rem,0.65fr)] lg:items-end lg:gap-12 lg:px-10 lg:py-12">
@@ -46,7 +46,7 @@ export function ProductPanelHeading({ label, title, icon, action }: { label: str
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4 sm:pb-5">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-        <span aria-hidden="true" className="ck-console grid h-11 w-11 shrink-0 place-items-center text-mint">{icon}</span>
+        <span aria-hidden="true" className="ck-panel-symbol grid h-11 w-11 shrink-0 place-items-center">{icon}</span>
         <div className="min-w-0">
           <p className="ck-kicker text-amber">{label}</p>
           <h2 className="mt-1 text-[1.55rem] font-semibold leading-none tracking-tight text-white sm:text-[1.8rem]">{title}</h2>

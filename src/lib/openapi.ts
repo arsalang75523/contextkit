@@ -26,7 +26,7 @@ import {
   webhookRegistrationSchema,
   webhookReplaySchema
 } from "@/types/api";
-import { endpointPricing } from "@/lib/pricing";
+import { endpointPricing, usdcQuantum } from "@/lib/pricing";
 import { bankrOutputIssues } from "@/lib/bankr-response";
 
 extendZodWithOpenApi(z);
@@ -103,6 +103,8 @@ const payoutRecordSchema = z.object({
   amountUsd: z.number(),
   amountUnits: z.string(),
   status: z.enum(["requested", "approved", "rejected", "paid"]),
+  automatic: z.object({ phase: z.enum(["queued", "sending", "confirming", "review", "complete"]),
+    afterBlock: z.string().optional(), dispatchedAt: z.string().optional() }).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   approvedAt: z.string().optional(),
@@ -801,13 +803,15 @@ registry.registerPath({
   method: "post",
   path: "/api/dashboard/payout/request",
   summary: "Request seller settlement in Base USDC",
-  description: "Reserves the requested available seller balance for manual review. A verified payout wallet and a minimum balance of 1 USDC are required. Set expectedDestination to the address shown in the confirmation to reject requests made after a wallet change.",
+  description: "Requires a same-origin account session and a verified receiver. No business minimum: any positive available USDC amount with up to six decimal places can be claimed, subject to payout caps. Manual by default. For automatic claims, send amountUsd, expectedDestination and a UUID claimId; retry the identical intent with the same claimId. The worker pays from the pinned Bankr treasury using confirmed sale earnings only. A 201 reserves funds; only status=paid means the Base transfer was verified.",
   tags: ["Seller Payouts"],
   security: [{ DashboardSession: [] }],
   request: {
     body: {
       content: {
-        "application/json": { schema: payoutRequestSchema }
+        "application/json": { schema: payoutRequestSchema.extend({
+          amountUsd: payoutRequestSchema.shape.amountUsd.openapi({ multipleOf: usdcQuantum, example: 0.8 })
+        }) }
       }
     }
   },
@@ -815,7 +819,23 @@ registry.registerPath({
     201: response("Payout request recorded.", z.object({ payout: payoutRecordSchema })),
     401: response("Dashboard login required.", errorSchema),
     409: response("A request is already in progress or the payout destination changed.", errorSchema),
-    422: response("Wallet, balance, or minimum-payout validation failed.", errorSchema)
+    403: response("Same-origin dashboard required.", errorSchema),
+    422: response("Wallet, balance, amount, confirmation or payout limit failed validation.", errorSchema),
+    503: response("Automatic payouts or durable storage unavailable.", errorSchema)
+  }
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/admin/payouts/preflight",
+  summary: "Check automatic payout credentials and treasury funding without spending",
+  description: "Read-only; works while dispatch is disabled. Verifies the configured source via Bankr Wallet Info and checks for positive native USDC and gas balances on Base. Dispatch checks the actual claim amount. This does not test write permissions or guarantee sufficient gas.",
+  tags: ["Marketplace Administration"],
+  security: [{ AdminToken: [] }],
+  responses: {
+    200: response("Preflight passed.", z.object({ enabled: z.boolean(), ready: z.boolean(), source: z.string(), reason: z.string() })),
+    401: response("Admin bearer token required.", errorSchema),
+    503: response("Preflight unavailable or treasury not ready.", z.object({ enabled: z.boolean(), ready: z.boolean(), source: z.string(), reason: z.string() }).or(errorSchema))
   }
 });
 
@@ -836,7 +856,7 @@ registry.registerPath({
   method: "post",
   path: "/api/admin/payouts/{payoutId}",
   summary: "Approve, reject, or verify a paid payout",
-  description: "Approve/reject updates the review ledger. mark-paid requires a Base transaction hash and verifies a confirmed USDC Transfer to the seller's verified destination for at least the reserved amount before recording settlement. ContextKit does not execute treasury transfers.",
+  description: "Approve/reject apply to manual requests. For automatic claims in review or confirming, mark-paid reconciles an independently attributed transaction hash against an exact, safe Base USDC transfer from the pinned treasury to the original receiver after dispatch. It never submits a transfer.",
   tags: ["Marketplace Administration"],
   security: [{ AdminToken: [] }],
   request: {

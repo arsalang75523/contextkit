@@ -1,6 +1,7 @@
 import { AccountService } from "@/services/account-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { brandColorScheme, brandCssDeclarations } from "@/lib/brand-palette";
+import { brandMark, tabIcon } from "@/lib/brand-assets";
 import { AppKV } from "@/storage/app-kv";
 import { base64Url, randomSecret, sha256 } from "@/utils/crypto";
 
@@ -314,6 +315,7 @@ export function authorizationFormHtml(authorization: AuthorizationRequest, accou
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="${brandColorScheme}">
   <title>Connect ${clientName} | ContextKit</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="${tabIcon}">
   <style>
     :root{${brandCssDeclarations};--ink:rgb(var(--ck-foreground));--muted:rgb(var(--ck-muted));--line:rgb(var(--ck-border));--line-strong:rgb(var(--ck-accent)/.34);--panel:rgb(var(--ck-surface));--raised:rgb(var(--ck-raised));--accent:var(--ck-accent);--sage:var(--ck-secondary);--bg:rgb(var(--ck-background));--action:rgb(var(--ck-accent));--on-action:rgb(var(--ck-on-accent))}
     *{box-sizing:border-box}
@@ -321,9 +323,7 @@ export function authorizationFormHtml(authorization: AuthorizationRequest, accou
     body{min-height:100vh;margin:0;overflow-x:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     .shell{position:relative;display:grid;grid-template-columns:minmax(0,.9fr) minmax(480px,1.1fr);gap:clamp(36px,7vw,112px);width:min(1120px,calc(100% - 40px));min-height:100vh;margin:auto;padding:clamp(32px,6vh,72px) 0;align-items:center}
     .brand{display:flex;align-items:center;gap:13px;margin-bottom:clamp(56px,10vh,112px)}
-    .brand-mark{position:relative;display:grid;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:13px;background:var(--raised);place-items:center}
-    .brand-mark:before{width:19px;height:12px;border-left:2px solid rgb(var(--accent));border-right:2px solid rgb(var(--accent));content:"";transform:skew(-15deg);box-shadow:7px 0 0 -5px rgb(var(--accent))}
-    .brand-mark:after{position:absolute;right:-3px;bottom:-3px;width:8px;height:8px;border:3px solid var(--bg);border-radius:50%;background:rgb(var(--accent));content:""}
+    .brand-mark{display:block;flex:none;border-radius:8px}
     .brand-copy strong{display:block;font-size:17px;letter-spacing:.08em}.brand-copy span{display:block;margin-top:2px;color:var(--muted);font:10px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase}
     .eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 18px;color:rgb(var(--accent));font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.19em;text-transform:uppercase}
     .pulse{width:7px;height:7px;border-radius:50%;background:rgb(var(--accent));box-shadow:0 0 0 5px rgb(var(--accent)/.08);animation:pulse 2.4s ease-in-out infinite}
@@ -368,7 +368,7 @@ export function authorizationFormHtml(authorization: AuthorizationRequest, accou
   <main class="shell">
     <section class="intro" aria-labelledby="connection-title">
       <div class="brand" aria-label="ContextKit">
-        <span class="brand-mark" aria-hidden="true"></span>
+        <img class="brand-mark" src="${brandMark}" alt="" width="44" height="44">
         <span class="brand-copy"><strong>ContextKit</strong><span>Agent continuity layer</span></span>
       </div>
       <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>Secure MCP handshake</p>

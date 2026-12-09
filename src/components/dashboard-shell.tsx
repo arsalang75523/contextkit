@@ -14,9 +14,9 @@ import {
   ChevronRight,
   Menu,
   X,
-  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { ContextMark } from "@/components/context-mark";
 
 type NavItem = {
   href: string;
@@ -70,9 +70,7 @@ export function DashboardShell({
       >
         {/* Logo */}
         <div className="flex h-16 items-center gap-3 border-b border-line px-5">
-          <span className="grid h-8 w-8 place-items-center rounded-md border border-mint/30 bg-mint/10 shadow-glow">
-            <Zap className="h-4 w-4 text-mint" />
-          </span>
+          <ContextMark className="h-8 w-8 shrink-0 rounded-md" />
           <div>
             <span className="text-sm font-semibold tracking-wide text-white">ContextKit</span>
             <span className="ml-2 inline-flex items-center rounded-full border border-mint/20 bg-mint/10 px-2 py-0.5 text-[10px] font-medium text-mint">

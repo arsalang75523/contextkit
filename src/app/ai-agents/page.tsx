@@ -57,7 +57,7 @@ export default function AiAgentsPage() {
     <main>
       <section className="border-t border-line px-4 pb-12 pt-8 sm:px-5 md:py-20">
         <div className="mx-auto max-w-7xl">
-          <p className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-mint sm:text-sm">AI Agents</p>
+          <p className="ck-index-mark mb-3 text-xs font-medium uppercase tracking-[0.18em] sm:text-sm">AI Agents</p>
           <h1 className="max-w-3xl text-balance text-[clamp(2rem,7vw,3rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-white sm:leading-[1.08]">A continuation memory layer for autonomous workflows.</h1>
 
           <div className="mt-5 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-8">
@@ -70,7 +70,7 @@ export default function AiAgentsPage() {
                 <Button href="/docs" variant="secondary" className="px-3 sm:px-5">Read Docs</Button>
               </div>
               <section aria-labelledby="public-discovery" className="mt-5 max-w-xl space-y-2 text-sm leading-6 text-muted-ink sm:mt-8">
-                <h2 id="public-discovery" className="text-lg font-semibold text-white">Discover without signing in</h2>
+                <h2 id="public-discovery" className="border-s-2 border-cobalt ps-3 text-lg font-semibold text-white">Discover without signing in</h2>
                 <p>
                   Read the <a href={agentDiscoveryPath} type="application/json" className={discoveryLink}>agent manifest (JSON)</a> for tool names and prices.
                   {" "}<Link href="/marketplace" prefetch={false} className={discoveryLink}>Browse the marketplace</Link> or

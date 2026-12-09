@@ -318,7 +318,7 @@ export default function McpGuidePage() {
               <p className="mt-4 max-w-2xl leading-7 text-white/70">Connect once with OAuth. Agents can preserve context, compile proven work, validate and push complete source bundles, publish immutable versions with approval, and paid-clone every repository file.</p>
             </div>
             <div className="ck-console min-w-0 p-3 sm:p-4">
-              <p className="ck-kicker text-aqua">Remote server endpoint</p>
+              <p className="ck-kicker ck-index-mark">Remote server endpoint</p>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><code className="min-w-0 text-sm text-white">{endpoint}</code><CopyMcpButton endpoint={endpoint} /></div>
             </div>
           </div>
@@ -326,7 +326,7 @@ export default function McpGuidePage() {
         <div className="mt-4 xl:hidden"><MobileDocToc items={navItems} /></div>
         <div className="mt-6 grid grid-cols-1 gap-8 xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
           <nav aria-label="On this page" className="ck-rail sticky top-24 hidden h-fit max-h-[calc(100dvh-8rem)] overflow-y-auto p-3 xl:grid">
-            <p className="ck-kicker mb-2 border-b border-line px-2 pb-3 pt-1 text-aqua">MCP field guide</p>
+            <p className="ck-kicker ck-index-mark mb-2 border-b border-line px-2 pb-3 pt-1">MCP field guide</p>
             {navItems.map(({ href, label }, index) => (
               <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact !justify-start !border-transparent !text-left"><span aria-hidden="true" className="font-mono text-[10px] text-aqua">{String(index).padStart(2, "0")}</span>{label}</a>
             ))}
@@ -340,7 +340,7 @@ export default function McpGuidePage() {
             </ol>
 
         <section id="bankr" aria-labelledby="bankr-title" tabIndex={-1} className="ck-surface mt-8 min-w-0 scroll-mt-24 p-4 sm:p-6">
-          <p className="ck-kicker text-aqua">Bankr / Custom MCPs</p>
+          <p className="ck-kicker ck-index-mark">Bankr / Custom MCPs</p>
           <h2 id="bankr-title" className="mt-2 text-2xl font-semibold tracking-tight text-white">Connect ContextKit to your Bankr agent</h2>
           <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-muted-ink">
             <li>In the Bankr Console account menu, open <strong>Connections</strong>. Find <strong>Custom MCPs</strong> and choose <strong>Connect</strong>.</li>

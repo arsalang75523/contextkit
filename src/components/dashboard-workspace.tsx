@@ -171,7 +171,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
             <div ref={scrollContent} className="grid min-w-0 grid-cols-1 items-start gap-3 pb-5 pt-2.5 sm:gap-4 sm:pt-4">
               <header className="ck-heading-frame dashboard-intro relative isolate">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <current.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-amber sm:h-5 sm:w-5" />
+                  <current.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-cobalt sm:h-5 sm:w-5" />
                   <h1 id="dashboard-view-title" className="min-w-0 text-[clamp(1.6rem,4vw,2.85rem)] font-bold leading-none tracking-[-0.045em] text-white">{current.label}</h1>
                 </div>
                 {view !== "profile" ? (
@@ -202,7 +202,7 @@ function DashboardNavigation({ view, onNavigate }: {
   onNavigate?: (item: DashboardViewName) => void;
 }) {
   return (
-    <nav aria-label="Dashboard sections" className="grid gap-3 p-2.5">
+    <nav aria-label="Dashboard sections" className="ck-route-tabs grid gap-3 p-2.5">
       {groups.map((group) => (
         <div key={group.label}>
           <p className="ck-kicker mb-1 px-2 text-muted-ink">{group.label}</p>

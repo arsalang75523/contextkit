@@ -38,7 +38,7 @@ export default function X402Page() {
     <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
       <header className="ck-masthead grid grid-cols-1 items-end gap-6 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.42fr)]">
         <div className="min-w-0">
-          <p className="ck-kicker text-aqua">x402 / agent payments</p>
+          <p className="ck-kicker ck-index-mark">x402 / agent payments</p>
           <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Payment is part of <span className="text-mint">the request.</span></h1>
           <p className="mt-4 max-w-xl leading-7 text-white/70">Bankr settles the request in Base USDC before ContextKit runs it. Agents pay for the memory operation or skill they use.</p>
           <Link href="/pricing" className="ck-button ck-button--primary mt-5">View endpoint pricing <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
@@ -78,7 +78,7 @@ export default function X402Page() {
         </div>
       </section>
       <section className="ck-console mt-7 min-w-0 p-3 sm:mt-10 sm:p-5">
-        <p className="ck-kicker text-aqua">02 / Terminal example</p>
+        <p className="ck-kicker ck-index-mark">02 / Terminal example</p>
         <h2 className="mb-4 mt-2 text-xl font-semibold text-white">Make a paid handoff.</h2>
         <CodeBlock code={command} />
       </section>

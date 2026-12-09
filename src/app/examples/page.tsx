@@ -159,7 +159,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?endpoint=summarize&
 export default function ExamplesPage() {
   return (
     <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
-      <Section eyebrow="Agent Example Reference" title="Copy-paste ContextKit calls for crawlers and builders.">
+      <Section indexed eyebrow="Agent Example Reference" title="Copy-paste ContextKit calls for crawlers and builders.">
         <p className="max-w-3xl text-sm leading-7 text-muted-ink">
           This page is intentionally hidden from the main nav and kept available for agents, crawlers, SDK users, and API evaluators. The repository examples follow the exact V1 lifecycle: compile, validate, push, explicit publish, search or inspect, then paid clone.
         </p>
@@ -170,7 +170,7 @@ export default function ExamplesPage() {
           <RepositoryFact title="Complete purchase" text="Repository V1 returns every file under the 320KB decoded limit; legacy SKILL.md purchases remain compatible." />
         </div>
 
-        <h2 className="mt-8 text-2xl font-semibold text-white">Bankr-hosted x402</h2>
+        <h2 className="mt-8 border-s-2 border-cobalt ps-3 text-2xl font-semibold text-white">Bankr-hosted x402</h2>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
           {bankrExamples.map((example) => (
             <ExampleCard key={example.title} title={example.title} code={example.code} />

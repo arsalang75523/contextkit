@@ -2,6 +2,8 @@ import { x402Client, wrapFetchWithPayment, type PaymentPolicy } from "@x402/fetc
 import { registerExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 import { bankrHostedUrl } from "@/lib/bankr-x402";
+import { baseTopUpCheckpoint } from "@/lib/base-usdc";
+import { readEnv } from "@/lib/env";
 import { createHostedDelegation, hostedDelegationHeader } from "@/lib/hosted-delegation";
 import { endpointPricing, usdcMicros } from "@/lib/pricing";
 import type { AppBindings } from "@/types/bindings";
@@ -61,23 +63,50 @@ export async function callBankrForCreditRequest(
   if (!bankrCreditPayerConfigured(env)) throw new Error("bankr_x402_payer_not_configured");
 
   const body = buildBankrProxyBody(input.rawBody, input.endpoint, input.mode);
-  const delegation = await createHostedDelegation(internalToken, {
+  const delegationInput = {
     ownerId: input.ownerId,
     apiKeyId: input.apiKeyId,
     requestId: input.requestId,
     path: route.internalPath,
     body
-  });
+  };
+  const delegation = await createHostedDelegation(internalToken, delegationInput);
 
   const client = new x402Client();
+  const signer = privateKeyToAccount(privateKey as `0x${string}`);
   registerExactEvmScheme(client, {
-    signer: privateKeyToAccount(privateKey as `0x${string}`),
+    signer,
     networks: [BASE_NETWORK],
     policies: [strictBankrPaymentPolicy(route.amountAtomic)]
   });
-  const paidFetch = wrapFetchWithPayment(fetchImplementation, client);
+  let signedDelegation: string | undefined;
+  if (input.endpoint === "experience-buy") {
+    const config = readEnv({ env });
+    client.onAfterPaymentCreation(async ({ paymentPayload, selectedRequirements }) => {
+      signedDelegation = undefined;
+      const auth = paymentPayload.payload.authorization as { from?: string; to?: string; value?: string; nonce?: string } | undefined;
+      if (selectedRequirements.network !== BASE_NETWORK || selectedRequirements.asset.toLowerCase() !== BASE_USDC ||
+        !auth?.nonce || !/^0x[0-9a-f]{64}$/i.test(auth.nonce) || auth.from?.toLowerCase() !== signer.address.toLowerCase() ||
+        auth.to?.toLowerCase() !== config.bankrSkillFeeRouterAddress.toLowerCase() || auth.value !== route.amountAtomic.toString()) {
+        throw new Error("invalid_bankr_sale_authorization");
+      }
+      const fromBlock = await baseTopUpCheckpoint(config.creditBaseRpcUrl);
+      signedDelegation = await createHostedDelegation(internalToken, { ...delegationInput,
+        saleAuthorization: { payer: signer.address.toLowerCase(), nonce: auth.nonce.toLowerCase(), fromBlock }
+      });
+    });
+  }
+  const paidFetch = wrapFetchWithPayment(async (input, init) => {
+    if (input instanceof Request && (input.headers.has("Payment-Signature") || input.headers.has("X-Payment"))
+      && route.internalPath === "/api/internal/experience/buy" && !signedDelegation) throw new Error("missing_bankr_sale_authorization");
+    if (!signedDelegation) return fetchImplementation(input, init);
+    const request = new Request(input, init);
+    request.headers.set(hostedDelegationHeader, signedDelegation);
+    return fetchImplementation(request);
+  }, client);
   const response = await paidFetch(route.url, {
     method: "POST",
+    redirect: "error",
     headers: {
       "Content-Type": "application/json",
       [hostedDelegationHeader]: delegation,

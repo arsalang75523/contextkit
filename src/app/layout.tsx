@@ -11,9 +11,9 @@ import { site } from "@/lib/site";
 import { socialCardImage, websiteCard } from "@/lib/social-card";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 import { brandColorScheme, brandCssVariables, brandPalette } from "@/lib/brand-palette";
+import { brandMark, tabIcon } from "@/lib/brand-assets";
 
 const githubUrl = `https://github.com/${site.githubRepository}`;
-const tabIcon = "/favicon.svg?v=registry";
 const footerLinks = [
   ["/docs", "Docs"],
   ["/ai-agents", "AI agents"],
@@ -37,9 +37,9 @@ export const metadata: Metadata = {
   },
   description: site.description,
   icons: {
-    icon: { url: tabIcon, type: "image/svg+xml", sizes: "any" },
+    icon: { url: tabIcon, type: "image/png", sizes: "32x32" },
     shortcut: tabIcon,
-    apple: tabIcon
+    apple: { url: brandMark, type: "image/png", sizes: "180x180" }
   },
   keywords: [
     "AI agents",
@@ -103,7 +103,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         "@id": `${site.url}/#organization`,
         name: site.name,
         url: site.url,
-        logo: `${site.url}/favicon.svg`,
+        logo: `${site.url}${brandMark}`,
         sameAs: [
           githubUrl,
           "https://x.com/contextkitpro",
@@ -143,7 +143,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <header className="ck-site-header sticky top-0 z-40 border-b border-[var(--ck-hairline)]">
           <div className="mx-auto flex h-[62px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
             <Link href="/" className="group flex min-h-11 shrink-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint sm:gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-mint text-on-accent transition group-hover:bg-accent-hover"><ContextMark className="h-[22px] w-[22px]" /></span>
+              <ContextMark className="h-9 w-9 shrink-0 rounded-md" />
               <span>
                 <span className="block font-display text-lg font-extrabold leading-none tracking-[-0.035em] text-white">{site.name}</span>
                 <span className="hidden font-mono text-[9px] uppercase tracking-[0.15em] text-muted-ink sm:block">agent continuity layer</span>
@@ -156,7 +156,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <footer className="ck-site-footer border-t border-[var(--ck-hairline)] px-4 py-7 text-sm leading-relaxed text-muted-ink sm:px-5 sm:py-9 [body:has(.dashboard-frame)_&]:hidden">
           <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-md">
-              <p className="flex items-center gap-2 font-display text-xl font-bold text-white"><ContextMark className="h-5 w-5 text-mint" /> ContextKit</p>
+              <p className="flex items-center gap-2 font-display text-xl font-bold text-white"><ContextMark className="h-6 w-6 shrink-0 rounded" /> ContextKit</p>
               <p className="mt-1">Durable agent context and verified, cloneable skills.</p>
             </div>
             <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">

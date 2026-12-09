@@ -1,10 +1,13 @@
 import { verifyMessage } from "viem";
 import { isEvmAddress, normalizeTxHash, verifyBaseUsdcTransfer } from "@/lib/base-usdc";
 import { readEnv } from "@/lib/env";
-import { AppKV } from "@/storage/app-kv";
+import { positiveUsdcMicros, usdcQuantum } from "@/lib/pricing";
+import { automaticClaimsEnabled, payoutConfig, validReceiver } from "@/lib/bankr-payout";
+import { AppKV, type LockedKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { createId } from "@/utils/id";
 import { sellerEarnings, type SkillSaleRecord } from "@/services/skill-sale-settlement";
+import { payoutKey, payoutLock, savePayout } from "@/services/payout-ledger";
 
 export type SellerPayoutRecord = {
   id: string;
@@ -20,6 +23,8 @@ export type SellerPayoutRecord = {
   paidAt?: string;
   txHash?: string;
   note?: string;
+  automatic?: { phase: "queued" | "sending" | "confirming" | "review" | "complete";
+    afterBlock?: string; dispatchedAt?: string };
 };
 
 type WalletChallenge = {
@@ -83,24 +88,30 @@ export class SellerPayoutService {
       address: normalizedAddress,
       verifiedAt: new Date().toISOString()
     };
-    await Promise.all([
-      this.kv.set(walletKey(ownerId), wallet),
-      this.kv.delete(walletChallengeKey(ownerId)),
-      this.audit("payout.wallet_verified", ownerId, { address: normalizedAddress })
-    ]);
-    return wallet;
+    return this.kv.withLock(payoutLock, async store => {
+      const active = await store.get<WalletChallenge>(walletChallengeKey(ownerId));
+      if (!active || active.nonce !== challenge.nonce || Date.parse(active.expiresAt) <= Date.now()) {
+        throw new Error("wallet_challenge_expired");
+      }
+      await store.set(walletKey(ownerId), wallet);
+      await store.delete(walletChallengeKey(ownerId));
+      const id = createId("aud");
+      await store.set(`marketplace-audit:${wallet.verifiedAt}:${id}`, { id, action: "payout.wallet_verified",
+        actorId: ownerId, details: { address: normalizedAddress }, createdAt: wallet.verifiedAt });
+      return wallet;
+    });
   }
 
-  async summary(ownerId: string) {
+  async summary(ownerId: string, store: LockedKV = this.kv) {
     const [sales, payouts, wallet, legacyPaid, ownerIndex] = await Promise.all([
-      this.kv.getMany<SkillSaleRecord>(`seller-sale:${ownerId}:`),
-      this.kv.getMany<SellerPayoutRecord>(payoutOwnerPrefix(ownerId)),
-      this.kv.get<VerifiedWallet>(walletKey(ownerId)),
-      this.kv.get<number>(`seller-payout-paid:${ownerId}`),
-      this.kv.getMany<{ id: string }>(`experience-owner:${ownerId}:`)
+      store.getMany<SkillSaleRecord>(`seller-sale:${ownerId}:`),
+      store.getMany<SellerPayoutRecord>(`seller-payout-owner:${ownerId}:`),
+      store.get<VerifiedWallet>(walletKey(ownerId)),
+      store.get<number>(`seller-payout-paid:${ownerId}`),
+      store.getMany<{ id: string }>(`experience-owner:${ownerId}:`)
     ]);
     const ownerRecords = await Promise.all(ownerIndex.map((item) =>
-      this.kv.get<{ earnedUsd?: number }>(`experience:${item.id}`)
+      store.get<{ earnedUsd?: number }>(`experience:${item.id}`)
     ));
     const legacyRevenue = sales.filter((sale) => !sale.bankrPayer).reduce((total, sale) => total + sellerEarnings(sale), 0);
     const settledRevenue = sales.filter((sale) => sale.bankrPayer).reduce((total, sale) => total + sellerEarnings(sale), 0);
@@ -111,11 +122,20 @@ export class SellerPayoutService {
     const ledgerPaidUsd = payouts
       .filter((payout) => payout.status === "paid")
       .reduce((total, payout) => total + payout.amountUsd, 0);
-    const paidOutUsd = money(Math.max(ledgerPaidUsd, legacyPaid ?? 0));
+    const automaticPaid = payouts.filter(p => p.automatic && p.status === "paid").reduce((n, p) => n + p.amountUsd, 0);
+    const paidOutUsd = money(Math.max(ledgerPaidUsd - automaticPaid, legacyPaid ?? 0) + automaticPaid);
     const reservedUsd = money(payouts
       .filter((payout) => payout.status === "requested" || payout.status === "approved")
       .reduce((total, payout) => total + payout.amountUsd, 0));
-    const availableUsd = money(Math.max(grossRevenueUsd - paidOutUsd - reservedUsd, 0));
+    const automatic = automaticClaimsEnabled();
+    const confirmedUsd = sales.filter(s => s.sellerId === ownerId && s.bankrPayer && /^0x[0-9a-f]{64}$/i.test(s.settledTxHash ?? ""))
+      .reduce((n, s) => n + sellerEarnings(s), 0);
+    const availableUsd = money(Math.max((automatic ? confirmedUsd : grossRevenueUsd) - paidOutUsd - reservedUsd, 0));
+    let maximumPayoutUsd: number | undefined;
+    if (automatic) {
+      try { maximumPayoutUsd = payoutConfig().maxUnits / 1e6; }
+      catch { maximumPayoutUsd = 0; }
+    }
 
     return {
       grossRevenueUsd,
@@ -123,26 +143,44 @@ export class SellerPayoutService {
       availableUsd,
       reservedUsd,
       paidOutUsd,
-      minimumPayoutUsd: 1,
+      minimumPayoutUsd: usdcQuantum,
+      maximumPayoutUsd,
+      payoutMode: automatic ? "automatic" as const : "manual" as const,
       settlement: "USDC on Base",
       wallet: wallet ?? null,
       requests: payouts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20)
     };
   }
 
-  async request(ownerId: string, amountUsd?: number, expectedDestination?: string) {
-    const lockKey = `seller-payout-lock:${ownerId}`;
-    const lockCount = await this.kv.increment(lockKey, 120);
-    if (lockCount > 1) throw new Error("payout_request_in_progress");
-    try {
-      const summary = await this.summary(ownerId);
+  async request(ownerId: string, amountUsd?: number, expectedDestination?: string, claimId?: string) {
+    if (claimId && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(claimId)) throw new Error("payout_confirmation_required");
+    const intent = claimId && `seller-payout-intent:${ownerId}:${claimId.toLowerCase()}`;
+    return this.kv.withLock(payoutLock, async store => {
+      const replay = intent && await store.get<string>(intent);
+      if (replay) {
+        const p = await store.get<SellerPayoutRecord>(payoutKey(replay));
+        if (!p || p.ownerId !== ownerId || p.amountUsd !== amountUsd || p.destination !== expectedDestination?.toLowerCase()) {
+          throw new Error("payout_status_conflict");
+        }
+        return p;
+      }
+      const automatic = automaticClaimsEnabled();
+      const config = automatic ? payoutConfig() : null;
+      if (automatic && (this.env.CONTEXTKIT_KV || !expectedDestination || !intent || amountUsd === undefined)) {
+        throw new Error("payout_confirmation_required");
+      }
+      const summary = await this.summary(ownerId, store);
       if (!summary.wallet) throw new Error("payout_wallet_required");
       if (expectedDestination && normalizeAddress(expectedDestination) !== summary.wallet.address.toLowerCase()) {
         throw new Error("payout_wallet_changed");
       }
-      const amount = money(amountUsd ?? summary.availableUsd);
-      if (amount < summary.minimumPayoutUsd) throw new Error("payout_below_minimum");
+      const amount = amountUsd ?? summary.availableUsd;
+      const units = positiveUsdcMicros(amount);
+      if (units === null) throw new Error("payout_invalid_amount");
       if (amount > summary.availableUsd) throw new Error("payout_insufficient_balance");
+      if (config && units > config.maxUnits) throw new Error("payout_over_limit");
+      if (automatic && !validReceiver(summary.wallet.address)) throw new Error("invalid_wallet_address");
+      if (await store.get(`seller-payout-cooldown:${ownerId}`)) throw new Error("payout_request_in_progress");
 
       const now = new Date().toISOString();
       const payout: SellerPayoutRecord = {
@@ -150,22 +188,16 @@ export class SellerPayoutService {
         ownerId,
         destination: summary.wallet.address,
         amountUsd: amount,
-        amountUnits: String(Math.round(amount * 1_000_000)),
-        status: "requested",
+        amountUnits: String(units),
+        status: automatic ? "approved" : "requested",
+        ...(automatic ? { automatic: { phase: "queued" as const }, approvedAt: now } : {}),
         createdAt: now,
         updatedAt: now
       };
-      await Promise.all([
-        this.kv.set(payoutKey(payout.id), payout),
-        this.kv.set(payoutOwnerKey(ownerId, payout.id), payout),
-        this.kv.set(payoutAdminKey(payout.id), payout),
-        this.audit("payout.requested", ownerId, { payoutId: payout.id, amountUsd: amount })
-      ]);
-      return payout;
-    } catch (error) {
-      await this.kv.delete(lockKey);
-      throw error;
-    }
+      if (intent) await store.set(intent, payout.id);
+      await store.set(`seller-payout-cooldown:${ownerId}`, true, 120);
+      return savePayout(store, payout, "payout.requested", automatic ? new Date(now) : undefined);
+    });
   }
 
   async adminList() {
@@ -185,22 +217,29 @@ export class SellerPayoutService {
     const payout = await this.kv.get<SellerPayoutRecord>(payoutKey(payoutId));
     if (!payout) throw new Error("payout_not_found");
     if (payout.status === "paid") return payout;
+    if (payout.automatic) {
+      const { reconcilePayout } = await import("./seller-payout-worker");
+      return reconcilePayout(payoutId, normalizeTxHash(txHashInput));
+    }
     if (payout.status !== "approved") throw new Error("payout_not_approved");
     const txHash = normalizeTxHash(txHashInput);
     const transactionClaimKey = `seller-payout-tx:${txHash}`;
-    if (await this.kv.increment(transactionClaimKey) > 1) throw new Error("transaction_already_used");
+    if (await this.kv.get(transactionClaimKey) !== null) throw new Error("transaction_already_used");
+    const env = readEnv({ env: this.env });
+    const verified = await verifyBaseUsdcTransfer({
+      rpcUrl: env.creditBaseRpcUrl,
+      txHash,
+      payTo: payout.destination,
+      tokenContract: env.creditUsdcContract,
+      minimumUnits: BigInt(payout.amountUnits)
+    });
+    if (!verified) throw new Error("payout_transaction_not_verified");
 
-    try {
-      const env = readEnv({ env: this.env });
-      const verified = await verifyBaseUsdcTransfer({
-        rpcUrl: env.creditBaseRpcUrl,
-        txHash,
-        payTo: payout.destination,
-        tokenContract: env.creditUsdcContract,
-        minimumUnits: BigInt(payout.amountUnits)
-      });
-      if (!verified) throw new Error("payout_transaction_not_verified");
-
+    return this.kv.withLock(payoutLock, async store => {
+      const current = await store.get<SellerPayoutRecord>(payoutKey(payoutId));
+      if (current?.status === "paid" && current.txHash === txHash) return current;
+      if (current?.status !== "approved" || current.automatic) throw new Error("payout_status_conflict");
+      if (await store.get(transactionClaimKey) !== null) throw new Error("transaction_already_used");
       const now = new Date().toISOString();
       const paid: SellerPayoutRecord = {
         ...payout,
@@ -209,55 +248,29 @@ export class SellerPayoutService {
         paidAt: now,
         updatedAt: now
       };
-      await Promise.all([
-        this.writePayout(paid),
-        this.audit("payout.paid", "admin", { payoutId, txHash, amountUsd: payout.amountUsd })
-      ]);
-      return paid;
-    } catch (error) {
-      await this.kv.delete(transactionClaimKey);
-      throw error;
-    }
+      await store.set(transactionClaimKey, payoutId);
+      return savePayout(store, paid, "payout.paid");
+    });
   }
 
   private async updateStatus(payoutId: string, status: "approved" | "rejected", note?: string) {
-    const payout = await this.kv.get<SellerPayoutRecord>(payoutKey(payoutId));
-    if (!payout) throw new Error("payout_not_found");
-    if (payout.status !== "requested") throw new Error("payout_status_conflict");
-    const now = new Date().toISOString();
-    const updated: SellerPayoutRecord = {
-      ...payout,
-      status,
-      note: note?.trim().slice(0, 500),
-      approvedAt: status === "approved" ? now : undefined,
-      rejectedAt: status === "rejected" ? now : undefined,
-      updatedAt: now
-    };
-    await Promise.all([
-      this.writePayout(updated),
-      this.audit(`payout.${status}`, "admin", { payoutId, note: updated.note })
-    ]);
-    return updated;
-  }
-
-  private async writePayout(payout: SellerPayoutRecord) {
-    await Promise.all([
-      this.kv.set(payoutKey(payout.id), payout),
-      this.kv.set(payoutOwnerKey(payout.ownerId, payout.id), payout),
-      this.kv.set(payoutAdminKey(payout.id), payout)
-    ]);
-  }
-
-  private async audit(action: string, actorId: string, details: Record<string, unknown>) {
-    const id = createId("aud");
-    await this.kv.set(`marketplace-audit:${new Date().toISOString()}:${id}`, {
-      id,
-      action,
-      actorId,
-      details,
-      createdAt: new Date().toISOString()
+    return this.kv.withLock(payoutLock, async store => {
+      const payout = await store.get<SellerPayoutRecord>(payoutKey(payoutId));
+      if (!payout) throw new Error("payout_not_found");
+      if (payout.automatic || payout.status !== "requested") throw new Error("payout_status_conflict");
+      const now = new Date().toISOString();
+      const updated: SellerPayoutRecord = {
+        ...payout,
+        status,
+        note: note?.trim().slice(0, 500),
+        approvedAt: status === "approved" ? now : undefined,
+        rejectedAt: status === "rejected" ? now : undefined,
+        updatedAt: now
+      };
+      return savePayout(store, updated, `payout.${status}`);
     });
   }
+
 }
 
 function normalizeAddress(value: string) {
@@ -276,20 +289,4 @@ function walletChallengeKey(ownerId: string) {
 
 function walletKey(ownerId: string) {
   return `seller-payout-wallet:${ownerId}`;
-}
-
-function payoutKey(id: string) {
-  return `seller-payout:${id}`;
-}
-
-function payoutOwnerPrefix(ownerId: string) {
-  return `seller-payout-owner:${ownerId}:`;
-}
-
-function payoutOwnerKey(ownerId: string, id: string) {
-  return `${payoutOwnerPrefix(ownerId)}${id}`;
-}
-
-function payoutAdminKey(id: string) {
-  return `seller-payout-admin:${id}`;
 }

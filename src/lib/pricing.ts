@@ -21,8 +21,17 @@ export const endpointPricing: Record<BillableEndpoint, number> = {
   "experience-buy": skillBuyPriceUsd
 };
 
+const microsPerUsdc = 1_000_000;
+export const usdcQuantum = 1 / microsPerUsdc;
+
 export function usdcMicros(priceUsd: number) {
-  return Math.round(priceUsd * 1_000_000);
+  return Math.round(priceUsd * microsPerUsdc);
+}
+
+// Never round a seller's requested transfer to a different amount.
+export function positiveUsdcMicros(amount: number): number | null {
+  const units = usdcMicros(amount);
+  return Number.isSafeInteger(units) && units > 0 && units / microsPerUsdc === amount ? units : null;
 }
 
 export function formatPrice(priceUsd: number) {

@@ -77,9 +77,9 @@ Seller payout flow:
 
 1. Create a ten-minute wallet challenge with `POST /api/dashboard/payout/wallet/challenge`.
 2. Sign the returned message and verify it with `POST /api/dashboard/payout/wallet/verify`. The message does not authorize a transaction; ContextKit never receives a private key.
-3. Check the Base wallet, requested USDC amount, and approximate USD value in the dashboard. Request at least `1 USDC` with `POST /api/dashboard/payout/request`. Pass `expectedDestination` when the user confirms a specific receiver.
-4. A server administrator reviews with `GET /api/admin/payouts`, then approves or rejects through `POST /api/admin/payouts/:payoutId`.
-5. After the treasury sends Base USDC manually, `action: mark-paid` verifies the confirmed on-chain transfer, destination, token contract, amount, and one-time transaction hash before updating the ledger.
+3. Confirm any positive amount of available USDC (up to six decimal places) in the dashboard, within the per-claim cap if enabled. There is no business minimum. The same-origin claim request includes the amount, verified `expectedDestination`, and a stable UUID `claimId`.
+4. Manual review is the default. With [automatic claims enabled](docs/seller-claims.md), the server reserves verified earnings, then sends Base USDC from the pinned Bankr Buy wallet. The dashboard tracks the transfer until the exact outgoing receipt is confirmed. Uncertain submissions are held for reconciliation, never blindly retried.
+5. Administrators can use the read-only payout preflight before enabling dispatch. Existing manual requests retain their approval and verified `mark-paid` flow; enabling automation does not send them.
 
 Every repository version requires `SKILL.md`, `skill.json`, and `LICENSE`. Public executable bundles also require `package.json`, `package-lock.json`, `config.schema.json`, meaningful `src/`, `tests/`, and `examples/`. V1 rejects unsafe paths, credentials, private key material, install lifecycle hooks, identity mismatches, and decoded bundles above 320KB. Published versions cannot be overwritten. Legacy `SKILL.md` purchases remain compatible.
 

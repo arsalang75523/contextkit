@@ -58,8 +58,8 @@ function VerifyEmailForm() {
 
   return (
     <main className="grid min-h-[calc(100svh-63px)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
-      <section className="ck-heading-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
-        <p className="ck-kicker text-amber">Email Verification</p>
+      <section className="ck-heading-frame ck-reference-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
+        <p className="ck-kicker text-cobalt">Email Verification</p>
         <h1 className="mt-4 text-balance text-2xl font-semibold leading-tight text-white sm:text-3xl" aria-live="polite">{status || "Verification failed"}</h1>
         {!verified ? <form className="mt-6 grid min-w-0 gap-3" onSubmit={(event) => { event.preventDefault(); void submitCode().catch(() => setError("Could not connect to ContextKit. Try again.")); }}>
           <label className="grid gap-2 text-sm font-medium text-white/75">Email address
@@ -84,8 +84,8 @@ function VerifyEmailForm() {
 function VerifyShell({ title }: { title: string }) {
   return (
     <main className="grid min-h-[calc(100svh-63px)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
-      <section className="ck-heading-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
-        <p className="ck-kicker text-amber">Email Verification</p>
+      <section className="ck-heading-frame ck-reference-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
+        <p className="ck-kicker text-cobalt">Email Verification</p>
         <h1 className="mt-4 text-3xl font-semibold text-white">{title}</h1>
       </section>
     </main>

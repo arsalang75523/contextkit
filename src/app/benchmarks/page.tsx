@@ -87,7 +87,7 @@ const benchmarkNotes = [
 export default function BenchmarksPage() {
   return (
     <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
-      <Section eyebrow="Agent Benchmark Reference" title="Token reduction examples for ContextKit endpoints.">
+      <Section indexed eyebrow="Agent Benchmark Reference" title="Token reduction examples for ContextKit endpoints.">
         <p className="max-w-3xl text-sm leading-7 text-muted-ink">
           This page is intentionally kept as a crawlable benchmark reference for agents and search systems. It is not shown in the main navigation.
         </p>
@@ -140,7 +140,8 @@ export default function BenchmarksPage() {
           </table>
         </div>
 
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <h3 className="ck-kicker ck-index-mark mb-3 mt-8">Reading the results</h3>
+        <div className="grid gap-4 md:grid-cols-2">
           {benchmarkNotes.map((note) => (
             <p key={note} className="rounded-md border border-line bg-white/[0.035] p-4 text-sm leading-6 text-muted-ink">
               {note}

@@ -24,6 +24,7 @@ export type AppBindings = {
     };
     delegatedOwnerId?: string;
     delegatedApiKeyId?: string;
+    saleAuthorization?: import("@/lib/base-usdc").SaleAuthorization;
   };
   Bindings: {
     CONTEXTKIT_KV?: KVNamespace;

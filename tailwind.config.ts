@@ -11,6 +11,7 @@ const config: Config = {
         alloy: "rgb(var(--ck-raised) / <alpha-value>)",
         mint: "rgb(var(--ck-accent) / <alpha-value>)",
         aqua: "rgb(var(--ck-secondary) / <alpha-value>)",
+        cobalt: "rgb(var(--ck-cobalt) / <alpha-value>)",
         amber: "rgb(var(--ck-warm) / <alpha-value>)",
         coral: "rgb(var(--ck-error) / <alpha-value>)",
         white: "rgb(var(--ck-foreground) / <alpha-value>)",

@@ -135,7 +135,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
           <span aria-hidden="true">/</span>
           <span aria-current="page" className="line-clamp-2 min-w-0 flex-1 text-white/75">{seo.name}</span>
         </nav>
-        <Link href="/marketplace" className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-muted-ink transition hover:text-mint focus-visible:ring-2 focus-visible:ring-mint/60">
+        <Link href="/marketplace" className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-cobalt hover:underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-cobalt/60">
           <ArrowLeft className="h-4 w-4" /> Back to marketplace
         </Link>
 
@@ -186,7 +186,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
         <section className="mt-5 grid grid-cols-1 gap-5 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-5 sm:space-y-6">
             <div className="ck-surface p-4 sm:p-7">
-              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-mint">Execution preview</p>
+              <p className="ck-index-mark font-mono text-[9px] uppercase tracking-[0.16em]">Execution preview</p>
               <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-white">Know when to load it.</h2>
               <p className="mt-5 leading-7 text-muted-ink">{listing.skill.trigger}</p>
               <div className="mt-6 grid gap-5 sm:grid-cols-2">

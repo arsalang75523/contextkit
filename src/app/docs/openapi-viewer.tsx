@@ -120,11 +120,11 @@ export function OpenApiViewer({ viewer }: { viewer: Viewer }) {
   return (
     <main className="min-h-screen pb-8 sm:pb-12">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8">
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-mint">OpenAPI reference</p>
+        <p className="ck-index-mark font-mono text-xs uppercase tracking-[0.16em]">OpenAPI reference</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">{current.name}</h1>
         <nav aria-label="API documentation formats" className="mt-4 flex flex-wrap gap-2">
           <Link href="/api-reference" className={linkStyle}>Read API reference</Link>
-          <a href={specUrl} className={linkStyle}>Open OpenAPI JSON</a>
+          <a href={specUrl} className={linkStyle}><span className="text-cobalt">Open OpenAPI JSON</span></a>
           <Link href={alternate.path} className={linkStyle}>Open {alternate.name}</Link>
         </nav>
         <div role="status" className="text-sm leading-6 text-white/70">

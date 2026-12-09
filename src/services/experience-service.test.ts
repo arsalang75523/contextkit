@@ -213,6 +213,8 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     BANKR_LLM_BASE_URL: "https://llm.test/v1",
     CONTEXTKIT_INTERNAL_TOKEN: "marketplace-integration-test-only-secret",
     CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY: generatePrivateKey(),
+    CONTEXTKIT_BANKR_BUY_FEE_ROUTER_ADDRESS: "0x0000000000000000000000000000000000000001",
+    CREDIT_BASE_RPC_URL: "https://rpc.test",
     CONTEXTKIT_MARKETPLACE_BETA_MODE: "true",
     RESEND_API_KEY: ""
   };
@@ -245,6 +247,11 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
+    if (url.origin === "https://rpc.test") {
+      const { method } = await request.json() as { method: string };
+      assert.ok(["eth_chainId", "eth_blockNumber"].includes(method));
+      return Response.json({ result: method === "eth_chainId" ? "0x2105" : "0x20" });
+    }
     if (url.origin === "https://llm.test") {
       assert.equal(url.pathname, "/v1/chat/completions");
       return Response.json({ choices: [{ message: { content: JSON.stringify(llmCandidate()) } }] });
@@ -289,7 +296,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
         "X-ContextKit-X402-Payment-Id": paymentId,
         "X-ContextKit-X402-Service": lane,
         "X-ContextKit-X402-Amount-Micros": amount,
-        "X-ContextKit-X402-Payer": "0x0000000000000000000000000000000000000002"
+        "X-ContextKit-X402-Payer": JSON.parse(Buffer.from(request.headers.get("Payment-Signature")!, "base64").toString()).payload.authorization.from
       },
       body
     }, env);
@@ -469,6 +476,8 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const saleKey = `seller-sale:${seller.id}:${purchase.purchase.id}`;
   const pendingSale = await kv.get<Record<string, unknown>>(saleKey, "json");
   assert.ok(pendingSale);
+  assert.ok(pendingSale.authorization, "the hosted callback saved the signed checkout evidence before Bankr returned");
+  assert.equal((purchase.purchase as { settlement?: string }).settlement, "pending");
   await kv.put(saleKey, JSON.stringify({ ...pendingSale, settledTxHash: `0x${"a".repeat(64)}` }));
 
   const download = await post("access", buyerKey, { skillId });

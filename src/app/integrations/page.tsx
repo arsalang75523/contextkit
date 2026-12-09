@@ -34,7 +34,7 @@ export default function IntegrationsPage() {
           <Link href="/mcp-guide" className="ck-button ck-button--primary mt-5">Connect through MCP <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
         <div className="border-t border-line pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-          <p className="ck-kicker text-aqua">Bring your own host</p>
+          <p className="ck-kicker ck-index-mark">Bring your own host</p>
           <dl className="mt-2 divide-y divide-line text-sm">
             {[{ label: "Agent hosts", value: guides.length }, { label: "Remote protocol", value: "MCP" }, { label: "Typed client", value: "TypeScript SDK" }].map(({ label, value }) => (
               <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-muted-ink">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
@@ -53,7 +53,7 @@ export default function IntegrationsPage() {
         </nav>
         <div className="min-w-0 space-y-4">
           <header className="ck-heading-frame px-4 py-4 sm:px-6 sm:py-5">
-            <p className="ck-kicker text-aqua">Integration guides</p>
+            <p className="ck-kicker ck-index-mark">Integration guides</p>
             <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-[-0.04em] text-white sm:text-4xl">Choose where to connect.</h2>
           </header>
           {guides.map(({ id, name: guide }, index) => (

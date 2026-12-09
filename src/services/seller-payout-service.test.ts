@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { privateKeyToAccount } from "viem/accounts";
 import { SellerPayoutService } from "./seller-payout-service";
+import { payoutRequestSchema } from "@/types/api";
 
 function memoryNamespace() {
   const values = new Map<string, string>();
@@ -67,16 +68,15 @@ test("rejects a payout wallet challenge signed by a different wallet", async () 
   );
 });
 
-test("enforces minimum and available payout balances without network calls", async () => {
+test("manual claims accept a single seller share without exceeding the available balance", async () => {
   const kv = memoryNamespace();
   const service = new SellerPayoutService({ CONTEXTKIT_KV: kv });
 
-  await verifySellerWallet(service, "seller-below-minimum");
-  await seedSale(kv, "seller-below-minimum", 0.75, "sale-low");
-  await assert.rejects(
-    () => service.request("seller-below-minimum", 0.5),
-    /payout_below_minimum/
-  );
+  await verifySellerWallet(service, "seller-first-sale");
+  await seedSale(kv, "seller-first-sale", 0.80, "sale-first");
+  assert.equal((await service.summary("seller-first-sale")).minimumPayoutUsd, 0.000001);
+  assert.equal((await service.request("seller-first-sale")).amountUnits, "800000");
+  assert.equal((await service.summary("seller-first-sale")).availableUsd, 0);
 
   await verifySellerWallet(service, "seller-insufficient");
   await seedSale(kv, "seller-insufficient", 1.5, "sale-insufficient");
@@ -97,6 +97,26 @@ test("enforces minimum and available payout balances without network calls", asy
   assert.equal(summary.reservedUsd, 1.25);
   assert.equal(summary.availableUsd, 1.25);
   assert.equal(summary.paidOutUsd, 0);
+});
+
+test("one micro-USDC is claimable; zero, negatives and fractions of a micro never reserve funds", async () => {
+  const kv = memoryNamespace();
+  const service = new SellerPayoutService({ CONTEXTKIT_KV: kv });
+  const owner = "seller-micro";
+  await verifySellerWallet(service, owner);
+  await assert.rejects(service.request(owner), /payout_invalid_amount/);
+  await seedSale(kv, owner, 0.000001, "sale-micro");
+  for (const amountUsd of [0, -0.01, 0.0000009, 0.8000001, NaN, Infinity]) {
+    assert.equal(payoutRequestSchema.safeParse({ amountUsd }).success, false);
+    await assert.rejects(service.request(owner, amountUsd), /payout_invalid_amount/);
+  }
+  for (const amountUsd of [0.000001, 0.000249, 0.80, 1.250999]) {
+    assert.equal(payoutRequestSchema.safeParse({ amountUsd }).success, true);
+  }
+  await assert.rejects(service.request(owner, 0.000002), /payout_insufficient_balance/);
+  const p = await service.request(owner, 0.000001);
+  assert.equal(p.amountUnits, "1");
+  assert.equal((await service.summary(owner)).reservedUsd, 0.000001);
 });
 
 test("requires reconfirmation when the verified payout destination changes and preserves six-digit USDC amounts", async () => {

@@ -41,7 +41,7 @@ export default function RoadmapPage() {
         <aside aria-label="Current roadmap phase" className="min-w-0 rounded-xl border border-mint/60 bg-mint/[0.055] md:col-start-2 md:row-span-2 md:row-start-1 md:self-end">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-mint/25 px-3 py-2.5 sm:px-4">
             <span className="ck-kicker inline-flex items-center gap-1.5 rounded bg-mint px-2 py-1 text-on-accent"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-on-accent" />Current phase</span>
-            <span className="font-mono text-xs font-semibold text-mint">Step {currentPhase.number} of {String(phases.length).padStart(2, "0")}</span>
+            <span className="ck-panel-symbol px-2 py-1 font-mono text-xs font-semibold">Step {currentPhase.number} of {String(phases.length).padStart(2, "0")}</span>
           </div>
           <a href={`#milestone-${currentPhase.number}`} className="group flex min-h-11 min-w-0 items-center gap-2.5 rounded-b-xl px-3 py-3 text-white transition hover:bg-mint/10 focus-visible:-outline-offset-2 sm:gap-3 sm:px-4 sm:py-4">
             <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-mint/30 bg-carbon text-mint"><currentPhase.icon className="h-5 w-5" /></span>
@@ -77,7 +77,7 @@ export default function RoadmapPage() {
         </nav>
         <section id="details" className="min-w-0 scroll-mt-4">
           <header className="ck-heading-frame px-4 py-4 sm:px-6 sm:py-5">
-            <p className="ck-kicker text-aqua">Milestone detail</p>
+            <p className="ck-kicker ck-index-mark">Milestone detail</p>
             <h2 className="mt-2 text-2xl font-semibold tracking-[-0.04em] text-white sm:text-4xl">What each stop unlocks.</h2>
           </header>
           <ol role="list" className="mt-4 space-y-3 border-l border-mint/25 pl-3 sm:mt-6 sm:pl-5">

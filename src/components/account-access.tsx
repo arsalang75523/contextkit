@@ -169,14 +169,14 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
         </aside>
 
         <section className="ck-account-form min-w-0" aria-labelledby="account-access-heading">
-          <nav aria-label="Account access" className="ck-rail grid grid-cols-3 gap-0.5 p-0.5 text-sm font-semibold">
+          <nav aria-label="Account access" className="ck-rail ck-route-tabs grid grid-cols-3 gap-0.5 p-0.5 text-sm font-semibold">
             {([["login", "Sign in", loginHref], ["signup", "Sign up", signupHref], ["api-key", "API key", accountAccessHref("api-key", returnTo)]] as const).map(([item, label, href]) => (
               <Link key={item} href={href} scroll={false} aria-current={mode === item ? "page" : undefined} className="ck-tab min-w-0 !px-1 text-center text-xs sm:text-sm">{label}</Link>
             ))}
           </nav>
 
           <div key={mode} role="group" aria-labelledby="account-access-heading" tabIndex={0} className="ck-account-content focus-visible:-outline-offset-2 focus-visible:outline-mint">
-            <div className="ck-account-heading">
+            <div className="ck-account-heading border-s-2 border-cobalt ps-2.5">
               <h1 id="account-access-heading" className="text-balance text-[clamp(1.75rem,5.5vw,2.7rem)] font-bold leading-none tracking-[-0.04em] text-white">{verification ? "Check your email" : content.title}</h1>
               <p className="mt-1 text-[13px] leading-4 text-white/70 sm:text-sm sm:leading-5">{verification ? <>Enter the 6-digit code we sent to <strong className="font-medium text-white [overflow-wrap:anywhere]">{email}</strong>.</> : content.description}</p>
             </div>

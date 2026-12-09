@@ -8,7 +8,7 @@ const memoryKV = new Map<string, { value: StoredValue; expiresAt?: number }>();
 const incrementLocks = new Map<string, Promise<void>>();
 const localStoragePath = ".contextkit/local-kv.json";
 
-type LockedKV = Pick<AppKV, "get" | "set" | "delete">;
+export type LockedKV = Pick<AppKV, "get" | "getMany" | "set" | "delete">;
 
 export class AtomicStorageRequired extends Error {}
 
@@ -189,10 +189,10 @@ export class AppKV {
 
   async getMany<T extends StoredValue>(prefix: string): Promise<T[]> {
     if (!this.kv && hasDatabaseUrl()) {
-      const rows = await db()
+      const rows = await (this.tx ?? db())
         .select({ value: kvStore.value })
         .from(kvStore)
-        .where(and(like(kvStore.key, `${prefix}%`), or(isNull(kvStore.expiresAt), gt(kvStore.expiresAt, new Date()))));
+        .where(and(sql`starts_with(${kvStore.key}, ${prefix})`, or(isNull(kvStore.expiresAt), gt(kvStore.expiresAt, new Date()))));
       return rows.flatMap(({ value }) => value === null ? [] : [value as T]);
     }
 

@@ -31,6 +31,10 @@ code, pre, kbd, samp, .ck-mono {
   border-inline-start: 2px solid rgb(var(--ck-accent));
 }
 
+.ck-heading-frame.ck-reference-frame {
+  border-inline-start-color: rgb(var(--ck-cobalt));
+}
+
 .ck-console {
   background: rgb(var(--ck-background));
 }
@@ -126,8 +130,7 @@ code, pre, kbd, samp, .ck-mono {
   background: rgb(var(--ck-line) / 0.075);
 }
 
-.ck-tab:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-active-section]),
-.ck-button.ck-site-dashboard:is([aria-current], [data-active-section]) {
+.ck-tab:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-active-section]) {
   border-color: rgb(var(--ck-accent) / 0.25);
   background: rgb(var(--ck-accent) / 0.08);
   color: rgb(var(--ck-accent));
@@ -160,6 +163,26 @@ code, pre, kbd, samp, .ck-mono {
   text-transform: uppercase;
 }
 
+.ck-index-mark {
+  color: rgb(var(--ck-cobalt));
+}
+
+.ck-index-mark::before {
+  content: "";
+  display: inline-block;
+  inline-size: 1.1rem;
+  margin-inline-end: 0.5rem;
+  border-block-start: 2px solid currentColor;
+  vertical-align: 0.25em;
+}
+
+.ck-panel-symbol {
+  border: 1px solid rgb(var(--ck-cobalt) / 0.24);
+  border-radius: var(--ck-control-radius);
+  background-color: rgb(var(--ck-cobalt) / 0.06);
+  color: rgb(var(--ck-cobalt));
+}
+
 .ck-masthead {
   position: relative;
   border-block: 1px solid var(--ck-hairline);
@@ -177,6 +200,10 @@ code, pre, kbd, samp, .ck-mono {
 
 .ck-masthead[data-accent="aqua"]::after {
   background: rgb(var(--ck-secondary) / 0.68);
+}
+
+.ck-masthead[data-accent="cobalt"]::after {
+  background: rgb(var(--ck-cobalt));
 }
 
 .ck-masthead--compact .ck-masthead-content {
@@ -335,6 +362,15 @@ code, pre, kbd, samp, .ck-mono {
 .ck-site-nav .ck-tab {
   min-block-size: 2.35rem;
   padding: 0.35rem 0.5rem;
+}
+
+:is(.ck-site-nav, .site-menu, .ck-route-tabs) .ck-tab:is([aria-current="page"], [data-active-section]),
+.ck-button.ck-site-dashboard:is([aria-current="page"], [data-active-section]) {
+  color: rgb(var(--ck-cobalt));
+  background-color: rgb(var(--ck-cobalt) / 0.05);
+  border-color: transparent;
+  border-block-end-color: currentColor;
+  box-shadow: inset 0 -1px currentColor;
 }
 
 .ck-site-github {

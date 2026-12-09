@@ -23,7 +23,7 @@ import { AnalyticsService } from "@/services/analytics-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService, skillReviewPriceUsd } from "@/services/skill-review-service";
-import { bankrCheckoutReceipt, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
+import { bankrCheckoutReceipt, checkoutPurchaseId, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { PaymentService } from "@/services/payment-service";
 import { AppKV } from "@/storage/app-kv";
 import { x402PaymentRequired } from "@/middleware/x402";
@@ -610,6 +610,10 @@ contextRoutes.post("/internal/experience/buy", requireInternalToken(), acceptHos
   if (c.req.header("X-ContextKit-X402-Hosted") !== "bankr" || !payer || !/^0x[0-9a-f]{40}$/i.test(payer)) {
     throw new HTTPException(503, { message: "Bankr checkout is missing a verified payer. No purchase was recorded." });
   }
+  const authorization = c.get("saleAuthorization");
+  if (authorization && authorization.payer.toLowerCase() !== payer.toLowerCase()) {
+    throw new HTTPException(409, { message: "Bankr checkout payer differs from the signed authorization." });
+  }
   if (process.env.NODE_ENV === "production" && !SkillSaleSettlementService.configured(c.env ?? {})) {
     throw new HTTPException(503, { message: "Bankr checkout settlement is not configured. No purchase was recorded." });
   }
@@ -694,7 +698,8 @@ async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInpu
       buyerId,
       amountUsd,
       purchaseIdentityStrength(c),
-      hostedPayer
+      hostedPayer,
+      hostedPayer ? c.get("saleAuthorization") : undefined
     );
   } catch (error) {
     if (error instanceof Error && error.message === "experience_not_found") {
@@ -964,18 +969,24 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
               requestId
             });
 
+            let responseBody = result.body;
             if (result.status < 200 || result.status >= 300) {
               await credits.refund({ ...charge, note: `Bankr x402 returned HTTP ${result.status}.` });
             } else {
               if (endpoint === "experience-buy") {
                 const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse);
-                if (receipt) {
-                  await new SkillSaleSettlementService(c.env ?? {}).confirm(receipt.purchaseId, receipt.txHash).catch(() => {
-                    log("warn", "Skill purchase awaiting Bankr settlement reconciliation", { purchaseId: receipt.purchaseId });
-                  });
+                const purchaseId = receipt?.purchaseId ?? checkoutPurchaseId(result.body);
+                if (purchaseId) {
+                  if (!receipt) log("info", "Bankr checkout returned no usable settlement receipt", { requestId, purchaseId });
+                  const settled = await new SkillSaleSettlementService(c.env ?? {}).observeCheckout(purchaseId, receipt?.txHash)
+                    .catch(() => { log("warn", "Checkout settlement check unavailable", { requestId, purchaseId }); return false; });
+                  const output = JSON.parse(result.body);
+                  output.purchase.settlement = settled ? "settled" : "pending";
+                  responseBody = JSON.stringify(output);
                 }
               }
-              await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, amountUsd);
+              await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, amountUsd).catch(() =>
+                log("warn", "Paid request usage recording failed", { requestId, route }));
             }
 
             const headers = new Headers({
@@ -984,7 +995,7 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
               "X-ContextKit-Credit-Charged": result.status >= 200 && result.status < 300 ? amountUsd.toFixed(6) : "0"
             });
             if (result.paymentResponse) headers.set("Payment-Response", result.paymentResponse);
-            return new Response(result.body, { status: result.status, headers });
+            return new Response(responseBody, { status: result.status, headers });
           } catch (error) {
             await credits.refund({
               ...charge,

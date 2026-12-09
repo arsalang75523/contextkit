@@ -52,8 +52,8 @@ const navItems = [
 export default function ApiReferencePage() {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
-        <header className="ck-masthead px-4 py-6 sm:px-8 sm:py-9">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="ck-kicker text-aqua">API / endpoint reference</p><p className="ck-kicker text-muted-ink">Production contracts</p></div>
+        <header data-accent="cobalt" className="ck-masthead px-4 py-6 sm:px-8 sm:py-9">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="ck-kicker text-cobalt">API / endpoint reference</p><p className="ck-kicker text-muted-ink">Production contracts</p></div>
           <h1 className="mt-4 max-w-[20ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">One context API. <span className="text-mint">Three ways to connect.</span></h1>
           <p className="mt-4 max-w-xl leading-7 text-white/70">Call through Bankr x402, scoped SDK and API routes, or MCP. Every path shares the same typed output and publishing safeguards.</p>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -70,7 +70,7 @@ export default function ApiReferencePage() {
 
       <div className="mt-8 grid gap-8 sm:mt-12 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-10">
         <nav aria-label="On this page" className="ck-rail sticky top-24 hidden h-fit p-3 xl:grid">
-          <p className="ck-kicker mb-2 border-b border-line px-2 pb-3 pt-1 text-aqua">Reference index</p>
+          <p className="ck-kicker ck-index-mark mb-2 border-b border-line px-2 pb-3 pt-1">Reference index</p>
           {navItems.map(({ href, label }, index) => (
             <a key={href} href={href} className="ck-button ck-button--quiet ck-button--compact !justify-start !border-transparent !text-left"><span aria-hidden="true" className="font-mono text-[10px] text-aqua">{String(index + 1).padStart(2, "0")}</span>{label}</a>
           ))}

@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { SocialAuthService, SocialAuthError } from "@/services/social-auth-service";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { SkillSaleSettlementService } from "@/services/skill-sale-settlement";
@@ -7,6 +9,7 @@ import { AccountService } from "@/services/account-service";
 import { ExperienceService, type MarketplaceSort } from "@/services/experience-service";
 import { requireAdmin } from "@/middleware/auth";
 import { SellerPayoutService } from "@/services/seller-payout-service";
+import { payoutPreflight } from "@/lib/bankr-payout";
 import {
   payoutAdminActionSchema,
   payoutRequestSchema,
@@ -98,7 +101,7 @@ marketplaceRoutes.post(
   "/dashboard/payout/wallet/challenge",
   zValidator("json", payoutWalletChallengeSchema),
   async (c) => {
-    const session = await dashboardAccount(c);
+    const session = await payoutAccount(c);
     if (!session) return unauthorized(c);
     try {
       return c.json(await new SellerPayoutService(c.env ?? {}).createWalletChallenge(
@@ -115,7 +118,7 @@ marketplaceRoutes.post(
   "/dashboard/payout/wallet/verify",
   zValidator("json", payoutWalletVerifySchema),
   async (c) => {
-    const session = await dashboardAccount(c);
+    const session = await payoutAccount(c);
     if (!session) return unauthorized(c);
     const body = c.req.valid("json");
     try {
@@ -136,15 +139,16 @@ marketplaceRoutes.post(
   "/dashboard/payout/request",
   zValidator("json", payoutRequestSchema),
   async (c) => {
-    const session = await dashboardAccount(c);
+    const session = await payoutAccount(c);
     if (!session) return unauthorized(c);
-    const { amountUsd, expectedDestination } = c.req.valid("json");
+    const { amountUsd, expectedDestination, claimId } = c.req.valid("json");
     try {
       return c.json({
         payout: await new SellerPayoutService(c.env ?? {}).request(
           session.account.id,
           amountUsd,
-          expectedDestination
+          expectedDestination,
+          claimId
         )
       }, 201);
     } catch (error) {
@@ -156,6 +160,12 @@ marketplaceRoutes.post(
 marketplaceRoutes.get("/admin/payouts", requireAdmin(), async (c) =>
   c.json({ payouts: await new SellerPayoutService(c.env ?? {}).adminList() })
 );
+
+marketplaceRoutes.get("/admin/payouts/preflight", requireAdmin(), async c => {
+  c.header("Cache-Control", "no-store");
+  const result = await payoutPreflight();
+  return c.json(result, result.ready ? 200 : 503);
+});
 
 marketplaceRoutes.post(
   "/admin/skills/purchases/:purchaseId/settle",
@@ -287,6 +297,22 @@ async function dashboardAccount(c: Context<AppBindings>) {
   return account ? { session, account } : null;
 }
 
+async function payoutAccount(c: Context<AppBindings>) {
+  c.header("Cache-Control", "no-store");
+  const session = await dashboardAccount(c);
+  if (!session || session.session.apiKeyId) return null;
+  try {
+    const origin = new SocialAuthService(c.env ?? {}).origin(c.req.url, c.req.header("host"));
+    if (origin !== c.req.header("origin") || c.req.header("sec-fetch-site") === "cross-site") {
+      throw new HTTPException(403, { message: "Same-origin dashboard session required." });
+    }
+  } catch (e) {
+    if (e instanceof SocialAuthError) throw new HTTPException(e.status, { message: "Dashboard origin unavailable." });
+    throw e;
+  }
+  return session;
+}
+
 function notFound(c: Context<AppBindings>) {
   return c.json({
     error: {
@@ -360,16 +386,20 @@ function listingActionError(c: Context<AppBindings>, error: unknown) {
 
 function payoutError(c: Context<AppBindings>, error: unknown) {
   if (!(error instanceof Error)) throw error;
-  const errors: Record<string, { status: 400 | 404 | 409 | 422; message: string }> = {
+  const errors: Record<string, { status: 400 | 404 | 409 | 422 | 503; message: string }> = {
+    payout_confirmation_required: { status: 422, message: "Confirm the amount and verified receiver with a unique claimId." },
+    payout_invalid_amount: { status: 422, message: "Use a positive USDC amount with up to six decimal places." },
+    payout_over_limit: { status: 422, message: "Amount exceeds the automatic per-claim limit." },
+    payout_not_configured: { status: 503, message: "Automatic payouts are unavailable. No claim was dispatched." },
+    atomic_storage_required: { status: 503, message: "Durable payout storage is unavailable." },
     invalid_wallet_address: { status: 422, message: "Enter a valid EVM payout wallet address." },
     wallet_challenge_not_found: { status: 404, message: "Wallet verification challenge was not found. Create a new challenge." },
     wallet_challenge_expired: { status: 409, message: "Wallet verification challenge expired. Create and sign a new challenge." },
     wallet_signature_invalid: { status: 422, message: "The wallet signature could not be verified." },
     payout_wallet_required: { status: 422, message: "Verify a Base payout wallet before requesting settlement." },
     payout_wallet_changed: { status: 409, message: "The payout wallet changed. Refresh and confirm the current receiver." },
-    payout_below_minimum: { status: 422, message: "The minimum payout is 1 USDC." },
     payout_insufficient_balance: { status: 422, message: "Requested payout exceeds the available seller balance." },
-    payout_request_in_progress: { status: 409, message: "A payout request is already being processed. Retry in one minute." },
+    payout_request_in_progress: { status: 409, message: "A recent claim is already reserved. Check your payout history." },
     payout_not_found: { status: 404, message: "Payout request was not found." },
     payout_not_approved: { status: 409, message: "Approve the payout before recording settlement." },
     payout_status_conflict: { status: 409, message: "Payout status no longer allows this action." },

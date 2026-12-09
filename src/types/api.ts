@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { skillBuyPriceUsd } from "@/lib/pricing";
+import { skillBuyPriceUsd, usdcQuantum } from "@/lib/pricing";
 
 export const messageSchema = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -181,8 +181,9 @@ export const payoutWalletVerifySchema = z.object({
 });
 
 export const payoutRequestSchema = z.object({
-  amountUsd: z.number().positive().max(1_000_000).optional(),
-  expectedDestination: payoutWalletChallengeSchema.shape.address.optional()
+  amountUsd: z.number().min(usdcQuantum).multipleOf(usdcQuantum).max(1_000_000).optional(),
+  expectedDestination: payoutWalletChallengeSchema.shape.address.optional(),
+  claimId: z.string().uuid().optional()
 });
 
 export const payoutAdminActionSchema = z.object({

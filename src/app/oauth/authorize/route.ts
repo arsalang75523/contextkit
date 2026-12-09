@@ -1,5 +1,6 @@
 import { authorizationFormHtml, contextKitOrigin, McpOAuthService, OAuthRequestError, redirectWithAuthorizationResult } from "@/lib/mcp-oauth";
 import { brandColorScheme, brandCssDeclarations } from "@/lib/brand-palette";
+import { tabIcon } from "@/lib/brand-assets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +52,7 @@ function authorizationError(error: unknown) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="${brandColorScheme}">
   <title>ContextKit connection error</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="${tabIcon}">
   <style>
     :root{${brandCssDeclarations};--bg:rgb(var(--ck-background));--panel:rgb(var(--ck-surface));--text:rgb(var(--ck-foreground));--muted:rgb(var(--ck-muted));--accent:rgb(var(--ck-accent));--line:rgb(var(--ck-border))}
     *{box-sizing:border-box}body{display:grid;min-height:100vh;margin:0;padding:24px;background:var(--bg);color:var(--text);font:16px/1.6 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;place-items:center}main{width:min(560px,100%);padding:38px;border:1px solid var(--line);border-radius:22px;background:var(--panel)}.label{margin:0 0 12px;color:var(--accent);font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;text-transform:uppercase}h1{margin:0;font-size:clamp(34px,7vw,52px);line-height:1;letter-spacing:-.045em}p:last-child{margin:20px 0 0;padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--muted);font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
@@ -68,7 +70,7 @@ function html(body: string, status = 200) {
       "Cache-Control": "no-store",
       // OAuth desktop clients can cross a canonical-host boundary before this form renders.
       // Omitting form-action avoids a false CSP block while the POST remains same-route and PKCE protected.
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff"
     }

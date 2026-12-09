@@ -58,6 +58,19 @@ test("Bankr skill purchases require a stable buyer identity before payment", () 
   );
 });
 
+test("the claim API advertises USDC precision rather than a dollar threshold", () => {
+  const op = createOpenApiDocument().paths?.["/api/dashboard/payout/request"]?.post;
+  const body = op?.requestBody;
+  assert.ok(body && "content" in body);
+  const schema = body.content["application/json"]?.schema;
+  assert.ok(schema && "properties" in schema);
+  const amount = schema.properties?.amountUsd;
+  assert.ok(amount && "minimum" in amount);
+  assert.equal(amount.minimum, 0.000001);
+  assert.equal(amount.multipleOf, 0.000001);
+  assert.equal(amount.example, 0.8);
+});
+
 test("documents free validation and consent to the digest-pinned review price", () => {
   const { paths } = createOpenApiDocument();
   const validation = paths?.["/api/skills/validate"]?.post;

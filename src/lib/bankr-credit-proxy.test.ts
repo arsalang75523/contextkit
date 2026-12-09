@@ -112,6 +112,43 @@ test("credit proxy handles Bankr's live x402 v2 challenge shape and retries with
   assert.deepEqual(JSON.parse(result.body), { ok: true });
 });
 
+test("credit checkout binds the locally signed USDC authorization to the paid callback, not the caller's input", async (t) => {
+  const router = "0x" + "2".repeat(40);
+  const env = { CONTEXTKIT_INTERNAL_TOKEN: internalSecret, CONTEXTKIT_BANKR_BUY_FEE_ROUTER_ADDRESS: router,
+    CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY: "0x" + "01".repeat(32), CREDIT_BASE_RPC_URL: "https://rpc.invalid" };
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+    const { method } = JSON.parse(String(init?.body));
+    assert.ok(["eth_chainId", "eth_blockNumber"].includes(method));
+    return Response.json({ result: method === "eth_chainId" ? "0x2105" : "0x20" });
+  });
+  let signedRequests = 0;
+  const gateway: typeof fetch = async input => {
+    const req = new Request(input);
+    const challenge = { x402Version: 2, accepts: [{ scheme: "exact", network: "eip155:8453", amount: "990000",
+      asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", payTo: router, maxTimeoutSeconds: 60,
+      extra: { name: "USD Coin", version: "2" } }] };
+    const signed = req.headers.get("Payment-Signature");
+    const delegation = await verifyHostedDelegation(internalSecret, req.headers.get("X-ContextKit-Delegation")!, {
+      path: "/api/internal/experience/buy", body: await req.text()
+    });
+    if (!signed) {
+      assert.equal(delegation.saleAuthorization, undefined);
+      return Response.json(challenge, { status: 402, headers: { "Payment-Required": Buffer.from(JSON.stringify(challenge)).toString("base64") } });
+    }
+    signedRequests++;
+    const auth = JSON.parse(Buffer.from(signed, "base64").toString()).payload.authorization;
+    assert.deepEqual(delegation.saleAuthorization, { nonce: auth.nonce, payer: auth.from.toLowerCase(), fromBlock: "0x20" });
+    return Response.json({ purchase: { id: "buy_" + "1".repeat(24) } });
+  };
+  const result = await callBankrForCreditRequest(env, {
+    endpoint: "experience-buy", mode: "skill-buy", ownerId: "test-owner", apiKeyId: "test-key", requestId: "req_test",
+    rawBody: JSON.stringify({ skillId: "example", saleAuthorization: { nonce: "untrusted" } })
+  }, gateway);
+  assert.equal(result.status, 200);
+  assert.equal(signedRequests, 1);
+  assert.equal(result.paymentResponse, undefined);
+});
+
 test("paid API validates input before charging credit or calling Bankr", async () => {
   const kv = memoryNamespace();
   const env = {
