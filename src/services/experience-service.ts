@@ -466,13 +466,16 @@ export class ExperienceService {
     }
     const listings = await Promise.all(records.map(async (record) => {
       const reviews = await this.reviewSummary(record.id);
-      const settledSales = Math.max(0, record.sales - (pendingBySkill.get(record.id) ?? 0));
+      const pendingSales = pendingBySkill.get(record.id) ?? 0;
+      const settledSales = Math.max(0, record.sales - pendingSales);
       return {
         id: record.id,
         name: record.skill?.name ?? record.title,
         title: record.title,
         visibility: record.visibility,
         version: record.skill?.version ?? record.repository?.version ?? "draft",
+        purchases: settledSales + pendingSales,
+        pendingSales,
         sales: settledSales,
         installCount: settledSales,
         earnedUsd: Number((record.earnedUsd + (settledBySkill.get(record.id) ?? 0)).toFixed(6)),
@@ -490,6 +493,8 @@ export class ExperienceService {
       totals: {
         skills: records.length,
         published: records.filter((record) => record.visibility === "public").length,
+        purchases: listings.reduce((total, listing) => total + listing.purchases, 0),
+        pendingSales: listings.reduce((total, listing) => total + listing.pendingSales, 0),
         sales: listings.reduce((total, listing) => total + listing.sales, 0),
         installs: listings.reduce((total, listing) => total + listing.installCount, 0),
         revenueUsd: payout.grossRevenueUsd,

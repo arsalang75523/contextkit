@@ -38,6 +38,10 @@ function memoryNamespace() {
   } as unknown as KVNamespace;
 }
 
+function purchaseCounts(row: { purchases: number; pendingSales: number; sales: number }) {
+  return [row.purchases, row.pendingSales, row.sales];
+}
+
 function llmCandidate() {
   return {
     shouldSave: true,
@@ -471,6 +475,12 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
 
   assert.equal((await post("access", buyerKey, { skillId })).status, 404);
   const pending = await service.sellerDashboard(seller.id);
+  assert.deepEqual(purchaseCounts(pending.totals), [1, 1, 0]);
+  assert.equal(pending.listings[0].id, skillId);
+  assert.deepEqual(purchaseCounts(pending.listings[0]), [1, 1, 0]);
+  assert.equal(pending.recentSales[0].settlement, "pending");
+  assert.equal(pending.totals.revenueUsd, 0);
+  assert.deepEqual(purchaseCounts((await service.sellerDashboard(buyer.id)).totals), [0, 0, 0]);
   assert.equal(pending.payout.availableUsd, 0);
   assert.equal(pending.payout.pendingSettlementUsd, 0.80);
   const saleKey = `seller-sale:${seller.id}:${purchase.purchase.id}`;
@@ -508,7 +518,9 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const revenue = await dashboard("", sellerSession);
   assert.equal(revenue.status, 200);
   const paid = await revenue.json() as Awaited<ReturnType<ExperienceService["sellerDashboard"]>>;
-  assert.equal(paid.totals.sales, 1);
+  assert.deepEqual(purchaseCounts(paid.totals), [1, 0, 1]);
+  assert.deepEqual(purchaseCounts(paid.listings[0]), [1, 0, 1]);
+  assert.equal(paid.recentSales[0].settlement, "settled");
   assert.equal(paid.totals.installs, 1);
   assert.equal(paid.totals.revenueUsd, 0.80);
   assert.equal(paid.payout.pendingUsd, 0.80);
@@ -518,6 +530,31 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const inventory = await library.json() as Awaited<ReturnType<ExperienceService["buyerLibrary"]>>;
   assert.equal(inventory.count, 1);
   assert.equal(inventory.results[0]?.skill.id, skillId);
+});
+
+test("seller totals include older purchases beyond the recent receipts and preserve legacy sales", async () => {
+  const kv = memoryNamespace();
+  const owner = "fixture-seller";
+  const now = "2025-01-01T00:00:00Z";
+  for (const [id, sales] of [["pending-skill", 21], ["legacy-skill", 3]] as const) {
+    await kv.put(`experience-owner:${owner}:${id}`, JSON.stringify({ id }));
+    await kv.put(`experience:${id}`, JSON.stringify({
+      id, ownerId: owner, kind: "verified-skill", title: id, visibility: "public", updatedAt: now, sales, earnedUsd: 0
+    }));
+  }
+  for (let n = 0; n < 21; n++) {
+    const id = `fixture-purchase-${n}`;
+    await kv.put(`seller-sale:${owner}:${id}`, JSON.stringify({
+      id, sellerId: owner, experienceId: "pending-skill", amountUsd: 0.99, sellerAmountUsd: 0.8,
+      bankrPayer: "0x0000000000000000000000000000000000000001", createdAt: now
+    }));
+  }
+  const dashboard = await new ExperienceService({ CONTEXTKIT_KV: kv }).sellerDashboard(owner);
+  assert.equal(dashboard.recentSales.length, 20);
+  assert.deepEqual(purchaseCounts(dashboard.totals), [24, 21, 3]);
+  assert.deepEqual(Object.fromEntries(dashboard.listings.map(listing => [listing.id, purchaseCounts(listing)])), {
+    "pending-skill": [21, 21, 0], "legacy-skill": [3, 0, 3]
+  });
 });
 
 test("keeps a saved experience private, owner-searchable and ineligible for publication", async () => {

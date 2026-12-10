@@ -11,6 +11,7 @@ import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-pr
 import { DashboardDetails } from "@/components/dashboard-details";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
+import { SellerPurchaseCounts } from "@/components/seller-purchase-counts";
 import { WalletCreditCheckout, type CreditInvoicePayload, type PrepareCreditInvoice } from "@/components/wallet-credit-checkout";
 import { WalletProvider } from "@/components/wallet-provider";
 import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
@@ -639,16 +640,20 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-5">
-        <Metric label="Published skills" value={`${String(totals.published ?? 0)} / ${String(totals.skills ?? 0)}`} />
-        <Metric label="Paid installs" value={String(totals.installs ?? 0)} />
-        <Metric label="Sales" value={String(totals.sales ?? 0)} />
-        <Metric label="Revenue" value={`$${Number(totals.revenueUsd ?? 0).toFixed(3)}`} />
-        <Metric label="Avg rating" value={Number(totals.averageRating ?? 0) ? `${totals.averageRating}/5` : "No reviews"} />
+      <div className="grid gap-2 sm:gap-3 xl:grid-cols-2">
+        <SellerPurchaseCounts counts={totals} />
+        <div className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
+          <Metric label="Published skills" value={`${String(totals.published ?? 0)} / ${String(totals.skills ?? 0)}`} />
+          <Metric label="Revenue" value={`$${Number(totals.revenueUsd ?? 0).toFixed(3)}`} />
+          <Metric label="Avg rating" value={Number(totals.averageRating ?? 0) ? `${totals.averageRating}/5` : "No reviews"} />
+        </div>
       </div>
-      {Number(payout.pendingSettlementUsd ?? 0) > 0 ? (
-        <p className="text-sm text-amber">{formatPrice(Number(payout.pendingSettlementUsd))} awaiting Base settlement.</p>
-      ) : null}
+      <p className="text-sm text-muted-ink">
+        Purchases include pending and settled payments. Only settled payments count toward revenue.
+        {Number(payout.pendingSettlementUsd ?? 0) > 0 ? (
+          <span className="text-amber"> {formatPrice(Number(payout.pendingSettlementUsd))} awaiting Base settlement.</span>
+        ) : null}
+      </p>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)]">
         <div className="ck-surface overflow-hidden">
@@ -667,17 +672,17 @@ function SkillsData({ data, onRefresh }: { data: ApiData; onRefresh: () => Promi
       </div>
 
       <div className="ck-surface p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Recent sales</p><h3 className="mt-1 text-lg font-semibold text-white">Latest install ledger entries</h3></div><Banknote className="h-4 w-4 shrink-0 text-mint" /></div>
+        <div className="flex items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Recent purchases</p><h3 className="mt-1 text-lg font-semibold text-white">Purchase receipts</h3></div><Banknote className="h-4 w-4 shrink-0 text-mint" /></div>
         <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
           {recentSales.length ? recentSales.slice(0, 8).map((sale) => (
             <div key={String(sale.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-lg border border-line bg-ink/60 p-3 text-xs">
               <span className="col-span-2 font-mono text-white/75 [overflow-wrap:anywhere]">{String(sale.skillId)}</span>
               <span className="text-muted-ink">{new Date(String(sale.createdAt)).toLocaleDateString()}</span>
               <span className={`font-mono tabular-nums ${sale.settlement === "pending" ? "text-amber" : "text-mint"}`}>
-                {formatPrice(Number(sale.sellerAmountUsd ?? sale.amountUsd ?? 0))}{sale.settlement === "pending" ? " pending" : ""}
+                {formatPrice(Number(sale.sellerAmountUsd ?? sale.amountUsd ?? 0))}{sale.settlement === "pending" ? " pending" : sale.settlement === "settled" ? " settled" : ""}
               </span>
             </div>
-          )) : <p className="text-sm text-muted-ink">No sale event recorded yet.</p>}
+          )) : <p className="text-sm text-muted-ink">No purchases recorded yet.</p>}
         </div>
       </div>
     </section>
@@ -746,7 +751,7 @@ function ListingControl({
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
-            <span className="text-muted-ink"><span className="text-white">{String(listing.sales ?? 0)}</span> installs</span>
+            <SellerPurchaseCounts counts={listing} inline />
             <span className="flex items-center gap-1 text-amber"><Star className="h-3.5 w-3.5 shrink-0 fill-amber" /> {Number(listing.rating ?? 0) ? String(listing.rating) : "new"}</span>
             <span className="font-mono text-mint">${Number(listing.earnedUsd ?? 0).toFixed(3)}</span>
           </div>
