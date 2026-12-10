@@ -5,6 +5,7 @@ import { kvStore } from "@/db/schema";
 import { readEnv } from "@/lib/env";
 import { AccountService, SocialAccountExistsError, SocialAccountNotFoundError, type SocialAuthIntent, type SocialIdentity } from "@/services/account-service";
 import { accountDestination } from "@/lib/account-access";
+import type { GoogleWorkspaceOptions } from "@/services/google-workspace";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { randomSecret, sha256 } from "@/utils/crypto";
@@ -12,7 +13,7 @@ import { randomSecret, sha256 } from "@/utils/crypto";
 const ttl = 600;
 const callbackPath = "/api/dashboard/auth/google/callback";
 type Challenge = { origin: string; browserHash: string; expiresAt: number; intent: SocialAuthIntent; returnTo: string };
-type GoogleChallenge = Challenge & { verifier: string; nonce: string };
+type GoogleChallenge = Challenge & { verifier: string; nonce: string } & Pick<GoogleWorkspaceOptions, "workspace" | "expectedOwner">;
 type WalletChallenge = Challenge & { address: Hex; message: string };
 
 export class SocialAuthError extends Error {
@@ -95,7 +96,7 @@ export class SocialAuthService {
     return challenge;
   }
 
-  async startGoogle(requestUrl: string, returnTo?: string, intent: SocialAuthIntent = "login") {
+  async startGoogle(requestUrl: string, returnTo?: string, intent: SocialAuthIntent = "login", options: Pick<GoogleWorkspaceOptions, "workspace" | "expectedOwner"> = {}) {
     this.requireAtomicStorage();
     const origin = this.origin(requestUrl);
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
@@ -105,7 +106,7 @@ export class SocialAuthService {
     const nonce = randomSecret(32);
     await this.kv.set(`social-google:${await sha256(state)}`, {
       origin, browserHash: await sha256(browser), verifier, nonce, returnTo: accountDestination(intent, returnTo), intent,
-      expiresAt: Date.now() + ttl * 1000
+      ...options, expiresAt: Date.now() + ttl * 1000
     } satisfies GoogleChallenge, ttl);
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
@@ -154,9 +155,13 @@ export class SocialAuthService {
     const tokens = await response.json() as { id_token?: unknown };
     if (typeof tokens.id_token !== "string") throw new SocialAuthError("invalid_google_token");
     const claims = await verifyGoogleIdToken(tokens.id_token, this.config.googleClientId, challenge.nonce);
-    return this.authenticateIdentity({
-      provider: "google", subject: claims.sub, email: claims.email, name: claims.name
-    }, intent);
+    const accounts = new AccountService(this.env);
+    const owner = await accounts.googleWorkspaces().resolve({
+      subject: claims.sub, email: claims.email, name: claims.name
+    }, intent, { workspace: challenge.workspace, expectedOwner: challenge.expectedOwner, returnTo: challenge.returnTo });
+    const account = await accounts.get(owner.id);
+    if (!account) throw new SocialAuthError("social_account_not_found");
+    return account;
   }
 
   async walletChallenge(requestUrl: string, addressInput: string, browser?: string, intent: SocialAuthIntent = "login", returnTo?: string) {

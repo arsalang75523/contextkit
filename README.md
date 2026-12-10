@@ -369,8 +369,24 @@ and repeat social signups direct users to sign-in. Email signup still requires
 email verification. A signed-in account can update its display name and company
 from Profile. Its email,
 wallet and sign-in method are displayed when available and cannot be
-changed from that form. Google, wallet and email accounts are not linked
-automatically.
+changed from that form. Wallet accounts remain separate.
+
+Google and email/password can open the same workspace. With an existing
+verified password account, choose Google and confirm the ContextKit password
+once. An email match alone grants no access. If an older Google sign-in shows
+an empty Seller dashboard, choose **Profile > Use my email workspace**.
+After confirming, choose **Continue with Google**. Both methods now use the
+original email account ID; no skills, receipts, balances, API keys or existing
+sessions move. Data already in a separate Google workspace remains accessible
+from **Profile > Open original Google workspace**. Linking is not settlement.
+
+New Google signups confirm a one-time inbox code to enable email sign-in.
+Existing Google-only users can opt in from **Profile > Connect email sign-in**.
+Choose **Set or reset password** in Profile to select a password. Mailbox
+confirmation requires working `RESEND_API_KEY` and `CONTEXTKIT_EMAIL_FROM`.
+Installations without mail configured retain Google-only signup; password
+recovery is not enabled for those accounts until the inbox is confirmed.
+Enrollment proofs expire after ten minutes and do not sign anyone in.
 
 Email verification and password reset codes expire 15 minutes after issuance.
 Five incorrect attempts invalidate that code, not the account. Request a new

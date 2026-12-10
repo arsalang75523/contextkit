@@ -113,6 +113,10 @@ async function post(path: string, body: Record<string, unknown>): Promise<Record
 
 function providerErrorMessage(error: string) {
   switch (error) {
+    case "google_verify_password_account": return "Verify your ContextKit email account first, then sign in with Google to connect it.";
+    case "google_workspace_conflict": return "These sign-in methods could not be connected. Use the original sign-in method for this workspace.";
+    case "google_confirmation_limited": return "Wait before requesting another confirmation code.";
+    case "google_confirmation_unavailable": return "We could not send the confirmation email. Try again later.";
     case "social_account_not_found": return "There’s no ContextKit account for this Google or wallet identity yet.";
     case "social_account_exists": return "This Google or wallet identity already has a ContextKit account.";
     case "google_authorization_denied": return "Google authorization was cancelled. You can start again.";

@@ -4,6 +4,7 @@ import type { SignupInput } from "@/types/api";
 import { createId } from "@/utils/id";
 import { randomSecret, sha256 } from "@/utils/crypto";
 import type { ApiKeyRecord } from "@/services/api-key-service";
+import { GoogleWorkspaceError, GoogleWorkspaceService } from "@/services/google-workspace";
 
 export type AccountRecord = {
   id: string;
@@ -72,6 +73,22 @@ export class AccountService {
 
   constructor(private readonly env: AppBindings["Bindings"] = {}) {
     this.kv = new AppKV(env.CONTEXTKIT_KV);
+  }
+
+  googleWorkspaces() {
+    return new GoogleWorkspaceService(this.kv, {
+      mailboxEnabled: Boolean(readBinding(this.env, "RESEND_API_KEY") && readBinding(this.env, "CONTEXTKIT_EMAIL_FROM")),
+      passwordMatches: async (password, stored) => (await verifyPassword(password, stored)).ok,
+      generateCode: verificationCode,
+      sendCode: async (email, code) => {
+        const sent = await sendTransactionalEmail({
+          env: this.env, to: email, subject: "Confirm your ContextKit workspace",
+          title: "Use Google and email for the same workspace",
+          body: `Your confirmation code is ${code}. Enter it only in the ContextKit window where you chose Google. It expires in 10 minutes. If you did not start this request, ignore this message.`
+        }).catch(() => false);
+        if (!sent) throw new GoogleWorkspaceError("google_confirmation_unavailable", 503);
+      }
+    });
   }
 
   async signup(input: SignupInput) {
@@ -235,8 +252,8 @@ export class AccountService {
     return publicAccount(account, await this.kv.get<AccountProfile>(`account-profile:${account.id}`));
   }
 
-  // Identity accounts deliberately have no password or email index. Linking an
-  // existing password account requires a separate, authenticated linking flow.
+  // Raw provider identities never acquire a password account. Google callbacks
+  // must use googleWorkspaces() for the separate, explicitly confirmed link.
   async socialLogin(identity: SocialIdentity, intent: SocialAuthIntent) {
     const id = `acct_${await sha256(`social-v1:${identity.provider}:${identity.subject}`)}`;
     const existing = await this.kv.get<AccountRecord>(`account:${id}`);
@@ -425,7 +442,7 @@ async function sendTransactionalEmail(input: {
       to: input.to,
       subject: input.subject
     }));
-    return;
+    return false;
   }
 
   const response = await fetch("https://api.resend.com/emails", {
@@ -456,7 +473,7 @@ async function sendTransactionalEmail(input: {
       status: response.status,
       body
     }));
-    return;
+    return false;
   }
 
   const body = await response.text().catch(() => "");
@@ -468,6 +485,7 @@ async function sendTransactionalEmail(input: {
     subject: input.subject,
     body
   }));
+  return true;
 }
 
 function readBinding(env: AppBindings["Bindings"], key: keyof AppBindings["Bindings"]) {

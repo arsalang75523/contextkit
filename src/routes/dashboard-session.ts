@@ -5,6 +5,7 @@ import { zValidator } from "@hono/zod-validator";
 import { ApiKeyService } from "@/services/api-key-service";
 import { AccountService } from "@/services/account-service";
 import { GoogleCallbackError, SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
+import { GoogleProofRequired, GoogleWorkspaceError } from "@/services/google-workspace";
 import { accountAccessHref, accountDestination } from "@/lib/account-access";
 import { z } from "zod";
 import { AnalyticsService } from "@/services/analytics-service";
@@ -22,6 +23,11 @@ import type { ConversationMessage, ConversationRequest } from "@/types/api";
 
 export const dashboardSessionRoutes = new Hono<AppBindings>();
 const socialIntent = z.enum(["login", "signup"]).default("login");
+const googleWorkspace = z.enum(["connect", "original"]).optional();
+const googleConfirmation = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{22}$/), answer: z.string().min(1).max(128)
+}).strict();
+const googleProofCookie = "ck_google_workspace";
 const walletChallengeInput = z.object({
   address: z.string().max(42), intent: socialIntent, returnTo: z.string().max(4096).optional()
 }).strict();
@@ -48,11 +54,15 @@ dashboardSessionRoutes.onError((error, c) => {
     return c.json({ error: { code: "secure_storage_required", message: "This service is temporarily unavailable.", requestId: c.get("requestId") } }, 503);
   }
   if (error instanceof GoogleCallbackError) {
+    if (error.cause instanceof GoogleProofRequired) {
+      setAuthCookie(c, googleProofCookie, error.cause.ticket, "Lax");
+      return c.redirect("/dashboard/login?confirmGoogle=1");
+    }
     const target = error.returnTo === accountDestination(error.intent) ? undefined : error.returnTo;
     const href = accountAccessHref(error.intent, target);
     return c.redirect(`${href}${href.includes("?") ? "&" : "?"}authError=${googleCallbackErrorCode(error.cause)}`);
   }
-  if (error instanceof SocialAuthError) {
+  if (error instanceof SocialAuthError || error instanceof GoogleWorkspaceError) {
     return c.json({ error: { code: error.code, message: error.code.replaceAll("_", " "), requestId: c.get("requestId") } }, error.status);
   }
   if (!c.req.path.includes("/dashboard/auth/")) throw error;
@@ -66,6 +76,7 @@ function invalidAuthInput(c: Context<AppBindings>) {
 }
 
 function googleCallbackErrorCode(error: unknown) {
+  if (error instanceof GoogleWorkspaceError) return error.code;
   if (error instanceof SocialAuthError) {
     switch (error.code) {
       case "google_authorization_denied":
@@ -100,8 +111,12 @@ dashboardSessionRoutes.get("/dashboard/auth/google", async (c) => {
   if (limited) return limited;
   const intent = socialIntent.safeParse(c.req.query("intent"));
   if (!intent.success) throw new SocialAuthError("invalid_auth_intent", 400);
+  const workspace = googleWorkspace.safeParse(c.req.query("workspace"));
+  if (!workspace.success || (workspace.data && intent.data !== "login")) return invalidAuthInput(c);
   const returnTo = accountDestination(intent.data, c.req.query("returnTo"));
-  const result = await new SocialAuthService(c.env ?? {}).startGoogle(socialRequestOrigin(c), returnTo, intent.data)
+  const expectedOwner = workspace.data === "connect" ? (await readDashboardSession(c))?.accountId : undefined;
+  if (workspace.data === "connect" && !expectedOwner) return c.redirect(accountAccessHref("login", returnTo));
+  const result = await new SocialAuthService(c.env ?? {}).startGoogle(socialRequestOrigin(c), returnTo, intent.data, { workspace: workspace.data, expectedOwner })
     .catch((error) => { throw new GoogleCallbackError(intent.data, returnTo, error); });
   setAuthCookie(c, `ck_google_auth_${result.state}`, result.browser, "Lax");
   return c.redirect(result.url);
@@ -127,6 +142,24 @@ dashboardSessionRoutes.get("/dashboard/auth/google/callback", async (c) => {
     throw new GoogleCallbackError(result.intent, result.returnTo, error);
   }
   return c.redirect(result.returnTo);
+});
+
+dashboardSessionRoutes.get("/dashboard/auth/google/confirmation", async (c) => {
+  socialRequestOrigin(c);
+  return c.json(await new AccountService(c.env ?? {}).googleWorkspaces().describe(readAuthCookie(c, googleProofCookie)));
+});
+
+// This is enrollment only. It never creates, replaces, or revokes a dashboard session.
+dashboardSessionRoutes.post("/dashboard/auth/google/confirmation", zValidator("json", googleConfirmation, (result, c: Context<AppBindings>) => {
+  if (!result.success) return invalidAuthInput(c);
+}), async (c) => {
+  requireDashboardMutationOrigin(c);
+  const limited = await authActionRateLimit(c, "google-confirmation", 20, 15 * 60);
+  if (limited) return limited;
+  const { id, answer } = c.req.valid("json");
+  const { returnTo } = await new AccountService(c.env ?? {}).googleWorkspaces().confirm(readAuthCookie(c, googleProofCookie), id, answer);
+  setAuthCookie(c, googleProofCookie, "", "Lax", 0);
+  return c.json({ ok: true, returnTo });
 });
 
 dashboardSessionRoutes.post("/dashboard/auth/wallet/challenge", zValidator("json", walletChallengeInput, (result, c: Context<AppBindings>) => {
@@ -313,8 +346,9 @@ dashboardSessionRoutes.get("/dashboard/me", async (c) => {
   if (!accountId) {
     return c.json({ authenticated: false });
   }
-  const account = await new AccountService(c.env ?? {}).get(accountId);
-  return c.json({ authenticated: Boolean(account), account });
+  const accounts = new AccountService(c.env ?? {});
+  const account = await accounts.get(accountId);
+  return c.json({ authenticated: Boolean(account), account, signInOptions: account ? await accounts.googleWorkspaces().methods(account) : undefined });
 });
 
 dashboardSessionRoutes.patch("/dashboard/profile", zValidator("json", profileUpdate), async (c) => {

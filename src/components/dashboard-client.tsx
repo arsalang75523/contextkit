@@ -180,7 +180,7 @@ export function DashboardClient({ view }: { view: View }) {
     const payload = await response.json().catch(() => null) as ApiData | null;
     if (response.status === 401) throw new Error("Your session expired. Sign in again before saving.");
     if (!response.ok || !payload?.ok) throw new Error(apiErrorMessage(payload ?? {}, "Couldn’t save your profile. Please try again."));
-    const updated = parseDashboardSession({ authenticated: true, account: payload.account });
+    const updated = parseDashboardSession({ authenticated: true, account: payload.account, signInOptions: session.signInOptions });
     if (updated.status !== "account" || updated.id !== session.id) throw new Error("Your account session changed. Reload this page before making more edits.");
     sessionRequest.current?.abort();
     setSession((current) => current.status === "account" && current.id === updated.id ? updated : current);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Building2, CalendarDays, KeyRound, LockKeyhole, Mail, Pencil, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { accountIdentity, type DashboardSession } from "@/components/dashboard-identity";
+import { PasswordRecoveryDialog } from "@/components/password-recovery-dialog";
 
 const panel = "ck-surface min-w-0 overflow-hidden";
 const eyebrow = "ck-kicker text-mint";
@@ -76,10 +77,11 @@ export function DashboardProfile({ session, onRetry, onSave }: {
             <h2 id="profile-sign-in" className="mt-1 text-lg font-semibold">Sign-in details</h2>
           </div>
           <dl className="divide-y divide-line px-4 sm:px-5">
-            <ProfileField label="Sign-in method" icon={LockKeyhole}>{identity.method ?? <Missing>Not available</Missing>}</ProfileField>
+            <ProfileField label="Account created with" icon={LockKeyhole}>{identity.method ?? <Missing>Not available</Missing>}</ProfileField>
             {identity.email ? <ProfileField label="Email verification" icon={ShieldCheck}>{identity.verified ? <span className="text-mint">Verified {identity.verified}</span> : <Missing>Not verified</Missing>}</ProfileField> : null}
             {identity.walletAddress ? <ProfileField label="Sign-in wallet" icon={Wallet}><code className="select-all text-[12px] text-mint">{identity.walletAddress}</code></ProfileField> : null}
           </dl>
+          {identity.email && session.signInOptions ? <WorkspaceSignIn email={identity.email} options={session.signInOptions} /> : null}
           <div className="flex flex-wrap gap-2 border-t border-line p-4 sm:px-5">
             <Link href="/dashboard/keys" scroll={false} className={secondaryButton}><KeyRound aria-hidden="true" className="h-4 w-4" /> API keys</Link>
           </div>
@@ -87,6 +89,25 @@ export function DashboardProfile({ session, onRetry, onSave }: {
       </div>
     </div>
   );
+}
+
+function WorkspaceSignIn({ email, options }: { email: string; options: NonNullable<Extract<DashboardSession, { status: "account" }>["signInOptions"]> }) {
+  const [recover, setRecover] = useState(false);
+  const linked = options === "both" || options === "both-with-original";
+  return <div className="space-y-3 border-t border-line p-4 sm:px-5">
+    <p className="text-sm">{linked ? "Google and email are connected to this workspace."
+      : options === "original-linked" ? "You are viewing your original Google workspace. Your email workspace is now the default."
+      : options === "separate" ? "This Google workspace is separate from your email workspace. Confirm your ContextKit password to use the same workspace with either sign-in."
+      : "Use Google and a password for the same workspace."}</p>
+    <div className="flex flex-wrap gap-2">
+      {!linked ? <button type="button" onClick={() => window.location.assign("/api/dashboard/auth/google?workspace=connect&returnTo=%2Fdashboard%2Fprofile")} className={secondaryButton}>
+        {options === "original-linked" ? "Open connected workspace" : options === "separate" ? "Use my email workspace" : options === "google" ? "Connect email sign-in" : "Connect Google"}
+      </button> : null}
+      {linked ? <button type="button" className={secondaryButton} onClick={() => setRecover(true)}>Set or reset password</button> : null}
+      {options === "both-with-original" ? <button type="button" onClick={() => window.location.assign("/api/dashboard/auth/google?workspace=original")} className={secondaryButton}>Open original Google workspace</button> : null}
+    </div>
+    {recover ? <PasswordRecoveryDialog open initialEmail={email} onClose={() => setRecover(false)} /> : null}
+  </div>;
 }
 
 function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof accountIdentity>; onSave: (changes: ProfileChanges) => Promise<void> }) {

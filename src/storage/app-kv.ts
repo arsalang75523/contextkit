@@ -18,17 +18,24 @@ export class AppKV {
   constructor(private readonly kv?: KVNamespace) {}
 
   async withLock<T>(key: string, work: (store: LockedKV) => Promise<T>): Promise<T> {
+    return this.withLocks([key], work);
+  }
+
+  async withLocks<T>(keys: string[], work: (store: LockedKV) => Promise<T>): Promise<T> {
+    const ordered = [...new Set(keys)].sort();
     if (!this.kv && hasDatabaseUrl()) {
       return db().transaction(async (tx) => {
-        // Serialize even the first reservation, when no row exists to lock yet.
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+        // Identity reservations can touch an absent email and subject at the same time.
+        for (const key of ordered) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
         const store = new AppKV();
         store.tx = tx;
         return work(store);
       });
     }
     if (process.env.NODE_ENV === "production") throw new AtomicStorageRequired("atomic_storage_required");
-    return withIncrementLock(key, () => work(this));
+    const acquire = (i: number): Promise<T> => i === ordered.length
+      ? work(this) : withIncrementLock(ordered[i], () => acquire(i + 1));
+    return acquire(0);
   }
 
   async get<T extends StoredValue>(key: string): Promise<T | null> {
