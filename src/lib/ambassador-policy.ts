@@ -171,3 +171,14 @@ export function maySend(c: Control, d: Content, e: PolicyEnvironment, now = Date
     (d.kind === "community" ? observed === "absent" : /^[a-f0-9]{64}$/.test(observed))
   );
 }
+
+export function editorialBlockReason(c: Control, d: Content, e: PolicyEnvironment, now = Date.now()): string | null {
+  if (maySend(c, d, e, now)) return null;
+  if (!externalAllowed(d)) return "This content is not eligible for publication on Moltbook.";
+  if (c.dryRun || e.MOLTBOOK_DRY_RUN !== "false") return "Approval and release are unavailable in dry-run mode.";
+  if (e.MOLTBOOK_ENABLED !== "true") return "The Moltbook integration is off.";
+  if (c.paused) return "External activity is paused.";
+  if (!c.permission) return "Written permission has not been recorded.";
+  if ((c.backoffUntil ?? 0) > now) return "The worker is waiting before it can send again.";
+  return "The agent or target community has not passed the current verification checks.";
+}

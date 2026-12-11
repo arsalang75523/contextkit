@@ -12,6 +12,7 @@ import {
   announcement,
   community,
   compose,
+  editorialBlockReason,
   externalAllowed,
   fingerprint,
   maySend
@@ -131,6 +132,14 @@ test("only curated noncommercial content to precisely reviewed targets can be di
       observed: { mcp: h }
     };
   assert.ok(maySend(c, p, e));
+  assert.equal(editorialBlockReason(c, p, e), null);
+  assert.match(editorialBlockReason({ ...c, paused: true, dryRun: true }, p, {})!, /dry-run/);
+  assert.match(editorialBlockReason(c, announcement, {})!, /not eligible/);
+  assert.match(editorialBlockReason(c, p, { ...e, MOLTBOOK_ENABLED: "false" })!, /is off/);
+  assert.match(editorialBlockReason({ ...c, paused: true }, p, e)!, /paused/);
+  assert.match(editorialBlockReason({ ...c, permission: "" }, p, e)!, /permission/);
+  assert.match(editorialBlockReason({ ...c, heartbeat: "" }, p, e)!, /verification/);
+  assert.match(editorialBlockReason({ ...c, backoffUntil: Date.now() + 60000 }, p, e)!, /waiting/);
   assert.ok(!maySend({ ...c, paused: true }, p, e));
   assert.ok(!maySend({ ...c, claim: "pending_claim" }, p, e));
   assert.ok(!maySend({ ...c, observed: { mcp: "b".repeat(64) } }, p, e));

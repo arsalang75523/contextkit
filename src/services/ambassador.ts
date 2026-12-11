@@ -11,6 +11,7 @@ import {
   announcement,
   community,
   compose,
+  editorialBlockReason,
   externalAllowed,
   fingerprint,
   initialControl,
@@ -55,8 +56,10 @@ export async function prepare() {
 export async function operatorView() {
   await prepare();
   const [row] = await db().select().from(controls).where(eq(controls.id, "primary"));
+  const state = row.data as Control;
+  const editorial = await db().select().from(drafts).orderBy(desc(drafts.created)).limit(100);
   return {
-    control: row.data as Control,
+    control: state,
     deployment: {
       enabled: process.env.MOLTBOOK_ENABLED === "true",
       dryRun: process.env.MOLTBOOK_DRY_RUN !== "false",
@@ -65,7 +68,10 @@ export async function operatorView() {
       provider: process.env.LLM_PROVIDER ?? "templates",
       dailyBudgetUsd: Number(process.env.LLM_DAILY_BUDGET_USD) || 0
     },
-    drafts: await db().select().from(drafts).orderBy(desc(drafts.created)).limit(100),
+    drafts: editorial.map(d => ({
+      ...d,
+      blockReason: editorialBlockReason(state, d.content as Content, process.env)
+    })),
     activity: await db().select().from(events).orderBy(desc(events.at)).limit(60),
     campaigns: await listCampaigns(),
     referrals: await db().select().from(campaignVisits).orderBy(desc(campaignVisits.day)).limit(100)

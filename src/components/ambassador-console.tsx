@@ -253,6 +253,7 @@ export function AmbassadorConsole() {
             </form>
             {s.drafts.map((d) => {
               const v = d.content as Content;
+              const blocked = d.blockReason !== null;
               return (
                 <article key={d.id} className="border-t border-line py-3">
                   <p className="ck-kicker text-cobalt">
@@ -291,14 +292,20 @@ export function AmbassadorConsole() {
                   )}
                   {["draft", "approved", "queued"].includes(d.state) && (
                     <div className="flex flex-wrap gap-2">
+                      {blocked && (
+                        <p id={"decision-note-" + d.id} className="w-full text-sm text-muted-ink">
+                          {d.blockReason || "Approval status is unavailable."}
+                        </p>
+                      )}
                       {(["approve", "release", "reject"] as const).map((a) => (
                         <button
                           className={btn}
                           key={a}
+                          aria-describedby={a !== "reject" && blocked ? "decision-note-" + d.id : undefined}
                           disabled={
                             busy ||
-                            (a === "approve" &&
-                              (d.state !== "draft" || ["campaign", "showcase"].includes(v.kind))) ||
+                            (a !== "reject" && blocked) ||
+                            (a === "approve" && d.state !== "draft") ||
                             (a === "release" && d.state !== "approved")
                           }
                           onClick={() =>
