@@ -710,11 +710,13 @@ curl -X POST https://contextkit.pro/api/webhooks/replay \
 ## Local Development
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 npm run typecheck
 npm run build
 npm run dev
 ```
+
+The install command matches Docker and CI. The optional Cloudflare Pages adapter declares an older Next.js peer range; the lockfile still pins the versions being tested.
 
 Before a release, run the full local verification (API tests, auto-capture,
 CLI tests, workspace type checks, and the production website build):

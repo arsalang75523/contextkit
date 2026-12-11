@@ -31,6 +31,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm ci
+      # Match Docker's lockfile install while the legacy Pages adapter remains optional.
+      - run: npm ci --legacy-peer-deps
       - run: npm run lint
       - run: npm run verify
