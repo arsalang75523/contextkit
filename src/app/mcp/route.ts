@@ -98,7 +98,12 @@ async function handleMcpRequest(request: Request) {
       transportRequestId
     });
     await server.connect(transport);
-    return withRateLimitHeaders(withSecurityHeaders(await transport.handleRequest(request), request, transportRequestId), rateDecision);
+    const response=await transport.handleRequest(request);
+    if(process.env.CONTEXTKIT_BUILDER_WORKER_ENABLED==="true" && record.ownerId && request.method==="POST" && response.ok) {
+      try{const {markBuilderConnection}=await import("@/services/builder-connection");await markBuilderConnection(record.ownerId);}
+      catch{/* Optional entry checks must not interrupt MCP. */}
+    }
+    return withRateLimitHeaders(withSecurityHeaders(response, request, transportRequestId), rateDecision);
   } catch {
     return withRateLimitHeaders(
       jsonError("mcp_request_failed", "ContextKit MCP could not process this request.", 500, request, transportRequestId),

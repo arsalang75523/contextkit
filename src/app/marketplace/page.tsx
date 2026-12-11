@@ -101,7 +101,8 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
           title={<>Proven skills. <span className="text-mint">Ready to clone.</span></>}
           description="Find evidence-backed agent repositories with real tests, portable source, and an immutable version you can inspect before installing."
           telemetry={[{ label: "Listed skills", value: marketplace.totalListings }, { label: "Paid installs", value: marketplace.totalInstalls }, { label: "Categories", value: marketplace.categories.length }]}
-          actions={<Link href="/mcp-guide" className={productLink}>Connect an agent <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}
+          actions={<><Link href="/mcp-guide" className={productLink}>Connect an agent <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+            <Link href="/builders" className={productLink}>Builder challenges</Link></>}
         />
 
           <form action="/marketplace" method="get" className="ck-surface mt-4 grid grid-cols-1 gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:p-4">

@@ -11,7 +11,7 @@ type DashboardAccount = {
 export type DashboardSession =
   | { status: "loading" | "signed-out" | "error" }
   | { status: "api-key"; id?: string }
-  | { status: "account"; id?: string; account: DashboardAccount; signInOptions?: "google" | "email" | "separate" | "original-linked" | "both" | "both-with-original" };
+  | { status: "account"; id?: string; account: DashboardAccount; ambassadorOperator?:boolean; signInOptions?: "google" | "email" | "separate" | "original-linked" | "both" | "both-with-original" };
 
 export type DashboardBrowserKey = { principal: string; key: string };
 
@@ -19,7 +19,7 @@ function field(value: unknown) {
   return typeof value === "string" ? value.trim() || undefined : undefined;
 }
 
-export function parseDashboardSession(payload: { authenticated?: unknown; mode?: unknown; account?: unknown; signInOptions?: unknown }): DashboardSession {
+export function parseDashboardSession(payload: { authenticated?: unknown; mode?: unknown; account?: unknown; signInOptions?: unknown; ambassadorOperator?:unknown }): DashboardSession {
   if (payload.authenticated === false) return { status: "signed-out" };
   if (payload.authenticated !== true) return { status: "error" };
   if (!payload.account || typeof payload.account !== "object") return { status: "error" };
@@ -29,6 +29,7 @@ export function parseDashboardSession(payload: { authenticated?: unknown; mode?:
   const options = payload.signInOptions;
   return {
     status: "account",
+    ...(payload.ambassadorOperator===true?{ambassadorOperator:true}:{}),
     ...((options === "email" || options === "google" || options === "separate" || options === "original-linked" || options === "both" || options === "both-with-original") ? { signInOptions: options } : {}),
     ...(id ? { id } : {}),
     account: {

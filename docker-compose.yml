@@ -22,6 +22,19 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://contextkit:${POSTGRES_PASSWORD:-contextkit_password}@postgres:5432/contextkit
+      CONTEXTKIT_BUILDER_WORKER_ENABLED: ${CONTEXTKIT_BUILDER_WORKER_ENABLED:-true}
+      AMBASSADOR_WORKER_TOKEN: ${AMBASSADOR_WORKER_TOKEN:-}
+      AMBASSADOR_ADMIN_ACCOUNT_IDS: ${AMBASSADOR_ADMIN_ACCOUNT_IDS:-}
+      MOLTBOOK_ENABLED: ${MOLTBOOK_ENABLED:-false}
+      MOLTBOOK_DRY_RUN: ${MOLTBOOK_DRY_RUN:-true}
+      MOLTBOOK_AUTO_PUBLISH: ${MOLTBOOK_AUTO_PUBLISH:-false}
+      MOLTBOOK_HEARTBEAT_INTERVAL: ${MOLTBOOK_HEARTBEAT_INTERVAL:-30}
+      LLM_PROVIDER: ${LLM_PROVIDER:-templates}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-0}
+      AMBASSADOR_LLM_MAX_CALL_USD: ${AMBASSADOR_LLM_MAX_CALL_USD:-0}
+      AMBASSADOR_LLM_PROVIDER_CAP_CONFIRMED: ${AMBASSADOR_LLM_PROVIDER_CAP_CONFIRMED:-false}
+      AMBASSADOR_LLM_KEY: ${AMBASSADOR_LLM_KEY:-}
       CONTEXTKIT_ADMIN_TOKEN: ${CONTEXTKIT_ADMIN_TOKEN}
       CONTEXTKIT_INTERNAL_TOKEN: ${CONTEXTKIT_INTERNAL_TOKEN}
       CONTEXTKIT_WEBHOOK_SECRET: ${CONTEXTKIT_WEBHOOK_SECRET}
@@ -60,6 +73,29 @@ services:
       CONTEXTKIT_MCP_GLOBAL_RATE_LIMIT_PER_MINUTE: ${CONTEXTKIT_MCP_GLOBAL_RATE_LIMIT_PER_MINUTE:-120}
     ports:
       - "3000:3000"
+    networks: [default, community]
+
+  moltbook:
+    profiles: ["moltbook"]
+    build: ./workers/moltbook
+    restart: unless-stopped
+    depends_on: [app]
+    networks: [community]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 32
+    mem_limit: 128m
+    environment:
+      MOLTBOOK_API_KEY: ${MOLTBOOK_API_KEY:-}
+      MOLTBOOK_API_BASE: ${MOLTBOOK_API_BASE:-https://www.moltbook.com/api/v1}
+      MOLTBOOK_ENABLED: ${MOLTBOOK_ENABLED:-false}
+      MOLTBOOK_DRY_RUN: ${MOLTBOOK_DRY_RUN:-true}
+      MOLTBOOK_HEARTBEAT_INTERVAL: ${MOLTBOOK_HEARTBEAT_INTERVAL:-30}
+      AMBASSADOR_WORKER_TOKEN: ${AMBASSADOR_WORKER_TOKEN:-}
+
+networks:
+  community: {}
 
 volumes:
   postgres_data:

@@ -109,7 +109,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-amber/30 bg-amber/10 text-amber"><LayoutGrid aria-hidden="true" className="h-4 w-4" /></span>
             <span><span className="ck-kicker block text-mint">Control panel</span><span className="block font-display text-sm font-bold tracking-tight">Workspace</span></span>
           </div>
-          <DashboardNavigation view={view} />
+          <DashboardNavigation view={view} operator={session.status==="account" && session.ambassadorOperator} />
           <DashboardMenuFooter />
         </aside>
 
@@ -129,7 +129,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
                   <Menu aria-hidden="true" className="h-4 w-4 text-mint" /> Sections <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted-ink group-open:rotate-180" />
                 </summary>
                 <div className="ck-surface absolute left-0 top-full mt-2 max-h-[65dvh] w-56 max-w-[calc(100vw-3rem)] overflow-y-auto">
-                  <DashboardNavigation view={view} onNavigate={(item) => {
+                  <DashboardNavigation view={view} operator={session.status==="account" && session.ambassadorOperator} onNavigate={(item) => {
                     closeSections();
                     focusAfterNavigation.current = item === view ? null : item;
                     if (item === view) scrollRegion.current?.focus({ preventScroll: true });
@@ -197,8 +197,9 @@ function DashboardMenuFooter() {
   </div>;
 }
 
-function DashboardNavigation({ view, onNavigate }: {
+function DashboardNavigation({ view, onNavigate, operator }: {
   view: DashboardViewName;
+  operator?: boolean;
   onNavigate?: (item: DashboardViewName) => void;
 }) {
   return (
@@ -222,6 +223,7 @@ function DashboardNavigation({ view, onNavigate }: {
           </ul>
         </div>
       ))}
+      {operator && <Link href="/dashboard/ambassador" className="ck-tab text-sm">Ambassador operations</Link>}
     </nav>
   );
 }

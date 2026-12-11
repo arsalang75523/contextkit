@@ -8,6 +8,20 @@
       "when": 1780592400000,
       "tag": "0000_initial_contextkit",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796980975837,
+      "tag": "0001_builder_ambassador",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796982732178,
+      "tag": "0002_builder_ledger_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { isAmbassadorOperator } from "@/lib/ambassador-role";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { zValidator } from "@hono/zod-validator";
@@ -385,7 +386,8 @@ dashboardSessionRoutes.get("/dashboard/me", async (c) => {
   }
   const accounts = new AccountService(c.env ?? {});
   const account = await accounts.get(accountId);
-  return c.json({ authenticated: Boolean(account), account, signInOptions: account ? await accounts.googleWorkspaces().methods(account) : undefined });
+  return c.json({ authenticated: Boolean(account), account, ...(account && isAmbassadorOperator(accountId)?{ambassadorOperator:true}:{}),
+    signInOptions: account ? await accounts.googleWorkspaces().methods(account) : undefined });
 });
 
 dashboardSessionRoutes.patch("/dashboard/profile", zValidator("json", profileUpdate), async (c) => {

@@ -1,6 +1,6 @@
 import { readEnv } from "@/lib/env";
 import { log } from "@/lib/logger";
-import { BankrLlmOutputError, readBankrJson } from "@/lib/bankr-response";
+import { BankrLlmOutputError, readBankrJson, type GatewayUsage } from "@/lib/bankr-response";
 import type { ContextEndpoint, ConversationMessage } from "@/types/api";
 import { buildContextPrompt } from "@/prompts/context";
 
@@ -14,6 +14,7 @@ type GenerationOptions = {
   timeoutMs?: number;
   firstAttemptTimeoutMs?: number;
   accept?: (value: JsonObject) => boolean;
+  onUsage?: (usage: GatewayUsage) => void;
 };
 
 const defaultMaxTokens = 2_048;
@@ -116,7 +117,7 @@ export class BankrLlmClient {
           throw await gatewayError(response);
         }
 
-        const output = await readBankrJson(response);
+        const output = await readBankrJson(response, options.onUsage);
         if (signal?.aborted || performance.now() >= cutoff) throw new BankrLlmTimeoutError();
         if (options.accept && !options.accept(output)) throw new BankrLlmOutputError("invalid_output_shape");
         return output;

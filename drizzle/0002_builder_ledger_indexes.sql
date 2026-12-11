@@ -1,0 +1,3 @@
+CREATE INDEX "builder_seller_receipts_idx" ON "kv_store" USING btree ((value->>'sellerId')) WHERE key like 'seller-sale:%';--> statement-breakpoint
+CREATE INDEX "builder_billing_events_idx" ON "kv_store" USING btree ((value->>'requestId')) WHERE key like 'credit-event:%';--> statement-breakpoint
+CREATE INDEX "builder_public_owner_idx" ON "kv_store" USING btree ((value->>'ownerId')) WHERE key like 'experience:%' and value->>'visibility'='public';

@@ -14,6 +14,7 @@ import { tokenRoutes } from "@/routes/tokens";
 import { publicRoutes } from "@/routes/public";
 import { dashboardSessionRoutes } from "@/routes/dashboard-session";
 import { marketplaceRoutes } from "@/routes/marketplace";
+import { ambassadorRoutes } from "@/routes/ambassador";
 import type { AppBindings } from "@/types/bindings";
 
 export const app = new Hono<AppBindings>().basePath("/api");
@@ -34,6 +35,7 @@ app.route("/", healthRoutes);
 app.route("/", publicRoutes);
 app.route("/", dashboardSessionRoutes);
 app.route("/", marketplaceRoutes);
+app.route("/", ambassadorRoutes);
 app.route("/", authRoutes);
 app.route("/", analyticsRoutes);
 app.route("/", tokenRoutes);

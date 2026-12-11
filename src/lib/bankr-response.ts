@@ -13,7 +13,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function readBankrJson(response: Response): Promise<Record<string, unknown>> {
+export type GatewayUsage = { input: number; output: number; costUsd?: number };
+export async function readBankrJson(response: Response, onUsage?: (usage: GatewayUsage) => void): Promise<Record<string, unknown>> {
   let envelope: unknown;
   try {
     envelope = await response.json();
@@ -22,6 +23,13 @@ export async function readBankrJson(response: Response): Promise<Record<string, 
     throw error;
   }
   const choice: unknown = isObject(envelope) && Array.isArray(envelope.choices) ? envelope.choices[0] : undefined;
+  if (onUsage && isObject(envelope) && isObject(envelope.usage)) {
+    const u = envelope.usage, input = u.prompt_tokens, output = u.completion_tokens, cost = u.cost_usd;
+    if (typeof input === "number" && Number.isSafeInteger(input) && input >= 0 &&
+        typeof output === "number" && Number.isSafeInteger(output) && output >= 0) {
+      onUsage({input, output, ...(typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? {costUsd: cost} : {})});
+    }
+  }
   if (!isObject(choice)) throw new BankrLlmOutputError("missing_model_content");
   const message = isObject(choice.message) ? choice.message : undefined;
   if (choice.finish_reason === "content_filter" || message?.refusal) throw new BankrLlmOutputError("model_refused");

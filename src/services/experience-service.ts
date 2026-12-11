@@ -881,7 +881,8 @@ export class ExperienceService {
     amountUsd = skillBuyPriceUsd,
     identityStrength: SkillSaleRecord["identityStrength"] = "declared",
     bankrPayer?: string,
-    authorization?: SaleAuthorization
+    authorization?: SaleAuthorization,
+    billingRequestId?: string
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
     return withPurchaseLock(id, async () => {
@@ -916,6 +917,7 @@ export class ExperienceService {
           amountUsd,
           sellerAmountUsd,
           bankrPayer,
+          billingRequestId,
           createdAt: now,
           identityStrength
         };

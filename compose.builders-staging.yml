@@ -1,0 +1,47 @@
+# Standalone file. Do not combine it with docker-compose.yml.
+name: contextkit-builder-staging
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: contextkit_builder_stage
+      POSTGRES_USER: builder_stage
+      POSTGRES_PASSWORD: ${BUILDER_STAGE_DB_PASSWORD:?Use scripts/builder-staging.sh}
+    volumes:
+      - builder_stage_data:/var/lib/postgresql/data
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "builder_stage", "-d", "contextkit_builder_stage"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3100:3000"
+    networks: [default, storage]
+    environment:
+      DATABASE_URL: postgres://builder_stage:${BUILDER_STAGE_DB_PASSWORD:?Use scripts/builder-staging.sh}@postgres:5432/contextkit_builder_stage
+      CONTEXTKIT_BASE_URL: http://127.0.0.1:3100
+      CONTEXTKIT_BACKEND_URL: http://127.0.0.1:3000
+      CONTEXTKIT_WEBHOOK_SECRET: ${BUILDER_STAGE_WEBHOOK_SECRET:?Use scripts/builder-staging.sh}
+      CONTEXTKIT_BUILDER_WORKER_ENABLED: "true"
+      AMBASSADOR_ADMIN_ACCOUNT_IDS: ${BUILDER_STAGE_OPERATOR_IDS:-}
+      MOLTBOOK_ENABLED: "false"
+      MOLTBOOK_DRY_RUN: "true"
+      MOLTBOOK_AUTO_PUBLISH: "false"
+      LLM_PROVIDER: templates
+      LLM_DAILY_BUDGET_USD: "0"
+      CONTEXTKIT_SETTLEMENT_WORKER_ENABLED: "false"
+      CONTEXTKIT_AUTO_PAYOUTS_ENABLED: "false"
+      CONTEXTKIT_CREDIT_TOPUPS_PAUSED: "true"
+
+networks:
+  storage:
+    internal: true
+volumes:
+  builder_stage_data:

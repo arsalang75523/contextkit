@@ -699,7 +699,8 @@ async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInpu
       amountUsd,
       purchaseIdentityStrength(c),
       hostedPayer,
-      hostedPayer ? c.get("saleAuthorization") : undefined
+      hostedPayer ? c.get("saleAuthorization") : undefined,
+      c.get("payment")?.paymentId ?? c.get("requestId")
     );
   } catch (error) {
     if (error instanceof Error && error.message === "experience_not_found") {

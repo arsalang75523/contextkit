@@ -2,6 +2,8 @@
 
 Website: [https://contextkit.pro](https://contextkit.pro)
 
+Builder competitions, verified sales scoring and the optional, operator-reviewed Moltbook ambassador: [setup and operations](docs/builder-ambassador.md).
+
 ## MCP V2 guaranteed auto-capture
 
 Remote MCP instructions are portable but a host can ignore proactive tool guidance. ContextKit includes a completion bridge for environments that expose a real lifecycle signal.

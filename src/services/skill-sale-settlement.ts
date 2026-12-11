@@ -20,6 +20,8 @@ export type SkillSaleRecord = {
   bankrPayer?: string;
   authorization?: SaleAuthorization;
   settledTxHash?: string;
+  settledAt?: string;
+  billingRequestId?: string;
 };
 
 export const saleSettlementKey = (purchaseId: string) => `skill-sale-settlement:${purchaseId}`;
@@ -151,7 +153,7 @@ export class SkillSaleSettlementService {
       const claim = await tx.insert(kvStore).values({ key: `skill-sale-verified-tx:${txHash}`, value: { purchaseId } })
         .onConflictDoNothing().returning({ key: kvStore.key });
       if (!claim.length) throw new Error("sale_transaction_already_used");
-      const updated = { ...locked, settledTxHash: txHash };
+      const updated = { ...locked, settledTxHash: txHash, settledAt: new Date().toISOString() };
       await tx.update(kvStore).set({ value: updated, updatedAt: new Date() }).where(eq(kvStore.key, index.sellerKey));
       await tx.update(kvStore).set({ value: { sellerKey: index.sellerKey }, updatedAt: new Date() })
         .where(eq(kvStore.key, saleSettlementKey(purchaseId)));
