@@ -76,6 +76,10 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const pendingRef = useRef(false);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const pinSignup = isSignup && !verification;
+  const submitButton = <button type="submit" form="ck-account-entry" className={primaryStyle} disabled={pending}>
+    {pending ? <><LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> Please wait</> : <>{content.submit} <ArrowRight className="h-4 w-4" aria-hidden="true" /></>}
+  </button>;
 
   useEffect(() => {
     if (error || notice) feedbackRef.current?.scrollIntoView({ block: "nearest" });
@@ -168,7 +172,7 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
           <div className="flex items-center gap-2 border-t border-white/10 pt-3 text-sm text-muted-ink"><ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> Wallet sign-in never requests a payment.</div>
         </aside>
 
-        <section className="ck-account-form min-w-0" aria-labelledby="account-access-heading">
+        <section className="ck-account-form min-w-0" data-mode={mode} aria-labelledby="account-access-heading">
           <nav aria-label="Account access" className="ck-rail ck-route-tabs grid grid-cols-3 gap-0.5 p-0.5 text-sm font-semibold">
             {([["login", "Sign in", loginHref], ["signup", "Sign up", signupHref], ["api-key", "API key", accountAccessHref("api-key", returnTo)]] as const).map(([item, label, href]) => (
               <Link key={item} href={href} scroll={false} aria-current={mode === item ? "page" : undefined} className="ck-tab min-w-0 !px-1 text-center text-xs sm:text-sm">{label}</Link>
@@ -200,7 +204,7 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
                 </div>
               </form>
             ) : (
-              <form onSubmit={(event) => void sendForm(event)} aria-busy={pending} className="ck-account-fields grid gap-2.5">
+              <form id="ck-account-entry" onSubmit={(event) => void sendForm(event)} aria-busy={pending} className="ck-account-fields grid gap-2.5">
                 {isSignup ? <div className="grid grid-cols-2 gap-2.5">
                   <Field id="account-name" label="Full name"><input id="account-name" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required className={inputStyle} placeholder="Avery Chen" /></Field>
                   <Field id="account-company" label={<>Company <span className="text-[10px] font-normal text-muted-ink">(optional)</span></>}><input id="account-company" name="company" autoComplete="organization" value={company} onChange={(event) => setCompany(event.target.value)} maxLength={120} className={inputStyle} placeholder="Agent Lab" /></Field>
@@ -212,7 +216,7 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
                     <button type="button" className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-lg text-muted-ink hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint" onClick={() => setRevealed(!revealed)} aria-label={`${revealed ? "Hide" : "Show"} ${isKey ? "API key" : "password"}`}>{revealed ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}</button>
                   </div>
                 </Field>
-                <button type="submit" className={primaryStyle} disabled={pending}>{pending ? <><LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> Please wait</> : <>{content.submit} <ArrowRight className="h-4 w-4" aria-hidden="true" /></>}</button>
+                {!pinSignup ? submitButton : null}
               </form>
             )}
 
@@ -221,7 +225,10 @@ export function AccountAccess({ mode, returnTo, authError, verified = false }: {
               {error ? <p role="alert" className="rounded-lg border border-coral/30 bg-coral/10 p-3 text-sm leading-6 text-coral">{error}</p> : null}
             </div> : null}
           </div>
-          <p className="text-center text-xs leading-4 text-muted-ink">An essential cookie keeps you signed in.</p>
+          <footer className="grid gap-1.5">
+            {pinSignup ? submitButton : null}
+            <p className="text-center text-xs leading-4 text-muted-ink">An essential cookie keeps you signed in.</p>
+          </footer>
         </section>
       </div>
       <PasswordRecoveryDialog open={recoveryOpen} initialEmail={email} onClose={() => setRecoveryOpen(false)} />

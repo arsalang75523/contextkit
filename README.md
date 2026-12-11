@@ -382,11 +382,13 @@ from **Profile > Open original Google workspace**. Linking is not settlement.
 
 **Dashboard > Credits** shows the active owner's spendable API credits and its
 recorded grants, debits and refunds. These are not a USDC wallet or seller
-earnings. For a linked pair with two existing ledgers, select **Compare both
-balances** from the main workspace, sign in to the original Google workspace,
-then select **Show both balances** within five minutes. Each snapshot is dated;
-their sum is informational, not the spendable balance of either API key.
-Comparison does not move credits, replay top-ups or change receipts or keys.
+earnings. For a linked pair with two existing ledgers, choose **Compare both
+balances** from either workspace and verify the linked Google account. Both
+dated snapshots appear automatically back in Credits, in the same dashboard
+session. A refresh can restore the snapshot in that session within five minutes.
+Their sum is informational, not the spendable balance of either API key.
+Only an explicit workspace switch changes the active owner. Comparison does not
+move credits, replay top-ups or change receipts or keys.
 Operators can reconcile both spendable balances against their full grant,
 debit and refund ledgers in one read-only database snapshot:
 

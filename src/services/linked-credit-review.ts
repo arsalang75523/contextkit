@@ -4,9 +4,12 @@ import { AppKV, type LockedKV } from "@/storage/app-kv";
 import { randomSecret, sha256 } from "@/utils/crypto";
 
 type Session = { accountId?: string; apiKeyId?: string; sessionVersion?: number; createdAt: string };
+type Snapshot = { amountUsd: number; asOf: string };
+export type CreditComparisonData = { main: Snapshot; original: Snapshot; combinedUsd: number };
 type Review = {
   main: string; original: string; mainVersion: number; originalVersion: number;
-  units: number; observedAt: number; expires: number;
+  active: string; sessionHash: string; units: number; observedAt: number; expires: number;
+  result?: CreditComparisonData;
 };
 export const creditReviewSeconds = 300;
 export class CreditReviewUnavailable extends Error {}
@@ -25,7 +28,20 @@ async function linkedPair(store: LockedKV, main: string) {
       original !== "acct_" + await sha256("social-v1:google:" + google.identity.subject) ||
       await store.get("google-workspace-owner:" + original) !== main ||
       await store.get("account-email:" + account.email) !== main) throw unavailable();
-  return { main, original, mainVersion: account.sessionVersion ?? 1, originalVersion: google.sessionVersion ?? 1 };
+  return { main, original, mainVersion: account.sessionVersion ?? 1, originalVersion: google.sessionVersion ?? 1,
+    email: account.email, subject: google.identity.subject };
+}
+
+async function currentPair(store: LockedKV, review: Review) {
+  const pair = await linkedPair(store, review.main);
+  if (pair.original !== review.original || pair.mainVersion !== review.mainVersion ||
+      pair.originalVersion !== review.originalVersion) throw unavailable();
+  return pair;
+}
+
+async function reviewKey(ticket: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) throw unavailable();
+  return "linked-credit-review:v2:" + await sha256(ticket);
 }
 
 async function balanceUnits(store: LockedKV, owner: string) {
@@ -40,42 +56,55 @@ async function balanceUnits(store: LockedKV, owner: string) {
 export class LinkedCreditReview {
   constructor(private readonly kv: AppKV) {}
 
-  async start(session: Session | null | undefined) {
-    if (!session?.accountId || session.apiKeyId) throw unavailable();
-    const main = session.accountId;
+  async start(session: Session | null | undefined, sessionId?: string) {
+    if (!session?.accountId || session.apiKeyId || !sessionId) throw unavailable();
+    const active = session.accountId;
     const ticket = randomSecret(32);
-    const key = "linked-credit-review:" + await sha256(ticket);
+    const key = await reviewKey(ticket);
+    const sessionHash = await sha256(sessionId);
     await this.kv.withLock(key, async store => {
-      const pair = await linkedPair(store, main);
-      if ((session.sessionVersion ?? 1) !== pair.mainVersion) throw unavailable();
-      const units = await balanceUnits(store, main);
+      const main = await store.get<string>("google-workspace-owner:" + active) ?? active;
+      const { original, mainVersion, originalVersion } = await linkedPair(store, main);
+      if ((active !== main && active !== original) ||
+          (session.sessionVersion ?? 1) !== (active === main ? mainVersion : originalVersion)) throw unavailable();
+      const units = await balanceUnits(store, active);
       const observedAt = Date.now(), expires = observedAt + creditReviewSeconds * 1000;
-      // Share this explicitly requested snapshot, never ongoing access to the main ledger.
-      await store.set(key, { ...pair, units, observedAt, expires } satisfies Review, new Date(expires));
+      await store.set(key, { main, original, mainVersion, originalVersion, active, sessionHash,
+        units, observedAt, expires } satisfies Review, new Date(expires));
     });
     return ticket;
   }
 
-  async finish(session: Session | null | undefined, ticket: string) {
-    if (!session?.accountId || session.apiKeyId || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) throw unavailable();
-    const key = "linked-credit-review:" + await sha256(ticket);
+  // Only the verified Google OAuth callback can approve this read-only snapshot.
+  async approve(ticket: string, identity: { sub: string; email: string }) {
+    const key = await reviewKey(ticket);
+    await this.kv.withLock(key, async store => {
+      const review = await store.get<Review>(key);
+      if (!review || review.expires <= Date.now() || review.result) throw unavailable();
+      const pair = await currentPair(store, review);
+      if (identity.sub !== pair.subject || identity.email.trim().toLowerCase() !== pair.email) throw unavailable();
+      const fromMain = review.active === pair.main;
+      const otherUnits = await balanceUnits(store, fromMain ? pair.original : pair.main);
+      const total = otherUnits + review.units;
+      if (!Number.isSafeInteger(total)) throw unavailable();
+      const active = { amountUsd: review.units / 1e6, asOf: new Date(review.observedAt).toISOString() };
+      const other = { amountUsd: otherUnits / 1e6, asOf: new Date().toISOString() };
+      const result = { main: fromMain ? active : other, original: fromMain ? other : active, combinedUsd: total / 1e6 };
+      await store.set(key, { ...review, result }, new Date(review.expires));
+    });
+  }
+
+  async finish(session: Session | null | undefined, ticket: string, sessionId?: string) {
+    if (!session?.accountId || session.apiKeyId || !sessionId) throw unavailable();
+    const key = await reviewKey(ticket);
+    const sessionHash = await sha256(sessionId);
     return this.kv.withLock(key, async store => {
       const review = await store.get<Review>(key);
-      const signedIn = Date.parse(session.createdAt);
-      if (!review || review.expires <= Date.now() || session.accountId !== review.original ||
-          !Number.isFinite(signedIn) || signedIn < review.observedAt) throw unavailable();
-      const pair = await linkedPair(store, review.main);
-      if (pair.original !== review.original || pair.originalVersion !== review.originalVersion ||
-          pair.mainVersion !== review.mainVersion || (session.sessionVersion ?? 1) !== pair.originalVersion) throw unavailable();
-      const units = await balanceUnits(store, review.original);
-      const total = units + review.units;
-      if (!Number.isSafeInteger(total)) throw unavailable();
-      await store.delete(key);
-      return {
-        main: { amountUsd: review.units / 1e6, asOf: new Date(review.observedAt).toISOString() },
-        original: { amountUsd: units / 1e6, asOf: new Date().toISOString() },
-        combinedUsd: total / 1e6
-      };
+      if (!review?.result || review.expires <= Date.now() || review.sessionHash !== sessionHash ||
+          session.accountId !== review.active) throw unavailable();
+      const pair = await currentPair(store, review);
+      if ((session.sessionVersion ?? 1) !== (review.active === pair.main ? pair.mainVersion : pair.originalVersion)) throw unavailable();
+      return review.result;
     });
   }
 }

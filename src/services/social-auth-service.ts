@@ -6,14 +6,18 @@ import { readEnv } from "@/lib/env";
 import { AccountService, SocialAccountExistsError, SocialAccountNotFoundError, type SocialAuthIntent, type SocialIdentity } from "@/services/account-service";
 import { accountDestination } from "@/lib/account-access";
 import type { GoogleWorkspaceOptions } from "@/services/google-workspace";
+import { LinkedCreditReview } from "@/services/linked-credit-review";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { randomSecret, sha256 } from "@/utils/crypto";
 
 const ttl = 600;
 const callbackPath = "/api/dashboard/auth/google/callback";
+export const googleBrowserState = /^(?:cr\.)?[A-Za-z0-9_-]{43}$/;
 type Challenge = { origin: string; browserHash: string; expiresAt: number; intent: SocialAuthIntent; returnTo: string };
-type GoogleChallenge = Challenge & { verifier: string; nonce: string } & Pick<GoogleWorkspaceOptions, "workspace" | "expectedOwner">;
+type GoogleOptions = Pick<GoogleWorkspaceOptions, "workspace" | "expectedOwner"> | { creditReviewTicket: string };
+type GoogleChallenge = Challenge & { verifier: string; nonce: string; creditReviewTicket?: string } & Pick<GoogleWorkspaceOptions, "workspace" | "expectedOwner">;
+const reviewReturn = (outcome: "ready" | "cancelled" | "unavailable") => ({ kind: "credit-review" as const, outcome });
 type WalletChallenge = Challenge & { address: Hex; message: string };
 
 export class SocialAuthError extends Error {
@@ -96,11 +100,11 @@ export class SocialAuthService {
     return challenge;
   }
 
-  async startGoogle(requestUrl: string, returnTo?: string, intent: SocialAuthIntent = "login", options: Pick<GoogleWorkspaceOptions, "workspace" | "expectedOwner"> = {}) {
+  async startGoogle(requestUrl: string, returnTo?: string, intent: SocialAuthIntent = "login", options: GoogleOptions = {}) {
     this.requireAtomicStorage();
     const origin = this.origin(requestUrl);
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
-    const state = randomSecret(32);
+    const state = ("creditReviewTicket" in options ? "cr." : "") + randomSecret(32);
     const browser = randomSecret(32);
     const verifier = randomSecret(48);
     const nonce = randomSecret(32);
@@ -120,27 +124,45 @@ export class SocialAuthService {
 
   async finishGoogle(requestUrl: string, state: string, code: string, browser: string, authorizationDenied = false) {
     const denial = authorizationDenied ? new SocialAuthError("google_authorization_denied") : undefined;
-    if (!/^[A-Za-z0-9_-]{32,128}$/.test(state) || !browser) throw denial ?? new SocialAuthError("invalid_challenge");
+    if (!googleBrowserState.test(state)) throw denial ?? new SocialAuthError("invalid_challenge");
     this.requireAtomicStorage();
     const stored = await this.kv.get<GoogleChallenge>(`social-google:${await sha256(state)}`);
-    const challenge = await this.check(stored, requestUrl, browser).catch((error) => {
+    // Never turn a balance comparison (including an old in-flight one) into a sign-in.
+    if (stored?.workspace === "original" && stored.returnTo === "/dashboard/credits?review=linked") return reviewReturn("unavailable");
+    // The prefix only selects a safe failure page when the server-side challenge has expired.
+    if (state.startsWith("cr.") && !stored?.creditReviewTicket) return reviewReturn("unavailable");
+    let challenge: GoogleChallenge;
+    try { challenge = await this.check(stored, requestUrl, browser); }
+    catch (error) {
+      if (stored?.creditReviewTicket) return reviewReturn("unavailable");
       if (denial && error instanceof SocialAuthError && error.code === "invalid_challenge") throw denial;
       throw error;
-    });
+    }
     const intent = challenge.intent ?? "login";
     const returnTo = accountDestination(intent, challenge.returnTo);
     try {
       if (!denial && (!code || code.length > 4096)) throw new SocialAuthError("invalid_challenge");
       await this.consume("google", state);
       if (denial) throw denial;
-      const account = await this.exchangeGoogleCode(challenge, code, intent);
-      return { account, returnTo, intent };
+      const claims = await this.exchangeGoogleCode(challenge, code);
+      if (challenge.creditReviewTicket) {
+        await new LinkedCreditReview(this.kv).approve(challenge.creditReviewTicket, claims);
+        return reviewReturn("ready");
+      }
+      const accounts = new AccountService(this.env);
+      const owner = await accounts.googleWorkspaces().resolve({
+        subject: claims.sub, email: claims.email, name: claims.name
+      }, intent, { workspace: challenge.workspace, expectedOwner: challenge.expectedOwner, returnTo });
+      const account = await accounts.get(owner.id);
+      if (!account) throw new SocialAuthError("social_account_not_found");
+      return { kind: "login" as const, account, returnTo, intent };
     } catch (error) {
+      if (challenge.creditReviewTicket) return reviewReturn(denial ? "cancelled" : "unavailable");
       throw new GoogleCallbackError(intent, returnTo, error);
     }
   }
 
-  private async exchangeGoogleCode(challenge: GoogleChallenge, code: string, intent: SocialAuthIntent) {
+  private async exchangeGoogleCode(challenge: GoogleChallenge, code: string) {
     if (!this.config.googleClientId || !this.config.googleClientSecret) throw new SocialAuthError("google_not_configured", 503);
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", signal: AbortSignal.timeout(10000),
@@ -154,14 +176,7 @@ export class SocialAuthService {
     if (!response.ok) throw new SocialAuthError("google_exchange_failed");
     const tokens = await response.json() as { id_token?: unknown };
     if (typeof tokens.id_token !== "string") throw new SocialAuthError("invalid_google_token");
-    const claims = await verifyGoogleIdToken(tokens.id_token, this.config.googleClientId, challenge.nonce);
-    const accounts = new AccountService(this.env);
-    const owner = await accounts.googleWorkspaces().resolve({
-      subject: claims.sub, email: claims.email, name: claims.name
-    }, intent, { workspace: challenge.workspace, expectedOwner: challenge.expectedOwner, returnTo: challenge.returnTo });
-    const account = await accounts.get(owner.id);
-    if (!account) throw new SocialAuthError("social_account_not_found");
-    return account;
+    return verifyGoogleIdToken(tokens.id_token, this.config.googleClientId, challenge.nonce);
   }
 
   async walletChallenge(requestUrl: string, addressInput: string, browser?: string, intent: SocialAuthIntent = "login", returnTo?: string) {

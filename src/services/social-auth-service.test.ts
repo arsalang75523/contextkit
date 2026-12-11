@@ -10,6 +10,7 @@ import { parseSiweMessage } from "viem/siwe";
 import { SocialAuthService, verifyGoogleIdToken } from "./social-auth-service";
 import { AccountService } from "./account-service";
 import { ApiKeyService } from "./api-key-service";
+import { CreditService } from "./credit-service";
 import { AppKV } from "@/storage/app-kv";
 import { dashboardSessionRoutes } from "@/routes/dashboard-session";
 import { marketplaceRoutes } from "@/routes/marketplace";
@@ -437,6 +438,50 @@ test("both sign-in methods open the seller's recorded pending purchase without c
   const original = await start("original");
   assert.deepEqual(await totals(original.headers.get("set-cookie")!.match(/ck_session=[^; ,]+/)![0]), [0, 0, 0, 0]);
   assert.deepEqual(await kv.get(saleKey), sale);
+
+  await t.test("OAuth balance review returns to Credits without replacing the active dashboard or its seller data", async () => {
+    const credit = new CreditService();
+    await credit.grant({ ownerId: owner.id, amountUsd: 1.7 });
+    await credit.grant({ ownerId: legacy.id, amountUsd: 2 });
+    const balances = async () => [await credit.summary(owner.id), await credit.summary(legacy.id)];
+    const before = await balances();
+    for (const [active, outcome] of [[emailCookie, "ready"], [oldCookie, "ready"], [emailCookie, "cancelled"],
+      [emailCookie, "unavailable"]] as const) {
+      const existingTotals = await totals(active);
+      const begun = await post("credits/linked-review/start", {}, active);
+      assert.equal(begun.status, 200);
+      const url = new URL((await begun.json() as { authorizationUrl: string }).authorizationUrl);
+      const cookies = begun.headers.get("set-cookie")!;
+      const browser = cookies.match(/ck_google_auth_[^=]+=[A-Za-z0-9_-]{43}/)![0];
+      const review = cookies.match(/ck_credit_review=[A-Za-z0-9_-]{43}/)![0];
+      const now = Math.floor(Date.now() / 1000);
+      google.setClaims({ iss: "accounts.google.com", aud: "test-client", email, email_verified: true,
+        sub: outcome === "unavailable" ? "different-account" : "old-google-owner", iat: now, exp: now + 600, nonce: url.searchParams.get("nonce") });
+      // An email/password session is Strict: only the OAuth browser cookie needs to return from Google.
+      const callback = await request("auth/google/callback?state=" + url.searchParams.get("state") +
+        (outcome === "cancelled" ? "&error=access_denied" : "&code=test"), { headers: { Cookie: browser, "cf-connecting-ip": "review-test" } });
+      assert.equal(callback.status, 200);
+      assert.doesNotMatch(callback.headers.get("set-cookie") ?? "", /ck_session=/);
+      assert.match(await callback.text(), new RegExp("url=/dashboard/credits[?]review=" + outcome));
+      const read = () => post("credits/linked-review/finish", {}, active + "; " + review);
+      const result = await read();
+      if (outcome === "ready") {
+        assert.equal(result.status, 200);
+        const saved = await result.json() as { main: { amountUsd: number }; original: { amountUsd: number }; combinedUsd: number };
+        assert.deepEqual([saved.main.amountUsd, saved.original.amountUsd, saved.combinedUsd], [1.7, 2, 3.7]);
+        assert.deepEqual(await (await read()).json(), saved);
+      } else assert.equal(result.status, 409);
+      assert.deepEqual(await totals(active), existingTotals);
+    }
+    assert.deepEqual(await balances(), before);
+    const stale = await request("auth/google?workspace=original&returnTo=" + encodeURIComponent("/dashboard/credits?review=linked"), { headers: { Cookie: emailCookie } });
+    assert.equal(stale.headers.get("location"), "/dashboard/credits?review=unavailable");
+    assert.doesNotMatch(stale.headers.get("set-cookie") ?? "", /ck_session=/);
+    const expired = await request("auth/google/callback?state=cr." + "A".repeat(43), { headers: { "cf-connecting-ip": "review-test" } });
+    assert.equal(expired.status, 200);
+    assert.match(await expired.text(), /url=\/dashboard\/credits\?review=unavailable/);
+    assert.doesNotMatch(expired.headers.get("set-cookie") ?? "", /ck_session=/);
+  });
 });
 
 test("API-key sessions cannot mint keys or inherit owner privilege and track source revocation, including legacy sessions", async () => {

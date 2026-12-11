@@ -26,9 +26,17 @@ test("the dashboard offers only the switch appropriate for the signed-in workspa
   assert.match(main, /workspace=original/);
   const original = view({ ...account, signInOptions: "original-linked" });
   assert.match(original, /Original Google workspace/);
+  assert.match(original, /Compare both balances/);
   assert.match(original, /workspace=connect/);
+  for (const html of [main, original]) {
+    assert.match(html, /Comparing balances does not switch accounts/);
+    assert.doesNotMatch(html, /Show both balances|review=linked/);
+  }
   for (const other of [view({ status: "api-key" }), view({ ...account, signInOptions: "email" }), view({ ...account, signInOptions: "both" })])
     assert.doesNotMatch(other, /workspace=original|workspace=connect|Compare both balances/);
+  assert.match(view({ ...account, signInOptions: "both" }), /no second balance/);
+  const separate = view({ ...account, signInOptions: "separate" });
+  assert.match(separate, /href="\/dashboard\/profile"/); assert.doesNotMatch(separate, /Compare both balances/);
 });
 
 test("combined amounts are labeled separately from each spendable balance", () => {

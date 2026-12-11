@@ -37,14 +37,14 @@ async function pair(tag: string, linked = true) {
       await ws.confirm(e.ticket, id, password);
     }
   }
-  return { main, original };
+  return { main, original, identity: { sub: identity.subject, email } };
 }
 const session = (accountId: string) => ({ accountId, createdAt: new Date().toISOString() });
 const http = (stage: string, cookie: string, origin = base) => dashboardSessionRoutes.request(base + "/dashboard/credits/linked-review/" + stage,
-  { method: "POST", headers: { origin, cookie } });
+  { method: "POST", headers: { origin, cookie } }, { GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret" });
 
 test("the browser compares only two confirmed workspaces; looking does not change spendable credits or history", async () => {
-  const { main, original } = await pair("browser");
+  const { main, original, identity } = await pair("browser");
   await credits.grant({ ownerId: main, amountUsd: 2 });
   await credits.debit({ ownerId: main, amountUsd: 0.30, requestId: "local-example", route: "/example" });
   await credits.grant({ ownerId: original, amountUsd: 2 });
@@ -55,57 +55,71 @@ test("the browser compares only two confirmed workspaces; looking does not chang
   const start = await http("start", signedIn);
   assert.equal(start.status, 200);
   assert.equal(start.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(await start.json(), { ok: true });
+  const { authorizationUrl } = await start.json() as { authorizationUrl: string };
+  assert.equal(new URL(authorizationUrl).origin, "https://accounts.google.com");
+  assert.equal((await http("finish", signedIn)).status, 204);
   const setCookie = start.headers.get("set-cookie")!;
   for (const attr of ["HttpOnly", "SameSite=Strict", "Secure", "Path=/api/dashboard/credits/linked-review"]) assert.ok(setCookie.includes(attr));
-  const ticket = setCookie.split(";")[0];
+  const ticket = setCookie.match(/ck_credit_review=([A-Za-z0-9_-]{43})/)![0];
   assert.equal((await http("finish", signedIn + "; " + ticket)).status, 409);
-  const verified = "ck_session=" + await accounts.createSession(original) + "; " + ticket;
+  await review.approve(ticket.split("=")[1], identity);
+  const verified = signedIn + "; " + ticket;
   const finished = await http("finish", verified);
   assert.equal(finished.status, 200);
   const shown = await finished.json() as { main: { amountUsd: number; asOf: string }; original: { amountUsd: number; asOf: string }; combinedUsd: number };
   assert.deepEqual([shown.main.amountUsd, shown.original.amountUsd, shown.combinedUsd], [1.7, 2, 3.7]);
   assert.ok(Date.parse(shown.original.asOf) >= Date.parse(shown.main.asOf));
-  assert.equal((await http("finish", verified)).status, 409);
+  assert.deepEqual(await (await http("finish", verified)).json(), shown);
+  assert.equal((await http("finish", "ck_session=" + await accounts.createSession(main) + "; " + ticket)).status, 409);
+  assert.equal((await http("finish", "ck_session=" + await accounts.createSession(original) + "; " + ticket)).status, 409);
   assert.deepEqual(await credits.summary(main), mainHistory);
   assert.deepEqual(await credits.summary(original), googleHistory);
 });
 
-test("a matching email, API key, old session, different account or changed link cannot complete a review", async () => {
+test("requires the linked Google identity, the initiating account session and an unchanged binding", async () => {
   const unlinked = await pair("unlinked", false);
-  await assert.rejects(review.start(session(unlinked.main)), /unavailable/);
-  const { main, original } = await pair("proof");
-  await assert.rejects(review.start({ ...session(main), apiKeyId: "local-key" }), /unavailable/);
-  const ticket = await review.start(session(main));
-  await assert.rejects(review.finish(session(unlinked.original), ticket), /unavailable/);
-  await assert.rejects(review.finish({ ...session(original), createdAt: "2000-01-01T00:00:00Z" }, ticket), /unavailable/);
-  await assert.rejects(review.finish({ ...session(original), apiKeyId: "local-key" }, ticket), /unavailable/);
+  await assert.rejects(review.start(session(unlinked.main), "sid"), /unavailable/);
+  const { main, original, identity } = await pair("proof");
+  await assert.rejects(review.start({ ...session(main), apiKeyId: "local-key" }, "sid"), /unavailable/);
+  const ticket = await review.start(session(main), "sid");
+  await assert.rejects(review.approve(ticket, { ...identity, sub: "different" }), /unavailable/);
+  await assert.rejects(review.approve(ticket, { ...identity, email: "different@example.test" }), /unavailable/);
+  await review.approve(ticket, identity);
+  await assert.rejects(review.approve(ticket, identity), /unavailable/);
+  await assert.rejects(review.finish(session(unlinked.original), ticket, "sid"), /unavailable/);
+  await assert.rejects(review.finish(session(main), ticket, "different-session"), /unavailable/);
+  await assert.rejects(review.finish({ ...session(main), apiKeyId: "local-key" }, ticket, "sid"), /unavailable/);
   await kv.set(googleBindingKey(main), { subjectId: original, original: false });
-  await assert.rejects(review.finish(session(original), ticket), /unavailable/);
+  await assert.rejects(review.finish(session(main), ticket, "sid"), /unavailable/);
 });
 
 test("comparison preserves micro-dollar precision, captures only the consented main snapshot and expires", async t => {
-  const { main, original } = await pair("precision");
+  const { main, original, identity } = await pair("precision");
   await credits.grant({ ownerId: main, amountUsd: 0.000001 });
-  const ticket = await review.start(session(main));
+  const ticket = await review.start(session(main), "sid");
   await credits.grant({ ownerId: main, amountUsd: 1 });
-  const result = await review.finish(session(original), ticket);
+  await review.approve(ticket, identity);
+  const result = await review.finish(session(main), ticket, "sid");
   assert.deepEqual([result.main.amountUsd, result.original.amountUsd, result.combinedUsd], [0.000001, 0, 0.000001]);
-  const expiring = await review.start(session(main));
+  const expiring = await review.start(session(original), "other-sid");
+  await review.approve(expiring, identity);
+  const reversed = await review.finish(session(original), expiring, "other-sid");
+  assert.deepEqual([reversed.main.amountUsd, reversed.original.amountUsd], [1.000001, 0]);
   const later = Date.now() + 301000;
   t.mock.method(Date, "now", () => later);
-  await assert.rejects(review.finish(session(original), expiring), /unavailable/);
+  await assert.rejects(review.finish(session(original), expiring, "other-sid"), /unavailable/);
 });
 
 test("invalid balances are unavailable, not zero; changing the password invalidates the consented comparison", async () => {
-  const { main, original } = await pair("changed");
+  const { main, identity } = await pair("changed");
   await kv.set("credit-balance:" + main, "not-a-number");
-  await assert.rejects(review.start(session(main)), /unavailable/);
+  await assert.rejects(review.start(session(main), "sid"), /unavailable/);
   await kv.set("credit-balance:" + main, 0);
-  const ticket = await review.start(session(main));
+  const ticket = await review.start(session(main), "sid");
+  await review.approve(ticket, identity);
   const record = (await kv.get<AccountRecord>("account:" + main))!;
   await kv.set("account:" + main, { ...record, sessionVersion: record.sessionVersion + 1 });
-  await assert.rejects(review.finish(session(original), ticket), /unavailable/);
+  await assert.rejects(review.finish(session(main), ticket, "sid"), /unavailable/);
 });
 
 test("Postgres comparison and the read-only operator report agree without modifying either ledger",
@@ -123,12 +137,13 @@ test("Postgres comparison and the read-only operator report agree without modify
     try {
       await database`CREATE TABLE IF NOT EXISTS kv_store (key text PRIMARY KEY, value jsonb NOT NULL,
         expires_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`;
-      const { main, original } = await pair(crypto.randomUUID());
+      const { main, original, identity } = await pair(crypto.randomUUID());
       await credits.grant({ ownerId: main, amountUsd: 2 });
       await credits.debit({ ownerId: main, amountUsd: 0.59, route: "/example", requestId: "test-debit" });
       await credits.refund({ ownerId: main, amountUsd: 0.29, route: "/example", requestId: "test-refund" });
-      const ticket = await review.start(session(main));
-      const shown = await review.finish(session(original), ticket);
+      const ticket = await review.start(session(main), "pg-session");
+      await review.approve(ticket, identity);
+      const shown = await review.finish(session(main), ticket, "pg-session");
       const [m, g] = await report(main);
       assert.deepEqual(m.slice(1, 5).map(Number), [shown.main.amountUsd, 2, 0.59, 0.29]);
       assert.equal(m[5], "MATCH"); assert.equal(shown.main.amountUsd, 1.7);

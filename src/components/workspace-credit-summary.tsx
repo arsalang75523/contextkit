@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { DashboardSession } from "./dashboard-identity";
-import type { LinkedCreditReview } from "@/services/linked-credit-review";
+import type { CreditComparisonData as Comparison } from "@/services/linked-credit-review";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
 export const creditAmount = (value: unknown) =>
@@ -45,7 +45,6 @@ export function WorkspaceCreditHistory({ events }: { events: unknown }) {
   </section>;
 }
 
-type Comparison = Awaited<ReturnType<LinkedCreditReview["finish"]>>;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object";
 const isSnapshot = (value: unknown): value is Comparison["main"] => isRecord(value) &&
   typeof value.amountUsd === "number" && Number.isFinite(value.amountUsd) && value.amountUsd >= 0 &&
@@ -56,8 +55,10 @@ function isComparison(value: unknown): value is Comparison {
   return Number.isSafeInteger(total) && value.combinedUsd === total / 1e6;
 }
 const creditsPath = "/dashboard/credits";
-const googleCredits = (workspace: "connect" | "original", review = false) =>
-  "/api/dashboard/auth/google?workspace=" + workspace + "&returnTo=" + encodeURIComponent(creditsPath + (review ? "?review=linked" : ""));
+const googleCredits = (workspace: "connect" | "original") =>
+  "/api/dashboard/auth/google?workspace=" + workspace + "&returnTo=" + encodeURIComponent(creditsPath);
+const reviewPath = "/api/dashboard/credits/linked-review/";
+const unavailable = "Comparison unavailable. Try again with the linked Google account within five minutes. Your active workspace has not changed.";
 
 export function CreditComparison({ data }: { data: Comparison }) {
   return <section aria-label="Credit comparison" className="space-y-2 border-t border-line pt-3">
@@ -72,36 +73,62 @@ export function CreditComparison({ data }: { data: Comparison }) {
 }
 
 function LinkedCredits({ original }: { original: boolean }) {
-  const [returned, setReturned] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Comparison>();
-  useEffect(() => { setReturned(new URLSearchParams(window.location.search).get("review") === "linked"); }, []);
+  useEffect(() => {
+    const onBack = (event: PageTransitionEvent) => { if (event.persisted) setBusy(false); };
+    window.addEventListener("pageshow", onBack);
+    return () => window.removeEventListener("pageshow", onBack);
+  }, []);
+  useEffect(() => {
+    const outcome = new URLSearchParams(window.location.search).get("review");
+    if (outcome === "cancelled") { setError("Comparison cancelled. You are still in the same workspace."); return; }
+    if (outcome === "unavailable" || outcome === "linked") { setError(unavailable); return; }
+    const controller = new AbortController();
+    setChecking(true);
+    async function load() {
+      try {
+        const response = await fetch(reviewPath + "finish", { method: "POST", credentials: "same-origin",
+          cache: "no-store", redirect: "error", signal: controller.signal });
+        if (response.status === 204 && outcome !== "ready") return;
+        const data: unknown = response.ok && response.status !== 204 ? await response.json() : null;
+        if (!isComparison(data)) throw new Error();
+        if (!controller.signal.aborted) setResult(data);
+      } catch {
+        if (!controller.signal.aborted) setError(unavailable);
+      } finally { if (!controller.signal.aborted) setChecking(false); }
+    }
+    void load();
+    return () => controller.abort();
+  }, []);
   async function compare() {
     setBusy(true); setError("");
     try {
-      const r = await fetch("/api/dashboard/credits/linked-review/" + (original ? "finish" : "start"), {
+      const r = await fetch(reviewPath + "start", {
         method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error"
       });
       if (!r.ok) throw new Error();
       const data = await r.json();
-      if (!original && isRecord(data) && data.ok === true) { window.location.assign(googleCredits("original", true)); return; }
-      if (!original || !isComparison(data)) throw new Error();
-      setResult(data);
-    } catch { setError("Comparison unavailable. Start again from main workspace credits and sign in with the linked Google account within five minutes."); }
-    finally { setBusy(false); }
+      if (!isRecord(data) || typeof data.authorizationUrl !== "string") throw new Error();
+      const url = new URL(data.authorizationUrl);
+      if (url.origin !== "https://accounts.google.com" || url.username || url.password) throw new Error();
+      window.location.assign(url.href);
+    } catch { setError(unavailable); setBusy(false); }
   }
   return <div className="space-y-3 text-sm">
-    <p>{original ? "Your Google credits are still spendable with this workspace's API keys." : "Your original Google workspace keeps its own credits and API keys."}{" "}
-      <a className="font-medium underline" href={googleCredits(original ? "connect" : "original")}>{original ? "Open main workspace credits" : "Open original Google credits"}</a></p>
-    {(!original || returned) && !result ? <div>
-      <button className="ck-button ck-button--secondary" type="button" disabled={busy} onClick={compare}>
-        {busy ? "Checking..." : original ? "Show both balances" : "Compare both balances"}
-      </button>
-      {!original ? <p className="mt-1 text-xs text-muted-ink">Shares a snapshot of this balance with your original workspace after Google sign-in. No credits move.</p> : null}
-    </div> : null}
-    {error ? <p role="alert">{error}</p> : null}
+    <p>You are in the <strong>{original ? "original Google workspace" : "main email workspace"}</strong>. Comparing balances does not switch accounts or move credits.</p>
     {result ? <CreditComparison data={result} /> : null}
+    <div>
+      <button className="ck-button ck-button--secondary" type="button" disabled={busy || checking} onClick={compare}>
+        {busy ? "Opening Google..." : checking ? "Checking balances..." : result ? "Refresh comparison" : "Compare both balances"}
+      </button>
+      <p className="mt-1 text-xs text-muted-ink">Verify the linked Google account to see both balances here.</p>
+    </div>
+    {error ? <p role="alert">{error}</p> : null}
+    <p className="border-t border-line pt-3"><a className="font-medium underline" href={googleCredits(original ? "connect" : "original")}>
+      {original ? "Switch to main email workspace" : "Switch to original Google workspace"}</a></p>
   </div>;
 }
 
@@ -127,6 +154,7 @@ export function WorkspaceCreditSummary({ session, balance, ownerId, events }: {
     <p className="break-all text-xs text-muted-ink">Owner: <code>{typeof ownerId === "string" ? ownerId : "Not available"}</code></p>
     {session.status === "account" && (options === "both-with-original" || options === "original-linked")
       ? <LinkedCredits key={session.id} original={options === "original-linked"} /> : null}
-    {options === "separate" ? <p className="text-sm">This workspace is not linked to your email workspace. You can connect them in Profile. Signing in does not move credits.</p> : null}
+    {options === "both" ? <p className="text-sm">Google and email open this same workspace and use one credit balance. There is no second balance to compare.</p> : null}
+    {options === "separate" ? <p className="text-sm">These workspaces are not linked. <a href="/dashboard/profile" className="font-medium underline">Connect them in Profile</a> before comparing balances. Signing in does not move credits.</p> : null}
   </section>;
 }

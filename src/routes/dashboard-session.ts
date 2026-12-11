@@ -4,7 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { zValidator } from "@hono/zod-validator";
 import { ApiKeyService } from "@/services/api-key-service";
 import { AccountService } from "@/services/account-service";
-import { GoogleCallbackError, SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
+import { googleBrowserState, GoogleCallbackError, SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
 import { GoogleProofRequired, GoogleWorkspaceError } from "@/services/google-workspace";
 import { creditReviewSeconds, CreditReviewUnavailable, LinkedCreditReview } from "@/services/linked-credit-review";
 import { accountAccessHref, accountDestination } from "@/lib/account-access";
@@ -54,7 +54,7 @@ const verifyTopUpInput = z.object({
 
 dashboardSessionRoutes.onError((error, c) => {
   if (error instanceof CreditReviewUnavailable) {
-    return c.json({ error: { code: "credit_review_unavailable", message: "Start a new comparison from your main email workspace and sign in to the linked original Google workspace." } }, 409);
+    return c.json({ error: { code: "credit_review_unavailable", message: "Start a new comparison in Credits and verify the linked Google account. Your workspace has not changed." } }, 409);
   }
   if (error instanceof AtomicStorageRequired) {
     return c.json({ error: { code: "secure_storage_required", message: "This service is temporarily unavailable.", requestId: c.get("requestId") } }, 503);
@@ -120,6 +120,9 @@ dashboardSessionRoutes.get("/dashboard/auth/google", async (c) => {
   const workspace = googleWorkspace.safeParse(c.req.query("workspace"));
   if (!workspace.success || (workspace.data && intent.data !== "login")) return invalidAuthInput(c);
   const returnTo = accountDestination(intent.data, c.req.query("returnTo"));
+  if (workspace.data === "original" && returnTo === "/dashboard/credits?review=linked") {
+    return c.redirect("/dashboard/credits?review=unavailable");
+  }
   const expectedOwner = workspace.data === "connect" ? (await readDashboardSession(c))?.accountId : undefined;
   if (workspace.data === "connect" && !expectedOwner) return c.redirect(accountAccessHref("login", returnTo));
   const result = await new SocialAuthService(c.env ?? {}).startGoogle(socialRequestOrigin(c), returnTo, intent.data, { workspace: workspace.data, expectedOwner })
@@ -132,12 +135,18 @@ dashboardSessionRoutes.get("/dashboard/auth/google/callback", async (c) => {
   const limited = await authActionRateLimit(c, "google-callback", 30, 15 * 60);
   if (limited) return limited;
   const state = c.req.query("state") ?? "";
-  const cookie = /^[A-Za-z0-9_-]{43}$/.test(state) ? `ck_google_auth_${state}` : undefined;
+  const cookie = googleBrowserState.test(state) ? `ck_google_auth_${state}` : undefined;
   const browser = cookie ? readAuthCookie(c, cookie) : "";
   if (cookie && browser) setAuthCookie(c, cookie, "", "Lax", 0);
   const result = await new SocialAuthService(c.env ?? {}).finishGoogle(
     socialRequestOrigin(c), state, c.req.query("code") ?? "", browser, Boolean(c.req.query("error"))
   );
+  if (result.kind === "credit-review") {
+    // Commit a same-site document before navigating back: the existing session may be SameSite=Strict.
+    const href = "/dashboard/credits?review=" + result.outcome;
+    c.header("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    return c.html(`<!doctype html><html lang="en"><head><title>Back to Credits</title><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=${href}"></head><body><a href="${href}">Continue to your workspace credits</a></body></html>`);
+  }
   try {
     const accounts = new AccountService(c.env ?? {});
     const session = await accounts.createSession(result.account.id);
@@ -224,18 +233,19 @@ for (const stage of ["start", "finish"] as const) {
     const origin = requireDashboardMutationOrigin(c);
     const session = await readDashboardSession(c);
     if (!session?.accountId || session.apiKeyId) return c.json({ error: { code: "account_login_required" } }, 401);
+    if (stage === "finish" && !readAuthCookie(c, creditReviewCookie)) return c.body(null, 204);
     const limited = await authActionRateLimit(c, "credit-review-" + stage, 20, 300);
     if (limited) return limited;
     const review = new LinkedCreditReview(new AppKV((c.env ?? {}).CONTEXTKIT_KV));
-    const setTicket = (ticket: string, ttl: number) => c.header("Set-Cookie",
-      `${creditReviewCookie}=${ticket}; HttpOnly; SameSite=Strict; Path=/api${creditReviewPath}; Max-Age=${ttl}${origin.startsWith("https:") ? "; Secure" : ""}`, { append: true });
     if (stage === "start") {
-      setTicket(await review.start(session), creditReviewSeconds);
-      return c.json({ ok: true });
+      const ticket = await review.start(session, readSessionId(c));
+      const auth = await new SocialAuthService(c.env ?? {}).startGoogle(origin, "/dashboard/credits", "login", { creditReviewTicket: ticket });
+      setAuthCookie(c, `ck_google_auth_${auth.state}`, auth.browser, "Lax", creditReviewSeconds);
+      c.header("Set-Cookie",
+        `${creditReviewCookie}=${ticket}; HttpOnly; SameSite=Strict; Path=/api${creditReviewPath}; Max-Age=${creditReviewSeconds}${origin.startsWith("https:") ? "; Secure" : ""}`, { append: true });
+      return c.json({ authorizationUrl: auth.url });
     }
-    const result = await review.finish(session, readAuthCookie(c, creditReviewCookie));
-    setTicket("", 0);
-    return c.json(result);
+    return c.json(await review.finish(session, readAuthCookie(c, creditReviewCookie), readSessionId(c)));
   });
 }
 
