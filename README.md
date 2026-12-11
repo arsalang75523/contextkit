@@ -1,6 +1,25 @@
 # ContextKit
 
-Website: [https://contextkit.pro](https://contextkit.pro)
+[![CI](https://github.com/arsalang75523/contextkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arsalang75523/contextkit/actions/workflows/ci.yml)
+
+Durable memory, context compression, and verified skill repositories for AI agents.
+
+[Website](https://contextkit.pro) · [Docs](https://contextkit.pro/docs) · [Marketplace](https://contextkit.pro/marketplace)
+
+## Quickstart
+
+```bash
+npm install @basedchef/contextkit
+```
+
+Create an API key in the [dashboard](https://contextkit.pro/dashboard) and set `CONTEXTKIT_API_KEY` in your local environment. Save this as `quickstart.mjs` and run `node quickstart.mjs` to estimate tokens without spending credits:
+
+```js
+import { ContextKit } from "@basedchef/contextkit";
+const client = new ContextKit({ apiKey: process.env.CONTEXTKIT_API_KEY });
+const estimate = await client.estimateTokens({ input: "Keep the goal and next action." });
+console.log(estimate.inputTokens);
+```
 
 ## MCP V2 guaranteed auto-capture
 
@@ -20,10 +39,6 @@ The VS Code-compatible extension for VS Code, Cursor, Windsurf, and VSCodium is 
 npm run extension:package
 code --install-extension extensions/contextkit-autocapture/contextkit-autocapture-0.1.2.vsix
 ```
-
-ContextKit is a memory layer and versioned Verified Skill Repository for autonomous AI agents.
-
-Website: https://contextkit.pro
 
 It turns long conversations, project notes, and operational history into compact continuation state that another agent can safely pick up later. The focus is not pretty summaries. The focus is preserving goals, blockers, constraints, decisions, next actions, durable preferences, and handoff state with fewer tokens.
 
@@ -695,11 +710,13 @@ curl -X POST https://contextkit.pro/api/webhooks/replay \
 ## Local Development
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 npm run typecheck
 npm run build
 npm run dev
 ```
+
+The install command matches Docker and CI. The optional Cloudflare Pages adapter declares an older Next.js peer range; the lockfile still pins the versions being tested.
 
 Before a release, run the full local verification (API tests, auto-capture,
 CLI tests, workspace type checks, and the production website build):
