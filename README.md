@@ -447,6 +447,14 @@ If TLS terminates at a reverse proxy, preserve the public `Host` header and
 forward `X-Forwarded-Proto: https` to Next.js. The hostname must match
 `CONTEXTKIT_BASE_URL`.
 
+For contextkit.pro, forward both public hostnames to the app with their original
+`Host`. Page GET/HEAD requests on `www.contextkit.pro` redirect to the same path
+and query on `https://contextkit.pro` before login. Do not configure a blanket
+redirect for API, MCP, OAuth, or payment requests. Point connectors directly at
+`https://contextkit.pro/mcp`; dashboard sessions are not copied between hosts.
+After deployment, `curl -sSI https://www.contextkit.pro/dashboard/credits` should
+return 308 with `Location: https://contextkit.pro/dashboard/credits`.
+
 Outbound webhooks require exact trusted HTTPS hostnames in
 `CONTEXTKIT_WEBHOOK_ALLOWED_HOSTS` (comma-separated, no wildcards). Leave the
 list empty to disable outbound delivery. Allow only destinations you control;
