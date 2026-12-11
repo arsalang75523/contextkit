@@ -4,6 +4,7 @@ import { Check, ExternalLink, LoaderCircle, LogOut, ShieldCheck, Wallet } from "
 import { useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useConnect, useConnection, useDisconnect, useSignMessage } from "wagmi";
+import { PayoutConfirmationButton } from "@/components/payout-confirmation-button";
 import { WalletProvider } from "@/components/wallet-provider";
 import { positiveUsdcMicros, usdcQuantum } from "@/lib/pricing";
 
@@ -142,8 +143,6 @@ function SellerPayoutPanelInner({
       setError(`Enter a positive amount up to ${formatAmount(claimable)} USDC, using at most six decimal places.`);
       return;
     }
-    if (!window.confirm(`Request ${formatAmount(amountUsd)} USDC on Base to ${verifiedAddress}?`)) return;
-
     setError("");
     setMessage("");
     setPhase("requesting");
@@ -269,15 +268,16 @@ function SellerPayoutPanelInner({
               Receiver: <span className="block font-mono text-white/80">{verifiedAddress}</span>
             </p>
             {automatic && <p className="mt-2 text-xs leading-5 text-muted-ink">Only confirmed sales are claimable. {payout.maximumPayoutUsd === 0 ? "Automatic payouts are temporarily unavailable." : `Limit per claim: ${formatAmount(payout.maximumPayoutUsd ?? claimable)} USDC.`}</p>}
-            <button
-              type="button"
+            <PayoutConfirmationButton
               disabled={busy || !validAmount}
-              onClick={() => void requestPayout()}
+              amountUsd={amountUsd}
+              destination={verifiedAddress}
+              onConfirm={requestPayout}
               className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
             >
               {phase === "requesting" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Check className="h-4 w-4 shrink-0" />}
               {automatic ? "Claim USDC" : "Request USDC payout"}
-            </button>
+            </PayoutConfirmationButton>
           </div>
         ) : null}
         {connectError ? <p role="alert" className="mt-3 text-sm text-coral">{errorMessage(connectError)}</p> : null}
