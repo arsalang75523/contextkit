@@ -25,6 +25,9 @@ function memoryNamespace() {
     async put(key: string, value: string) {
       values.set(key, value);
     },
+    async delete(key: string) {
+      values.delete(key);
+    },
     async list(options?: { prefix?: string }) {
       const prefix = options?.prefix ?? "";
       return {
@@ -187,6 +190,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
     }
     assert.equal(compiled.experience.visibility, "private");
     const skillId = compiled.experience.id;
+    assert.equal(await service.publicShareCard(skillId), null);
     assert.match(skillId ?? "", /^exp_[a-f0-9]{24}$/);
 
     await assert.rejects(
@@ -433,6 +437,11 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(publishResponse.status, 201);
   const published = await publishResponse.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
   assert.equal(published.experience.repository?.validation.publishEligible, true);
+  const card = await service.publicShareCard(skillId);
+  assert.ok(card);
+  const listing = (await service.publicListing(skillId))!;
+  assert.deepEqual(card, { name: listing.name, description: listing.description, category: listing.category,
+    version: listing.version, priceUsd: listing.priceUsd, validationScore: listing.validationScore, testCount: listing.testCount });
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 200);
 
   const inspected = await service.search({
@@ -530,6 +539,10 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const inventory = await library.json() as Awaited<ReturnType<ExperienceService["buyerLibrary"]>>;
   assert.equal(inventory.count, 1);
   assert.equal(inventory.results[0]?.skill.id, skillId);
+  assert.equal(paid.listings[0].shareable, true);
+  await service.updateListing(skillId, seller.id, "delist");
+  assert.equal(await service.publicShareCard(skillId), null);
+  assert.equal((await service.sellerDashboard(seller.id)).listings[0].shareable, false);
 });
 
 test("seller totals include older purchases beyond the recent receipts and preserve legacy sales", async () => {

@@ -12,6 +12,8 @@ import { DashboardDetails } from "@/components/dashboard-details";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
 import { SellerPurchaseCounts } from "@/components/seller-purchase-counts";
+import { SkillShareButton } from "@/components/skill-share-button";
+import { WorkspaceCreditHistory, WorkspaceCreditSummary } from "@/components/workspace-credit-summary";
 import { WalletCreditCheckout, type CreditInvoicePayload, type PrepareCreditInvoice } from "@/components/wallet-credit-checkout";
 import { WalletProvider } from "@/components/wallet-provider";
 import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
@@ -407,7 +409,7 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
             view={view}
             data={data}
             webhookView={webhookView}
-            owner={owner}
+            session={session}
             topUpAmount={topUpAmount}
             setTopUpAmount={setTopUpAmount}
             onCreateTopUpInvoice={createTopUpInvoice}
@@ -576,7 +578,7 @@ function DashboardView({
   view,
   data,
   webhookView,
-  owner,
+  session,
   topUpAmount,
   setTopUpAmount,
   onCreateTopUpInvoice,
@@ -586,7 +588,7 @@ function DashboardView({
   view: View;
   data: ApiData;
   webhookView: WebhookView;
-  owner: boolean;
+  session: DashboardSession;
   topUpAmount: string;
   setTopUpAmount: (value: string) => void;
   onCreateTopUpInvoice: PrepareCreditInvoice;
@@ -599,10 +601,13 @@ function DashboardView({
   if (view === "usage") return <UsageData data={data} />;
   if (view === "payments") return <PaymentsData data={data} />;
   if (view === "credits") {
+    if (session.status === "account" && (!session.id || data.ownerId !== session.id)) {
+      return <p role="status">This credit report is not for the active workspace. Reload the page before using it.</p>;
+    }
     return (
       <CreditsData
         data={data}
-        owner={owner}
+        session={session}
         topUpAmount={topUpAmount}
         setTopUpAmount={setTopUpAmount}
         onCreateTopUpInvoice={onCreateTopUpInvoice}
@@ -781,6 +786,8 @@ function ListingControl({
             <Link href={`/marketplace/${id}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line px-2.5 text-xs text-muted-ink transition hover:text-white">
               View <ArrowUpRight className="h-3 w-3" />
             </Link>
+            {publicListing && listing.shareable === true ? <SkillShareButton compact id={id} name={String(listing.name)}
+              version={String(listing.version)} updatedAt={String(listing.updatedAt)} /> : null}
           </div>
         </div>
       </div>
@@ -1012,27 +1019,23 @@ function PaymentsData({ data }: { data: ApiData }) {
 
 function CreditsData({
   data,
-  owner,
+  session,
   topUpAmount,
   setTopUpAmount,
   onCreateTopUpInvoice,
   onVerifyTopUpInvoice
 }: {
   data: ApiData;
-  owner: boolean;
+  session: DashboardSession;
   topUpAmount: string;
   setTopUpAmount: (value: string) => void;
   onCreateTopUpInvoice: PrepareCreditInvoice;
   onVerifyTopUpInvoice: (invoiceId: string, txHash: string) => Promise<void>;
 }) {
-  const events = Array.isArray(data.events) ? data.events as Array<Record<string, unknown>> : [];
+  const owner = session.status === "account";
   return (
     <section className="rounded-md border border-line bg-white/[0.035] p-3 sm:p-5">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
-        <Metric label="API credit balance" value={`$${Number(data.balanceUsd ?? 0).toFixed(3)}`} />
-        <Metric label="Owner" value={String(data.ownerId ?? "unknown")} />
-        <Metric label="SDK mode" value="API key credits" />
-      </div>
+      <WorkspaceCreditSummary session={session} balance={data.balanceUsd} ownerId={data.ownerId} events={data.events} />
       <div className="mt-5 rounded-md border border-aqua/25 bg-aqua/10 p-4 text-sm leading-6 text-muted-ink">
         SDK and MCP users can run core memory tools plus the {formatPrice(skillCompilePriceUsd)} evidence-gated Skill compiler when this balance covers the endpoint price. Public skill listing still requires explicit approval; buyers use the {formatPrice(skillBuyPriceUsd)} install lane. Insufficient balance returns the normal x402 payment challenge.
       </div>
@@ -1043,20 +1046,7 @@ function CreditsData({
       ) : (
         <p className="mt-5 flex items-center gap-2 text-sm text-white/70"><LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0 text-mint" /> An account session is required to add credits.</p>
       )}
-      <div className="mt-5 grid gap-3">
-        {events.slice(0, 10).map((event) => (
-          <div key={String(event.id)} className="rounded border border-line bg-ink/70 p-3 text-sm [overflow-wrap:anywhere]">
-            <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-              <span className="font-mono text-mint">{String(event.type ?? "credit")}</span>
-              <span className="text-muted-ink">{String(event.createdAt ?? "")}</span>
-            </div>
-            <p className="mt-2 text-muted-ink">
-              amount ${String(event.amountUsd ?? 0)} · balance ${String(event.balanceAfterUsd ?? 0)} · {String(event.route ?? event.note ?? "")}
-            </p>
-          </div>
-        ))}
-        {!events.length ? <p className="text-sm text-muted-ink">No credit events yet.{owner ? " Connect a wallet above to fund SDK and MCP calls with Base USDC." : ""}</p> : null}
-      </div>
+      <div className="mt-5"><WorkspaceCreditHistory key={String(data.ownerId)} events={data.events} /></div>
     </section>
   );
 }

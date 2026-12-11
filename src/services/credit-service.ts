@@ -1,5 +1,6 @@
 import { AppKV } from "@/storage/app-kv";
 import { and, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, hasDatabaseUrl } from "@/db/client";
 import { kvStore } from "@/db/schema";
 import type { AppBindings } from "@/types/bindings";
@@ -57,6 +58,26 @@ export class CreditService {
   }
 
   async summary(ownerId: string) {
+    if (!this.env.CONTEXTKIT_KV && hasDatabaseUrl()) {
+      // Keep the balance and the indexed events at the same instant even during a refund.
+      return db().transaction(async tx => {
+        const [balance] = await tx.select({ value: kvStore.value }).from(kvStore)
+          .where(and(eq(kvStore.key, balanceKey(ownerId)), sql`(${kvStore.expiresAt} IS NULL OR ${kvStore.expiresAt} > now())`));
+        if (balance && (typeof balance.value !== "number" || !Number.isFinite(balance.value) || balance.value < 0))
+          throw new Error("credit_balance_unavailable");
+        const event = alias(kvStore, "credit_event");
+        const rows = await tx.select({ value: event.value }).from(kvStore)
+          .innerJoin(event, sql`${event.key} = 'credit-event:' || (${kvStore.value}->>'id')`)
+          .where(sql`starts_with(${kvStore.key}, ${"credit-event-index:" + ownerId + ":"})
+            AND ${event.value}->>'ownerId' = ${ownerId}
+            AND ${kvStore.key} = ${"credit-event-index:" + ownerId + ":"} || (${kvStore.value}->>'id')
+            AND ${event.value}->>'id' = ${kvStore.value}->>'id'
+            AND (${kvStore.expiresAt} IS NULL OR ${kvStore.expiresAt} > now())
+            AND (${event.expiresAt} IS NULL OR ${event.expiresAt} > now())`)
+          .orderBy(sql`${event.value}->>'createdAt' DESC, ${event.key} DESC`);
+        return { ownerId, balanceUsd: Number(balance?.value ?? 0), events: rows.map(row => row.value as CreditEvent) };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    }
     return {
       ownerId,
       balanceUsd: await this.balance(ownerId),
@@ -111,7 +132,7 @@ export class CreditService {
     const index = await this.kv.getMany<{ id: string }>(`credit-event-index:${ownerId}:`);
     const events = await Promise.all(index.map((item) => this.kv.get<CreditEvent>(`credit-event:${item.id}`)));
     return events
-      .filter((event): event is CreditEvent => Boolean(event))
+      .filter((event): event is CreditEvent => event?.ownerId === ownerId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 

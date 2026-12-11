@@ -66,6 +66,7 @@ authRoutes.get("/auth/my-keys", async (c) => {
 });
 
 authRoutes.get("/auth/credits", async (c) => {
+  c.header("Cache-Control", "private, no-store");
   const session = await readDashboardSession(c);
   if (session?.accountId) {
     return c.json(await new CreditService(c.env ?? {}).summary(session.accountId));

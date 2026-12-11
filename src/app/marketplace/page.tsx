@@ -12,6 +12,7 @@ import {
   TrendingUp
 } from "lucide-react";
 import { ProductHero, productLink } from "@/components/product-surface";
+import { SkillShareButton } from "@/components/skill-share-button";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 import { site } from "@/lib/site";
 import { websiteCard } from "@/lib/social-card";
@@ -201,17 +202,16 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
   const repository = skill.repositoryFiles > 0 ? `${skill.repositoryFiles} files` : "Manifest only";
 
   return (
-    <Link
-      href={`/marketplace/${skill.id}`}
-      className="group grid grid-cols-1 gap-3 px-4 py-4 transition [overflow-wrap:anywhere] hover:bg-white/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mint/60 sm:px-5 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_7rem] lg:items-center lg:gap-0"
-    >
+    <article className="group relative isolate grid grid-cols-1 gap-3 px-4 py-4 transition [overflow-wrap:anywhere] hover:bg-white/[0.035] sm:px-5 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_7rem] lg:items-center lg:gap-0">
       <div className="flex min-w-0 gap-3 lg:pr-7">
         <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-ink/65 font-mono text-[10px] text-muted-ink transition group-hover:border-mint/30 group-hover:text-mint">
           {String(skill.rank).padStart(2, "0")}
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 text-base font-semibold tracking-[-0.02em] text-white/88 transition group-hover:text-white">{skill.name}</h2>
+            <h2 className="min-w-0 text-base font-semibold tracking-[-0.02em] text-white/88 transition group-hover:text-white">
+              <Link href={`/marketplace/${encodeURIComponent(skill.id)}`} className="after:absolute after:inset-0 focus-visible:underline">{skill.name}</Link>
+            </h2>
             <span className="min-w-0 rounded-md border border-mint/18 bg-mint/[0.06] px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-mint">
               {formatCategory(skill.category)}
             </span>
@@ -241,14 +241,15 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
         <DenseMetric icon={<Star className="h-3.5 w-3.5" />} value={rating} label={skill.reviewCount ? `${skill.reviewCount} ${skill.reviewCount === 1 ? "review" : "reviews"}` : "buyer rating"} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 lg:block lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 lg:text-right">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 lg:flex-col lg:items-end lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 lg:text-right">
         <span className="font-mono text-[10px] uppercase tracking-[0.13em] text-muted-ink lg:block">x402 price</span>
         <span className="flex min-w-0 items-center gap-2 font-mono text-sm font-semibold text-mint lg:mt-1 lg:justify-end">
           ${skill.priceUsd.toFixed(2)}
           <ArrowRight className="h-3.5 w-3.5 shrink-0 transition group-hover:translate-x-1" />
         </span>
+        <SkillShareButton id={skill.id} name={skill.name} version={skill.version} updatedAt={skill.updatedAt} compact />
       </div>
-    </Link>
+    </article>
   );
 }
 

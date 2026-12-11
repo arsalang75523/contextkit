@@ -17,6 +17,8 @@ import {
   Users
 } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
+import { SkillShareButton } from "@/components/skill-share-button";
+import { skillShareImage } from "@/lib/skill-sharing";
 import { SkillReviewForm } from "@/components/skill-review-form";
 import { marketplaceSkillSeo, safeJsonLd } from "@/lib/marketplace-seo";
 import { site } from "@/lib/site";
@@ -33,6 +35,7 @@ export async function generateMetadata({ params }: SkillPageProps): Promise<Meta
   const listing = await new ExperienceService().publicListing(skillId);
   if (!listing) return { title: "Skill not found | ContextKit", robots: { index: false, follow: false } };
   const seo = marketplaceSkillSeo(listing);
+  const image = skillShareImage(listing);
   return {
     title: seo.title,
     description: seo.description,
@@ -49,13 +52,17 @@ export async function generateMetadata({ params }: SkillPageProps): Promise<Meta
       url: seo.canonical,
       type: "article",
       siteName: site.name,
-      images: [{ url: `${site.url}/social-card-v7.jpg?skill=${encodeURIComponent(listing.id)}`, width: 1200, height: 630, alt: `${seo.name} verified agent skill` }]
+      images: [image]
     },
     twitter: {
       card: "summary_large_image",
       title: `${seo.name} | Verified Agent Skill`,
       description: seo.description,
-      images: [{ url: `${site.url}/social-card-v7.jpg?skill=${encodeURIComponent(listing.id)}`, alt: `${seo.name} verified agent skill` }]
+      images: [image]
+    },
+    other: {
+      "twitter:image:src": image.url, "twitter:image:type": image.type,
+      "twitter:image:width": String(image.width), "twitter:image:height": String(image.height)
     }
   };
 }
@@ -100,6 +107,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
         description: listing.description,
         applicationCategory: listing.category,
         softwareVersion: listing.version,
+        image: skillShareImage(listing).url,
         operatingSystem: listing.compatibility.join(", "),
         author: { "@type": "Person", name: listing.seller.name },
         offers: {
@@ -135,9 +143,12 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
           <span aria-hidden="true">/</span>
           <span aria-current="page" className="line-clamp-2 min-w-0 flex-1 text-white/75">{seo.name}</span>
         </nav>
-        <Link href="/marketplace" className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-cobalt hover:underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-cobalt/60">
-          <ArrowLeft className="h-4 w-4" /> Back to marketplace
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href="/marketplace" className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-cobalt hover:underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-cobalt/60">
+            <ArrowLeft className="h-4 w-4" /> Back to marketplace
+          </Link>
+          <SkillShareButton id={listing.id} name={listing.name} version={listing.version} updatedAt={listing.updatedAt} />
+        </div>
 
         <section className="ck-heading-frame mt-3 overflow-hidden sm:mt-5">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -280,11 +291,12 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
             </div>
             <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
               {related.map((item) => (
-                <Link key={item.id} href={`/marketplace/${item.id}`} className="min-w-0 rounded-xl border border-line bg-white/[0.025] p-4 transition hover:border-mint/35 hover:bg-mint/[0.04] focus-visible:ring-2 focus-visible:ring-mint/60">
+                <article key={item.id} className="relative isolate min-w-0 rounded-xl border border-line bg-white/[0.025] p-4 transition hover:border-mint/35 hover:bg-mint/[0.04]">
                   <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-mint">{item.testCount} tests · {item.validationScore}/100</p>
-                  <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-white">{item.name}</h3>
+                  <h3 className="mt-3 text-sm font-semibold text-white"><Link href={`/marketplace/${encodeURIComponent(item.id)}`} className="after:absolute after:inset-0 focus-visible:underline">{item.name}</Link></h3>
                   <p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-ink">{item.description}</p>
-                </Link>
+                  <div className="mt-3"><SkillShareButton id={item.id} name={item.name} version={item.version} updatedAt={item.updatedAt} compact /></div>
+                </article>
               ))}
             </div>
           </section>

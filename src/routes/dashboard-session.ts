@@ -6,6 +6,7 @@ import { ApiKeyService } from "@/services/api-key-service";
 import { AccountService } from "@/services/account-service";
 import { GoogleCallbackError, SocialAuthError, SocialAuthService } from "@/services/social-auth-service";
 import { GoogleProofRequired, GoogleWorkspaceError } from "@/services/google-workspace";
+import { creditReviewSeconds, CreditReviewUnavailable, LinkedCreditReview } from "@/services/linked-credit-review";
 import { accountAccessHref, accountDestination } from "@/lib/account-access";
 import { z } from "zod";
 import { AnalyticsService } from "@/services/analytics-service";
@@ -28,6 +29,8 @@ const googleConfirmation = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{22}$/), answer: z.string().min(1).max(128)
 }).strict();
 const googleProofCookie = "ck_google_workspace";
+const creditReviewPath = "/dashboard/credits/linked-review";
+const creditReviewCookie = "ck_credit_review";
 const walletChallengeInput = z.object({
   address: z.string().max(42), intent: socialIntent, returnTo: z.string().max(4096).optional()
 }).strict();
@@ -50,6 +53,9 @@ const verifyTopUpInput = z.object({
 }).strict();
 
 dashboardSessionRoutes.onError((error, c) => {
+  if (error instanceof CreditReviewUnavailable) {
+    return c.json({ error: { code: "credit_review_unavailable", message: "Start a new comparison from your main email workspace and sign in to the linked original Google workspace." } }, 409);
+  }
   if (error instanceof AtomicStorageRequired) {
     return c.json({ error: { code: "secure_storage_required", message: "This service is temporarily unavailable.", requestId: c.get("requestId") } }, 503);
   }
@@ -210,6 +216,27 @@ function requireDashboardMutationOrigin(c: Context<AppBindings>) {
     throw new SocialAuthError("invalid_auth_origin", 403);
   }
   return origin;
+}
+
+for (const stage of ["start", "finish"] as const) {
+  dashboardSessionRoutes.post(creditReviewPath + "/" + stage, async c => {
+    c.header("Cache-Control", "private, no-store");
+    const origin = requireDashboardMutationOrigin(c);
+    const session = await readDashboardSession(c);
+    if (!session?.accountId || session.apiKeyId) return c.json({ error: { code: "account_login_required" } }, 401);
+    const limited = await authActionRateLimit(c, "credit-review-" + stage, 20, 300);
+    if (limited) return limited;
+    const review = new LinkedCreditReview(new AppKV((c.env ?? {}).CONTEXTKIT_KV));
+    const setTicket = (ticket: string, ttl: number) => c.header("Set-Cookie",
+      `${creditReviewCookie}=${ticket}; HttpOnly; SameSite=Strict; Path=/api${creditReviewPath}; Max-Age=${ttl}${origin.startsWith("https:") ? "; Secure" : ""}`, { append: true });
+    if (stage === "start") {
+      setTicket(await review.start(session), creditReviewSeconds);
+      return c.json({ ok: true });
+    }
+    const result = await review.finish(session, readAuthCookie(c, creditReviewCookie));
+    setTicket("", 0);
+    return c.json(result);
+  });
 }
 
 dashboardSessionRoutes.post("/dashboard/signup", zValidator("json", signupSchema), async (c) => {

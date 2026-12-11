@@ -380,6 +380,24 @@ original email account ID; no skills, receipts, balances, API keys or existing
 sessions move. Data already in a separate Google workspace remains accessible
 from **Profile > Open original Google workspace**. Linking is not settlement.
 
+**Dashboard > Credits** shows the active owner's spendable API credits and its
+recorded grants, debits and refunds. These are not a USDC wallet or seller
+earnings. For a linked pair with two existing ledgers, select **Compare both
+balances** from the main workspace, sign in to the original Google workspace,
+then select **Show both balances** within five minutes. Each snapshot is dated;
+their sum is informational, not the spendable balance of either API key.
+Comparison does not move credits, replay top-ups or change receipts or keys.
+Operators can reconcile both spendable balances against their full grant,
+debit and refund ledgers in one read-only database snapshot:
+
+```bash
+docker compose exec -T postgres psql -X -U contextkit -d contextkit \
+  -v main_owner='MAIN_WORKSPACE_OWNER_ID' < scripts/audit-workspace-credits.sql
+```
+
+`NOT_FOUND_OR_NOT_LINKED` is not a zero balance. `REVIEW` means the stored
+balance did not reconcile; inspect the events before considering an adjustment.
+
 New Google signups confirm a one-time inbox code to enable email sign-in.
 Existing Google-only users can opt in from **Profile > Connect email sign-in**.
 Choose **Set or reset password** in Profile to select a password. Mailbox

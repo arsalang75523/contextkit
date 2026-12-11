@@ -403,6 +403,12 @@ export class ExperienceService {
     };
   }
 
+  async publicShareCard(skillId: string) {
+    const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
+    if (!isPublicMarketplaceSkill(record) || record.id !== skillId) return null;
+    return publicCardFields(record, record.skill);
+  }
+
   async publicReviews(skillId: string, limit = 20) {
     const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
     return isPublicMarketplaceSkill(record) ? this.reviews(skillId, limit) : null;
@@ -473,6 +479,7 @@ export class ExperienceService {
         name: record.skill?.name ?? record.title,
         title: record.title,
         visibility: record.visibility,
+        shareable: isPublicMarketplaceSkill(record),
         version: record.skill?.version ?? record.repository?.version ?? "draft",
         purchases: settledSales + pendingSales,
         pendingSales,
@@ -1558,6 +1565,13 @@ function scoreRecord(record: ExperienceRecord, query: string, tags: string[]) {
   return Number(score.toFixed(2));
 }
 
+function publicCardFields(record: ExperienceRecord, skill: VerifiedSkillDraft) {
+  return {
+    name: skill.name, description: skill.description, category: skill.ecosystem, version: skill.version,
+    priceUsd: skillBuyPriceUsd, validationScore: record.validation?.score ?? 0, testCount: skill.testCases.length
+  };
+}
+
 function marketplaceListing(
   record: ExperienceRecord,
   reviews: { average: number; count: number; verifiedCount: number },
@@ -1567,24 +1581,18 @@ function marketplaceListing(
   if (!skill) throw new Error("marketplace_skill_required");
   return {
     id: record.id,
-    name: skill.name,
+    ...publicCardFields(record, skill),
     title: record.title,
-    description: skill.description,
     summary: record.summary,
-    category: skill.ecosystem,
     tags: skill.tags,
     compatibility: skill.compatibility,
-    version: skill.version,
     license: skill.license,
-    priceUsd: skillBuyPriceUsd,
     installCount: record.sales,
     sales: record.sales,
     earnedUsd: record.earnedUsd,
     rating: reviews.average,
     reviewCount: reviews.count,
     verifiedReviewCount: reviews.verifiedCount,
-    validationScore: record.validation?.score ?? 0,
-    testCount: skill.testCases.length,
     repositoryFiles: record.repository?.manifest.files.length ?? 0,
     repositoryDigest: record.repository?.digest,
     publishedAt: record.publishedAt ?? record.updatedAt,
