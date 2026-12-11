@@ -4,7 +4,9 @@
 
 Durable memory, context compression, and verified skill repositories for AI agents.
 
-[Website](https://contextkit.pro) · [Docs](https://contextkit.pro/docs) · [Marketplace](https://contextkit.pro/marketplace)
+[Website](https://contextkit.pro) · [Docs](https://contextkit.pro/docs) · [Marketplace](https://contextkit.pro/marketplace) · [Contributing](CONTRIBUTING.md)
+
+[![Example handoff: a transit conversation becomes a structured goal, budget constraint, blocker, and next action](.github/assets/contextkit-handoff-demo.svg)](https://contextkit.pro/demo)
 
 ## Quickstart
 
