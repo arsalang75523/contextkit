@@ -697,11 +697,14 @@ curl -X POST https://contextkit.pro/api/webhooks/replay \
 ## Local Development
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 npm run typecheck
 npm run build
 npm run dev
 ```
+
+The root typecheck and production build compile the local SDK before checking
+the CLI. A clean checkout does not need a prebuilt SDK or a separate registry install.
 
 Before a release, run the full local verification (API tests, auto-capture,
 CLI tests, workspace type checks, and the production website build):
