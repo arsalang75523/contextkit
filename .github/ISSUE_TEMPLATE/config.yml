@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/arsalang75523/contextkit/security/advisories/new
+    about: Report suspected security vulnerabilities privately.

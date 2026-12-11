@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="374" viewBox="0 0 1120 374" role="img" aria-labelledby="title description">
+  <title id="title">From conversation to agent handoff</title>
+  <desc id="description">An illustrative ContextKit handoff. A transit planning conversation becomes structured JSON preserving the wait-time goal, budget constraint, unresolved staffing, and the next step.</desc>
+  <rect x="1" y="1" width="1118" height="372" rx="22" fill="#f3f5f3" stroke="#cdd6d0" stroke-width="2"/>
+
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="15" font-weight="600" letter-spacing="1.6">
+    <path d="M31 33h11v11H31z" fill="#165546"/>
+    <text x="54" y="44" fill="#165546">CONTEXTKIT / WORKFLOW 01</text>
+    <text x="1090" y="44" text-anchor="end" fill="#4e5b55">ILLUSTRATIVE EXAMPLE</text>
+  </g>
+  <text x="30" y="91" fill="#19231f" font-family="Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="-1.3">From conversation to agent handoff.</text>
+
+  <rect x="30" y="114" width="445" height="230" rx="14" fill="#fff" stroke="#cdd6d0"/>
+  <rect x="538" y="114" width="552" height="230" rx="14" fill="#172720"/>
+  <path d="M30 158h445" stroke="#cdd6d0"/>
+  <path d="M538 158h552" stroke="#40574c"/>
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="600" letter-spacing="1.25">
+    <text x="50" y="142" fill="#165546">01 / CONVERSATION</text>
+    <text x="558" y="142" fill="#a4e4c5">02 / HANDOFF</text>
+    <text x="1070" y="142" fill="#aec4b8" text-anchor="end" letter-spacing="0">POST /api/handoff</text>
+  </g>
+
+  <g font-family="Helvetica, sans-serif" font-size="19" fill="#19231f">
+    <rect x="50" y="174" width="382" height="44" rx="9" fill="#e9eeeb"/>
+    <text x="64" y="202">Target a sub-18-minute overnight wait.</text>
+    <rect x="70" y="228" width="385" height="44" rx="9" fill="#e1ebe5"/>
+    <text x="84" y="256">Stay within the existing transit budget.</text>
+    <rect x="50" y="282" width="360" height="44" rx="9" fill="#e9eeeb"/>
+    <text x="64" y="310">Weekend staffing is still open.</text>
+  </g>
+
+  <circle cx="506" cy="229" r="19" fill="#165546"/>
+  <path d="M498 229h16m-6-6 6 6-6 6" fill="none" stroke="#f3fcf7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g xml:space="preserve" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" fill="#e2ebe5">
+    <text x="558" y="183">{</text>
+    <text x="558" y="203">  <tspan fill="#a4e4c5">"project"</tspan>: { "goal": "Wait under 18 min" },</text>
+    <text x="558" y="223">  <tspan fill="#a4e4c5">"criticalContext"</tspan>: {</text>
+    <text x="558" y="243">    "mustNotDo": ["Increase transit budget"]</text>
+    <text x="558" y="263">  },</text>
+    <text x="558" y="283">  <tspan fill="#a4e4c5">"blockers"</tspan>: ["Weekend staffing"],</text>
+    <text x="558" y="303">  <tspan fill="#a4e4c5">"startHere"</tspan>: "Confirm weekend coverage."</text>
+    <text x="558" y="323">}</text>
+  </g>
+</svg>
