@@ -548,7 +548,7 @@ const bundleDryRunReport = z.object({
 const skillRoutes = [
   ["/api/skills/compile", "Compile completed work into a private verified-skill draft", experienceConsiderSchema, endpointPricing["skill-compile"]],
   ["/api/skills/validate", "Validate a complete skill repository bundle without storing it (free)", skillBundlePushSchema, 0],
-  ["/api/skills/push", "Push an immutable content-addressed skill repository version", skillBundlePushSchema, endpointPricing["experience-save"]],
+  ["/api/skills/push", "Store an immutable skill bundle and automatically review eligible live account pushes where enabled", skillBundlePushSchema, endpointPricing["experience-save"]],
   ["/api/skills/publish", "Publish an approved validation-eligible skill or executable repository version", experiencePublishSchema, endpointPricing["experience-publish"]],
   ["/api/skills/search", "Search verified skill previews", experienceSearchSchema, endpointPricing["experience-search"]],
   ["/api/skills/inspect", "Inspect a verified repository manifest without paid file contents", experienceSearchSchema, endpointPricing["experience-search"]],
@@ -575,7 +575,7 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
       200: path === "/api/skills/validate"
         ? response("Bundle passed the dry run without storing files.", bundleDryRunReport.extend({ repository: z.record(z.unknown()) }))
         : response("Successful verified-skill operation.", z.record(z.unknown())),
-      201: response("Skill draft or public listing created.", z.record(z.unknown())),
+      201: response(path === "/api/skills/push" ? "Bundle stored. When review is enabled, check review.publishApproved before publishing, or inspect review.reason / review.report.findings." : "Skill draft or public listing created.", z.record(z.unknown())),
       401: response("Invalid API key.", errorSchema),
       ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),
@@ -607,7 +607,7 @@ const skillReviewResponse = z.object({
 
 for (const [path, summary, requestSchema] of [
   ["/api/skills/review/quote", "Get a free public review quote for an owned pushed bundle", skillReviewTargetSchema],
-  ["/api/skills/review", "Submit an immutable Skill for a 0.49 USDC review (account credits)", skillReviewRequestSchema],
+  ["/api/skills/review", "Retry the included public review for an owned pushed Skill (no additional charge)", skillReviewRequestSchema],
   ["/api/skills/review/status", "Get the review report or recover an expired reservation by digest (free)", skillReviewStatusSchema]
 ] as const) {
   registry.registerPath({
@@ -618,8 +618,7 @@ for (const [path, summary, requestSchema] of [
       200: response("Quote, status, or final report. A recorded report is never charged twice.", skillReviewResponse),
       202: response("Review is already in progress. Poll status with its digest.", skillReviewResponse),
       401: response("Invalid API key.", errorSchema),
-      402: response("Insufficient ContextKit account credits.", errorSchema),
-      409: response("Digest changed, price not accepted, or a custom quote is required.", errorSchema),
+      409: response("Digest changed or the bundle exceeds the included processing budget.", errorSchema),
       502: response("Reviewer failed; no review fee was kept.", errorSchema),
       503: response("Public review is not available in this deployment.", errorSchema)
     }

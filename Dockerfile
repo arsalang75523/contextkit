@@ -9,11 +9,11 @@ COPY packages/autocapture/package.json ./packages/autocapture/package.json
 # range block the image build.
 RUN npm ci --legacy-peer-deps
 
-FROM node:22-alpine AS builder
-WORKDIR /app
+FROM deps AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Next type-checks the CLI, which imports declarations from the built workspace SDK.
+RUN npm run build --workspace @basedchef/contextkit
 RUN npm run build
 
 FROM node:22-alpine AS runner

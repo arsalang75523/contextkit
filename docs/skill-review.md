@@ -1,27 +1,27 @@
 # Public Skill Review
 
-The private compiler, free structural validation, and paid public review are separate. A standard review costs **0.49 USDC** in ContextKit account credits and has a **0.25 USDC** combined processing budget (model, test execution, and report). Larger bundles need a separate quote and are not charged automatically. The fee buys a report, not a public listing. The review reserve is refunded if the worker fails, times out, or returns an invalid or over-budget report.
+Standard public review is included in the **$0.29 private compile**. Where enabled, an eligible push starts review of the final immutable bundle. The normal push and publish writes still cost $0.01 each ($0.31 for a successful single pass). Review does not reserve or debit builder credits. The worker has a $0.25 combined processing cap; an oversized or failed review cannot approve publication.
 
 ## Agent flow
 
 Use an authenticated live ContextKit API key with `context:write`:
 
 1. `POST /api/skills/validate` with the full draft bundle. This is free on the ContextKit API and does not store files.
-2. Push the valid bundle, then call `POST /api/skills/review/quote` with `{"skillId":"exp_..."}`. Keep the returned digest and price and show the fee to the owner.
-3. If the owner accepts, `POST /api/skills/review` with `{"skillId":"exp_...","expectedDigest":"sha256:...","maxPriceUsd":0.49}`. The server rechecks the budget and reserves credits in the same PostgreSQL transaction as the review claim.
-4. On `202` or if the connection drops, call `POST /api/skills/review/status` with `{"digest":"sha256:..."}`. This is free, even if a different bundle is now attached to the draft. It also recovers the reservation if its one-minute lease expired without a report.
+2. Push the valid bundle. Read the included `review` result. A stored push is not approval; see `report.findings` on rejection or `reason` when blocked.
+3. For account-owned drafts, retry a transient worker failure or review a previously pushed bundle for free via `POST /api/skills/review` with `{"skillId":"exp_...","expectedDigest":"sha256:..."}`. The legacy quote endpoint remains available but is not required.
+4. If a review is running or the connection drops, call `POST /api/skills/review/status` with `{"digest":"sha256:..."}`. This is free, even if a different bundle is now attached to the draft.
 5. After `publishApproved: true`, call `POST /api/skills/publish` with `{"skillId":"exp_...","priceUsd":0.99,"userApproved":true}`. Do not replace reviewed content in that request.
 
-Each account, digest and review policy can have only one paid completed review, including a rejected report. Already-public bundles remain readable. This rollout does not replace the bundle of a published listing in place; that needs a reviewed promotion flow. Use an account-linked API key when creating a draft for this workflow. Review is billed separately from Bankr checkout and does not change the seller split.
+Completed reports (including rejections) are reused for the same owner, digest and policy. A passing review is not consent to publish. Already-public bundles remain readable. This rollout does not replace a published bundle in place and does not change the seller split. Expired paid reservations from older releases retain their original refund behavior.
 
 ## Operator setup
 
-Keep `CONTEXTKIT_SKILL_REVIEW_REQUIRED=false` until the worker and billing have been smoke tested in staging. Configure:
+Keep `CONTEXTKIT_SKILL_REVIEW_REQUIRED=false` until the worker, spending cap, and included review have been smoke tested in staging. Configure:
 
 - `DATABASE_URL`: normal ContextKit PostgreSQL database with the existing KV schema. Cloudflare KV and the local JSON fallback do not support transactional credit reservations.
 - `CONTEXTKIT_SKILL_REVIEW_WORKER_URL`: HTTPS URL of a private, independently deployed review service. That worker and its execution sandbox are not bundled with the ContextKit web process.
 - `CONTEXTKIT_SKILL_REVIEW_WORKER_TOKEN`: a unique bearer credential of at least 32 characters. Keep it server-side.
-- `CONTEXTKIT_SKILL_REVIEW_REQUIRED=true`: enables new paid reviews and requires approval of the associated digest on the existing publish paths.
+- `CONTEXTKIT_SKILL_REVIEW_REQUIRED=true`: enables included review on push and requires approval of the exact digest on publish.
 
 The API never executes uploaded code. The worker must isolate untrusted repositories from secrets, app storage and production networks. Use resource limits, a restricted test policy, and a wall-clock timeout. Do not send secrets or raw runner logs as findings. Enforce the total model and runner budgets before work on every attempt; a cost field reported after the run is not a spending limit. Use a dedicated Bankr Gateway credential and an independent global spending cap.
 

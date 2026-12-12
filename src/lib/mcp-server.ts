@@ -181,7 +181,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_push",
     {
       title: "Push an immutable skill repository version",
-      description: "Store a validated content-addressed source bundle for a private compiled skill. A published version cannot be overwritten; changes require a semantic version bump.",
+      description: "Store an immutable source bundle for a private compiled skill. Where enabled, an eligible live account push starts included review. Check review.publishApproved and the findings or blocking reason: stored does not mean approved.",
       inputSchema: {
         skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
         repository: z.string().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),

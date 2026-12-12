@@ -26,4 +26,4 @@ The callback saves the authorization, but only a successful Bankr response arms 
 
 **Seller claims:** A confirmed $0.99 Buy contributes $0.80 to seller earnings, not API credits. The seller can claim that $0.80 without waiting for another sale. Manual approval is the default. Operators can enable [automatic seller claims](seller-claims.md) from the pinned Bankr Buy treasury on Base. This is separate from verifying an incoming purchase or charging the buyer.
 
-The independent `$0.49` review is a ContextKit-credit operation. Keep it disabled until the separate worker has been staged per [Public Skill Review](skill-review.md).
+Standard public review is included in compile and starts on eligible push. Keep it disabled until the separate worker and operator spending cap have been staged per [Public Skill Review](skill-review.md).

@@ -34,7 +34,8 @@ import { SellerPayoutService } from "@/services/seller-payout-service";
 import { skillBuyPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
 import { saleSettlementKey, sellerEarnings, SkillSaleSettlementService, type SkillSaleRecord } from "@/services/skill-sale-settlement";
 import type { SaleAuthorization } from "@/lib/base-usdc";
-import { assertSkillReviewPassed } from "@/services/skill-review-service";
+import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
+import { ApiKeyService } from "@/services/api-key-service";
 
 export type ExperienceRecord = {
   id: string;
@@ -79,6 +80,7 @@ export type ExperienceRecord = {
 
 export type ExperienceInputContext = {
   ownerId: string;
+  reviewKeyId?: string;
   requestId?: string;
   messages?: ConversationMessage[];
   contextMetadata?: Record<string, unknown>;
@@ -784,15 +786,35 @@ export class ExperienceService {
       createdAt: bundle.manifest.createdAt
     });
 
+    const review = reviewRequired ? await this.reviewPushedBundle(skillId, context, bundle.manifest.digest) : undefined;
     return {
       stored: true,
+      ...(review && { review }),
       experience: publicExperience(updated, { includeContent: true }),
       repository: bundle.manifest,
       validation: bundle.validation,
-      nextAgentAction: reviewRequired
-        ? "Get a public review quote and submit the exact bundle with approval. Publish only after review passes."
+      nextAgentAction: review && !(review.status === "completed" && review.publishApproved)
+        ? "The bundle was stored but is not approved for publication. Check the review status, findings or reason before retrying."
         : "Request explicit user approval, then publish this immutable repository version with skill-repository-publish."
     };
+  }
+
+  private async reviewPushedBundle(skillId: string, { ownerId, reviewKeyId }: ExperienceInputContext, digest: string) {
+    try {
+      if (!reviewKeyId || !await new ApiKeyService(this.env).isLiveWriteKey(reviewKeyId, ownerId)) {
+        throw new Error("skill_review_live_account_key_required");
+      }
+      const bundle = await this.bundleForReview(skillId, ownerId);
+      if (!SkillReviewService.available(this.env)) throw new Error("skill_review_unavailable");
+      return await new SkillReviewService(this.env).submit({ ownerId, bundle }, digest);
+    } catch (error) {
+      // The immutable push already succeeded; do not tell clients to pay for a new push.
+      const reason = error instanceof Error && [
+        "skill_review_live_account_key_required", "skill_review_unavailable", "skill_review_digest_changed", "skill_review_custom_quote_required",
+        "skill_archived", "skill_suspended", "seller_beta_access_required", "skill_bundle_required_for_publish"
+      ].includes(error.message) ? error.message : "skill_review_worker_failed";
+      return { status: "blocked" as const, digest, chargedUsd: 0, publishApproved: false, reason };
+    }
   }
 
   async bundleForReview(skillId: string, ownerId: string) {

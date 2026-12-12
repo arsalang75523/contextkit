@@ -4,7 +4,7 @@ export const corePriceUsd = 0.19;
 export const skillCompilePriceUsd = 0.29;
 export const skillWritePriceUsd = 0.01;
 export const skillSearchPriceUsd = 0.05;
-export const skillReviewPriceUsd = 0.49;
+export const skillReviewPriceUsd = 0;
 export const skillBuyPriceUsd = 0.99;
 export const skillSellerShareUsd = 0.80;
 

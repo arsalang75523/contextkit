@@ -22,7 +22,7 @@ import { ExperienceService } from "@/services/experience-service";
 import { AnalyticsService } from "@/services/analytics-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
-import { SkillReviewService, skillReviewPriceUsd } from "@/services/skill-review-service";
+import { SkillReviewService } from "@/services/skill-review-service";
 import { bankrCheckoutReceipt, checkoutPurchaseId, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { PaymentService } from "@/services/payment-service";
 import { AppKV } from "@/storage/app-kv";
@@ -342,7 +342,7 @@ contextRoutes.post(
   zValidator("json", skillReviewRequestSchema),
   (c) => {
     const body = c.req.valid("json");
-    return handleSkillReview(c, body.skillId, (service, target) => service.submit(target, body.expectedDigest, body.maxPriceUsd));
+    return handleSkillReview(c, body.skillId, (service, target) => service.submit(target, body.expectedDigest));
   }
 );
 
@@ -355,7 +355,7 @@ async function handleSkillReview(
   const apiKey = c.get("apiKey");
   const ownerId = accountOwnerId(c);
   c.header("Cache-Control", "no-store");
-  const errorResponse = (status: 402 | 409 | 502 | 503, code: string, message: string) =>
+  const errorResponse = (status: 409 | 502 | 503, code: string, message: string) =>
     c.json({ error: { code, message, requestId: c.get("requestId") } }, status);
   if (!ownerId || apiKey?.environment !== "live" || !SkillReviewService.available(env)) {
     return errorResponse(503, "skill_review_unavailable", "Public Skill review requires configured durable storage, a review worker, and a live ContextKit API key.");
@@ -367,12 +367,8 @@ async function handleSkillReview(
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     switch (error.message) {
-      case "insufficient_credits":
-        return errorResponse(402, error.message, `Add USDC credits to your ContextKit account. A standard review costs ${skillReviewPriceUsd.toFixed(2)} USDC.`);
-      case "skill_review_price_not_accepted":
-        return errorResponse(409, error.message, "Accept the quoted price in maxPriceUsd before starting a review.");
       case "skill_review_digest_changed":
-        return errorResponse(409, error.message, "The repository version changed. Request a new quote.");
+        return errorResponse(409, error.message, "The repository version changed. Check the current pushed digest.");
       case "skill_review_custom_quote_required":
         return errorResponse(409, error.message, "This bundle exceeds the standard review budget. No credits were charged.");
       case "skill_review_worker_failed":
@@ -657,7 +653,8 @@ async function resolveExperienceContext(
 
 function skillBundleContext(c: Context<AppBindings>, body: SkillBundlePushInput) {
   return {
-    ownerId: accountOwnerId(c) ?? (body.publishToken ? "bankr-hosted" : "api-key:unknown")
+    ownerId: accountOwnerId(c) ?? (body.publishToken ? "bankr-hosted" : "api-key:unknown"),
+    reviewKeyId: c.get("apiKey")?.id ?? c.get("delegatedApiKeyId")
   };
 }
 
