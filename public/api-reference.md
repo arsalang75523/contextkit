@@ -31,7 +31,7 @@ Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Conte
 | `POST /api/skills/buy`, `POST /api/skills/clone` | $0.99 | Alternatives for a one-time purchase; send the chosen `skillId`, not both requests. Direct purchases use the authenticated account. |
 | `POST /api/skills/access` | No new payment | Re-download an existing, confirmed purchase for the authenticated buyer using `skillId`. Do not buy again if settlement is pending. |
 
-**Optional Public Skill Review:** Where enabled, an owner with a live scoped key requests `POST /api/skills/review/quote` with `skillId`. Obtain approval of the quote before `POST /api/skills/review` with `skillId`, `expectedDigest` and `maxPriceUsd` ($0.49 standard). On 202 or a dropped response use the free `POST /api/skills/review/status` with `digest`. A review buys a report, not publication. This is not a Bankr service or MCP tool.
+**Included Public Skill Review:** Where enabled, a publish-eligible push starts review of the exact bundle. Check the push response for approval, findings or a blocking reason. With a live scoped account key, poll `POST /api/skills/review/status` by digest or retry a transient failure via `POST /api/skills/review` with `skillId` and `expectedDigest`. There is no separate review charge. Publishing still needs explicit consent.
 
 ## Long inputs and MCP
 

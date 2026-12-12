@@ -65,6 +65,13 @@ export class ApiKeyService {
     return record;
   }
 
+  async isLiveWriteKey(keyId: string, ownerId: string) {
+    const hash = await this.kv.get<string>(`api-key-id:${keyId}`);
+    const key = hash ? await this.kv.get<ApiKeyRecord>(`api-key:${hash}`) : null;
+    return Boolean(key && key.id === keyId && key.ownerId === ownerId && !key.revokedAt
+      && key.environment === "live" && key.scopes.includes("context:write"));
+  }
+
   async revoke(keyId: string) {
     const hash = await this.kv.get<string>(`api-key-id:${keyId}`);
     if (!hash) return false;

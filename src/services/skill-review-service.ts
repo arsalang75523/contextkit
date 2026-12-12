@@ -68,14 +68,6 @@ class PostgresSkillReviewLedger implements SkillReviewLedger {
       await tx.insert(kvStore).values({ key, value: { status: "empty" } }).onConflictDoNothing();
       const state = await lockReview(tx, key);
       if (state.status === "running" || state.status === "completed") return { started: false, state };
-      await mutatePostgresCredits(tx, {
-        ownerId: reservation.ownerId,
-        apiKeyId: reservation.apiKeyId,
-        amountUsd: -reservation.amountUsd,
-        requestId: reservation.id,
-        route,
-        type: "debit"
-      });
       const next = { status: "running", reservation } as const;
       await tx.update(kvStore).set({ value: next, updatedAt: new Date() }).where(eq(kvStore.key, key));
       return { started: true, state: next };
@@ -88,7 +80,8 @@ class PostgresSkillReviewLedger implements SkillReviewLedger {
       if (state.status !== "running" || state.reservation.id !== id) return state;
       const { reservation } = state;
       const accepted = report && reservation.expiresAt > Date.now();
-      if (!accepted) {
+      // Only in-flight reviews from before included pricing can have a paid reservation.
+      if (!accepted && reservation.amountUsd > 0) {
         await mutatePostgresCredits(tx, {
           ownerId: reservation.ownerId,
           apiKeyId: reservation.apiKeyId,
@@ -164,14 +157,13 @@ export class SkillReviewService {
       : { ...status, status: "quoted" as const, priceUsd: skillReviewPriceUsd };
   }
 
-  async submit(target: ReviewTarget, expectedDigest: string, maxPriceUsd: number) {
+  async submit(target: ReviewTarget, expectedDigest: string) {
     const { bundle, ownerId, apiKeyId } = target;
     const digest = bundle.manifest.digest;
     if (expectedDigest !== digest) throw new Error("skill_review_digest_changed");
     const key = skillReviewKey(ownerId, digest);
     const current = await this.ledger.get(key);
     if (current.status === "completed" || current.status === "running") return view(digest, current);
-    if (maxPriceUsd < skillReviewPriceUsd) throw new Error("skill_review_price_not_accepted");
 
     const quote = await this.requestQuote(bundle);
     if (quote.estimatedCostMicros > skillReviewBudgetMicros) throw new Error("skill_review_custom_quote_required");
@@ -195,10 +187,7 @@ export class SkillReviewService {
     }
     const finished = await this.ledger.finish(key, reservation.id, report);
     if (finished.status === "failed") throw new Error("skill_review_worker_failed");
-    const status = view(digest, finished);
-    return finished.status === "completed" && finished.report.requestId === reservation.id
-      ? { ...status, chargedUsd: skillReviewPriceUsd }
-      : status;
+    return view(digest, finished);
   }
 
   private async requestQuote(bundle: StoredSkillBundle) {

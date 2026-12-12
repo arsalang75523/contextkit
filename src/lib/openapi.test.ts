@@ -71,7 +71,7 @@ test("the claim API advertises USDC precision rather than a dollar threshold", (
   assert.equal(amount.example, 0.8);
 });
 
-test("documents free validation and consent to the digest-pinned review price", () => {
+test("documents free validation and included review of the exact digest", () => {
   const { paths } = createOpenApiDocument();
   const validation = paths?.["/api/skills/validate"]?.post;
   assert.deepEqual(validation?.security, [{ ApiKeyAuth: [] }]);
@@ -84,7 +84,14 @@ test("documents free validation and consent to the digest-pinned review price", 
   const review = paths?.["/api/skills/review"]?.post;
   assert.match(JSON.stringify(review), /expectedDigest/);
   assert.match(JSON.stringify(review), /maxPriceUsd/);
-  assert.match(review?.summary ?? "", /0\.49 USDC/);
+  assert.match(review?.summary ?? "", /no additional charge/);
+  assert.equal(review?.responses?.["402"], undefined);
+  const request = review?.requestBody;
+  assert.ok(request && "content" in request);
+  const schema = request.content["application/json"]?.schema;
+  assert.ok(schema && "required" in schema);
+  assert.ok(schema.required?.includes("expectedDigest"));
+  assert.ok(!schema.required?.includes("maxPriceUsd"));
   assert.ok(paths?.["/api/skills/review/quote"]?.post);
   assert.ok(paths?.["/api/skills/review/status"]?.post);
 });

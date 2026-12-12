@@ -180,7 +180,7 @@ Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https:
 | `POST /api/skills/compile` | `contextkit-skill-compile` | Compile proof into a private draft | `$0.29` |
 | `POST /api/skills/push`, `/publish` | `contextkit-experience-write` | Push immutable semver or explicitly publish | `$0.01` each |
 | `POST /api/skills/validate` | ContextKit API | Static repository validation without storing files | Free with an API key |
-| `POST /api/skills/review` | ContextKit account credits | [Independent public review](docs/skill-review.md) of a pinned Skill bundle, when enabled | `$0.49` standard |
+| `POST /api/skills/review` | ContextKit API | [Independent public review](docs/skill-review.md) starts on eligible push where enabled; this endpoint can retry it | Included in compile |
 | `POST /api/skills/search`, `/inspect` | `contextkit-experience-search` | Search previews or inspect digest, manifest, and validation | `$0.05` |
 | `POST /api/skills/buy`, `/clone` | `contextkit-experience-buy` | One-time purchase of a complete bundle; seller earns `$0.80` after settlement | `$0.99` |
 

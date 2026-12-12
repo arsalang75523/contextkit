@@ -221,7 +221,7 @@ export const skillReviewStatusSchema = z.object({
 
 export const skillReviewRequestSchema = skillReviewTargetSchema.extend({
   expectedDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
-  maxPriceUsd: z.number().finite().nonnegative().max(1_000)
+  maxPriceUsd: z.number().finite().nonnegative().max(1_000).optional()
 });
 
 export const skillBundlePushSchema = z.object({

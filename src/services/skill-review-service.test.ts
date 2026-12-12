@@ -80,28 +80,29 @@ function fakeWorker(options: { quoteCost?: number; reportCost?: number; modelApp
   return { calls, fetcher };
 }
 
-test("price consent, changed digests and over-budget quotes never reserve a fee", async () => {
+test("changed digests and over-budget quotes never start a review", async () => {
   const worker = fakeWorker({ quoteCost: 250_001 });
   const ledger = fakeLedger();
   ledger.reserve = async () => { throw new Error("review must not reserve credits"); };
   const service = new SkillReviewService(env, worker.fetcher, ledger);
   assert.equal((await service.quote(target)).status, "custom_quote_required");
-  await assert.rejects(service.submit(target, alternateDigest, 0.49), /skill_review_digest_changed/);
-  await assert.rejects(service.submit(target, digest, 0.48), /skill_review_price_not_accepted/);
-  await assert.rejects(service.submit(target, digest, 0.49), /skill_review_custom_quote_required/);
+  await assert.rejects(service.submit(target, alternateDigest), /skill_review_digest_changed/);
+  await assert.rejects(service.submit(target, digest), /skill_review_custom_quote_required/);
   assert.deepEqual(worker.calls, ["quote", "quote"]);
 });
 
-test("completed rejection is billable once, private to the owner, and never authorizes publish", async () => {
+test("completed rejection is free, private to the owner, and never authorizes publish", async () => {
   const worker = fakeWorker({ modelApproved: false });
   const ledger = fakeLedger();
   const service = new SkillReviewService(env, worker.fetcher, ledger);
-  const result = await service.submit(target, digest, 0.49);
-  assert.equal(result.chargedUsd, 0.49);
+  const quote = await service.quote(target);
+  assert.ok(quote.status === "quoted" && quote.priceUsd === 0);
+  const result = await service.submit(target, digest);
+  assert.equal(result.chargedUsd, 0);
   assert.ok(result.status === "completed" && !result.publishApproved);
-  assert.equal((await service.submit(target, digest, 0)).chargedUsd, 0);
+  assert.equal((await service.submit(target, digest)).chargedUsd, 0);
   assert.equal((await service.statusByDigest("different-owner", digest)).status, "not_reviewed");
-  assert.deepEqual(worker.calls, ["quote", "run"]);
+  assert.deepEqual(worker.calls, ["quote", "quote", "run"]);
   const kv = {
     async get(key: string) { return ledger.get(key); }
   } as unknown as KVNamespace;
@@ -112,16 +113,18 @@ test("completed rejection is billable once, private to the owner, and never auth
 test("over-cap worker report fails closed and clears the reservation", async () => {
   const worker = fakeWorker({ reportCost: 250_001 });
   const service = new SkillReviewService(env, worker.fetcher, fakeLedger());
-  await assert.rejects(service.submit(target, digest, 0.49), /skill_review_worker_failed/);
+  await assert.rejects(service.submit(target, digest), /skill_review_worker_failed/);
   assert.equal((await service.status(target)).status, "failed");
 });
 
-test("Postgres debits once across concurrent requests, approves only the exact digest, and refunds failures", {
+test("Postgres deduplicates included reviews, checks the digest, and only refunds legacy charges", {
   skip: !process.env.CREDIT_TEST_DATABASE_URL,
   timeout: 15_000
 }, async () => {
   const url = process.env.CREDIT_TEST_DATABASE_URL!;
-  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname), "Use a disposable local database");
+  const host = new URL(url).hostname;
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(host) ||
+    (!host && /^\/private\/tmp\/[\w.-]+$/.test(process.env.PGHOST ?? "")), "Use a disposable local database");
   const previous = process.env.DATABASE_URL;
   process.env.DATABASE_URL = url;
   const sql = postgres(url, { max: 1 });
@@ -137,26 +140,25 @@ test("Postgres debits once across concurrent requests, approves only the exact d
     const worker = fakeWorker();
     const first = new SkillReviewService(env, worker.fetcher);
     const second = new SkillReviewService(env, worker.fetcher);
-    const results = await Promise.all([first.submit(paidTarget, digest, 0.49), second.submit(paidTarget, digest, 0.49)]);
-    assert.equal(results.reduce((sum, result) => sum + result.chargedUsd, 0), 0.49);
+    const results = await Promise.all([first.submit(paidTarget, digest), second.submit(paidTarget, digest)]);
+    assert.equal(results.reduce((sum, result) => sum + result.chargedUsd, 0), 0);
     assert.equal(worker.calls.filter((call) => call === "run").length, 1);
-    assert.equal(await credits.balance(ownerId), 0.51);
+    assert.equal(await credits.balance(ownerId), 1);
     await assertSkillReviewPassed(env, ownerId, digest);
     await assert.rejects(assertSkillReviewPassed(env, ownerId, alternateDigest), /skill_review_required/);
     await assert.rejects(assertSkillReviewPassed(env, "different-owner", digest), /skill_review_required/);
 
     const alternateTarget = { ownerId, bundle: { ...bundle, manifest: { ...bundle.manifest, digest: alternateDigest } } };
     const failing = new SkillReviewService(env, fakeWorker({ reportCost: 250_001 }).fetcher);
-    await assert.rejects(failing.submit(alternateTarget, alternateDigest, 0.49), /skill_review_worker_failed/);
-    assert.equal(await credits.balance(ownerId), 0.51);
+    await assert.rejects(failing.submit(alternateTarget, alternateDigest), /skill_review_worker_failed/);
+    assert.equal(await credits.balance(ownerId), 1);
     const events = await credits.events(ownerId);
-    assert.equal(events.filter((event) => event.type === "refund").length, 1);
-    assert.equal(events.filter((event) => event.type === "debit").length, 2);
+    assert.equal(events.filter((event) => event.type === "refund" || event.type === "debit").length, 0);
 
     const empty = { ...paidTarget, ownerId: `review-empty-${randomUUID()}` };
-    await assert.rejects(first.submit(empty, digest, 0.49), /insufficient_credits/);
-    assert.equal((await first.status(empty)).status, "not_reviewed");
-    assert.equal(worker.calls.filter((call) => call === "run").length, 1);
+    assert.equal((await first.submit(empty, digest)).status, "completed");
+    assert.equal(await credits.balance(empty.ownerId), 0);
+    assert.equal((await credits.events(empty.ownerId)).length, 0);
 
     const leaseOwner = `review-lease-${randomUUID()}`;
     await credits.grant({ amountUsd: 1, ownerId: leaseOwner });
@@ -165,7 +167,7 @@ test("Postgres debits once across concurrent requests, approves only the exact d
     const entered = new Promise<void>((resolve) => { started = resolve; });
     const blocked = new Promise<void>((resolve) => { resume = resolve; });
     const slow = new SkillReviewService(env, fakeWorker({ pause: async () => { started(); await blocked; } }).fetcher);
-    const late = assert.rejects(slow.submit({ ...target, ownerId: leaseOwner }, digest, 0.49), /skill_review_worker_failed/);
+    const late = assert.rejects(slow.submit({ ...target, ownerId: leaseOwner }, digest), /skill_review_worker_failed/);
     await entered;
     try {
       await sql`UPDATE kv_store SET value = jsonb_set(value, '{reservation,expiresAt}', '0')
@@ -176,10 +178,17 @@ test("Postgres debits once across concurrent requests, approves only the exact d
       resume();
       await late;
     }
-    assert.equal((await credits.events(leaseOwner)).filter((event) => event.type === "refund").length, 1);
+    assert.equal((await credits.events(leaseOwner)).filter((event) => event.type === "refund").length, 0);
     await assert.rejects(assertSkillReviewPassed(env, leaseOwner, digest), /skill_review_required/);
 
     const kv = new AppKV();
+    const legacyOwner = `legacy-${randomUUID()}`;
+    await kv.set(skillReviewKey(legacyOwner, digest), { status: "running", reservation: {
+      id: "rev_legacy", ownerId: legacyOwner, amountUsd: 0.49, expiresAt: 0
+    } });
+    assert.equal((await first.statusByDigest(legacyOwner, digest)).status, "failed");
+    assert.equal((await first.statusByDigest(legacyOwner, digest)).status, "failed");
+    assert.equal(await credits.balance(legacyOwner), 0.49);
     const record = `review-cas:${randomUUID()}`;
     await kv.set(record, { revision: 1 });
     const writes = await Promise.all([

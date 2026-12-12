@@ -9,7 +9,7 @@ import { unstable_cache } from "next/cache";
 import { connection } from "next/server";
 import { hasDatabaseUrl } from "@/db/client";
 import { AnalyticsService } from "@/services/analytics-service";
-import { formatPrice, skillBuyPriceUsd, skillReviewPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
+import { formatPrice, skillBuyPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
 import { pricingUsageSnapshot } from "@/lib/pricing-usage";
 
 const loadUsageSnapshot = unstable_cache(async () => {
@@ -85,9 +85,9 @@ export default async function PricingPage() {
             <article className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_10rem] sm:p-6">
               <div>
                 <h3 className="text-xl font-bold text-white">Public Skill review</h3>
-                <p className="mt-1 text-sm leading-6 text-white/70">Per bundle version through ContextKit credits, where review is enabled. Free structural validation is available before review.</p>
+                <p className="mt-1 text-sm leading-6 text-white/70">Included with the private compile. Where enabled, pushing the final eligible bundle starts its review automatically. Structural validation remains free.</p>
               </div>
-              <p className="self-center text-3xl font-bold tabular-nums text-white sm:text-right">{formatPrice(skillReviewPriceUsd)}</p>
+              <p className="self-center text-3xl font-bold text-white sm:text-right">Included</p>
             </article>
           </div>
           <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted-ink sm:px-6">Usage reflects ContextKit request logs. The 24-hour and 7-day counts use recorded completion times. Recorded payments are not a Bankr settlement or payout report.</p>

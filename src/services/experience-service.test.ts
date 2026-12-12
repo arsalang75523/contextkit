@@ -11,6 +11,8 @@ import { createContextKitMcpServer } from "@/lib/mcp-server";
 import { AccountService } from "@/services/account-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
+import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReviewReport } from "@/services/skill-review-service";
+import { AppKV } from "@/storage/app-kv";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
 
@@ -400,6 +402,59 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.deepEqual(forwarded, ["skill-compile"]);
   assert.equal((await kv.list({ prefix: "skill-bundle:" })).keys.length, 0);
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
+  await t.test("only a stored eligible push starts review, against the exact pushed files", async (m) => {
+    const sandbox = memoryNamespace();
+    const recordKey = `experience:${skillId}`;
+    await sandbox.put(recordKey, (await kv.get(recordKey))!);
+    const underReview = new ExperienceService({ ...env, CONTEXTKIT_KV: sandbox, CONTEXTKIT_SKILL_REVIEW_REQUIRED: "true" });
+    await underReview.setSellerBetaAccess(seller.id, true, "fixture-admin");
+    const liveKey = await new ApiKeyService({ CONTEXTKIT_KV: sandbox }).create({ ...keyInput, environment: "live" }, seller.id);
+    const live = { ...owner, reviewKeyId: liveKey.record.id };
+    m.mock.method(AppKV.prototype, "replacePostgresValue", async (key: string, previous: unknown, value: unknown) => {
+      if (key !== recordKey) return false;
+      assert.deepEqual(await sandbox.get(key, "json"), JSON.parse(JSON.stringify(previous)));
+      await sandbox.put(key, JSON.stringify(value));
+      return true;
+    });
+    const available = m.mock.method(SkillReviewService, "available", () => true);
+    const submit = m.mock.method(SkillReviewService.prototype, "submit", async (..._args: Parameters<SkillReviewService["submit"]>) => {
+      throw new Error("skill_review_worker_failed");
+    });
+    const input = { skillId, repository, version, files: bundleFiles };
+    await underReview.pushBundle({ ...input, mode: "skill-validate" }, live);
+    assert.equal(available.mock.callCount(), 0);
+    const noKey = await underReview.pushBundle({ ...input, mode: "skill-push" }, owner);
+    assert.ok("review" in noKey && noKey.review?.status === "blocked" && noKey.review.reason === "skill_review_live_account_key_required");
+    assert.equal(submit.mock.callCount(), 0);
+    const push = await underReview.pushBundle({ ...input, mode: "skill-push" }, live);
+    assert.equal(submit.mock.callCount(), 1);
+    assert.equal(push.stored, true);
+    assert.ok("review" in push);
+    const [target, digest] = submit.mock.calls[0].arguments as Parameters<SkillReviewService["submit"]>;
+    assert.equal(target.ownerId, seller.id);
+    assert.equal(digest, push.repository.digest);
+    assert.equal(target.bundle.manifest.digest, digest);
+    assert.deepEqual(push.review, { status: "blocked", digest: push.repository.digest, chargedUsd: 0,
+      publishApproved: false, reason: "skill_review_worker_failed" });
+    const publish = { skillId, priceUsd: 0.99, userApproved: true, visibility: "public" } as const;
+    await assert.rejects(underReview.publish(publish, owner), /skill_review_required/);
+    submit.mock.mockImplementation(async (_target: unknown, digest: string) => ({
+      digest, policy: skillReviewPolicy, chargedUsd: 0, status: "running" as const, reviewId: "rev_test"
+    }));
+    const retry = await underReview.pushBundle({ ...input, mode: "skill-push" }, live);
+    assert.ok("review" in retry && retry.review?.status === "running");
+    await assert.rejects(underReview.publish(publish, owner), /skill_review_required/);
+    submit.mock.mockImplementation(async ({ ownerId }: Parameters<SkillReviewService["submit"]>[0], digest: string) => {
+      const report: SkillReviewReport = { digest, policy: skillReviewPolicy, requestId: "rev_test", costMicros: 1,
+        modelApproved: true, testsPassed: true, testsRun: 3, findings: [] };
+      await sandbox.put(skillReviewKey(ownerId, digest), JSON.stringify({ status: "completed", report }));
+      return { digest, policy: skillReviewPolicy, chargedUsd: 0, status: "completed", publishApproved: true, report };
+    });
+    const approved = await underReview.pushBundle({ ...input, mode: "skill-push" }, live);
+    assert.ok("review" in approved && approved.review?.status === "completed" && approved.review.publishApproved);
+    assert.equal(await underReview.publicListing(skillId), null);
+    assert.equal((await underReview.publish(publish, live)).experience.visibility, "public");
+  });
   const pushResponse = await post("push", sellerKey, {
     mode: "skill-push",
     skillId,
@@ -411,6 +466,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(pushResponse.status, 201);
   const pushed = await pushResponse.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
   assert.equal(pushed.stored, true);
+  assert.equal("review" in pushed, false);
   assert.equal(pushed.validation.publishEligible, true);
   assert.match(pushed.repository.digest, /^sha256:[a-f0-9]{64}$/);
 
