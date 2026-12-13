@@ -250,6 +250,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
     '{"save":"false","confidence":1}', '{"save":false,"confidence":0.1,"reason":"No verified work."}'
   ];
   let truncations = 0;
+  let replacementCallback: Response | undefined;
   let challenges = 0, signedInvocations = 0, callbacks = 0;
   let stall: "none" | "primary" | "both" = "none";
   const stalledPathModels: string[] = [];
@@ -285,6 +286,11 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
     if (url.origin === "https://backend.test") {
       assert.equal(url.pathname, "/api/internal/experience/consider");
       callbacks++;
+      if (replacementCallback) {
+        const response = replacementCallback;
+        replacementCallback = undefined;
+        return response;
+      }
       return app.fetch(request, env);
     }
     assert.equal(url.origin, "https://x402.bankr.bot");
@@ -326,9 +332,12 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   const repaired = await post();
   assert.equal(repaired.status, 200);
   assert.equal((await repaired.json() as { shouldSave: boolean }).shouldSave, false);
-  assert.equal(repaired.headers.get("X-ContextKit-Credit-Charged"), "0.290000");
+  assert.equal(repaired.headers.get("X-ContextKit-Credit-Charged"), "0");
   assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [2, 2, 2, 0]);
-  assert.equal(await credits.balance(ownerId), 0.71);
+  const declinedEvents = (await credits.events(ownerId)).filter(e => e.requestId === repaired.headers.get("X-Request-Id"));
+  assert.deepEqual(declinedEvents.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
+  assert.equal(await credits.balance(ownerId), 1);
+  assert.equal((await new ApiKeyService(env).list(ownerId))[0].totalSpend, 0);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 
   const transportRequestId = "req_0000000000000000000000aa";
@@ -366,7 +375,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.deepEqual([challenges, signedInvocations, callbacks, truncations], [3, 3, 3, 0]);
   const events = (await credits.events(ownerId)).filter(e => e.requestId === truncated.body.requestId);
   assert.deepEqual(events.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
-  assert.equal(await credits.balance(ownerId), 0.71);
+  assert.equal(await credits.balance(ownerId), 1);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
 
   truncations = 1;
@@ -389,12 +398,13 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   const success = await compile(repairedId);
   assert.ok(!success.isError);
   assert.equal(success.body.shouldSave, true);
+  assert.equal(success.body.creditChargedUsd, 0.29);
   assert.equal(success.body.experience.visibility, "private");
   const saved = await kv.get<{ ownerId: string }>(`experience:${success.body.experience.id}`, "json");
   assert.equal(saved?.ownerId, ownerId);
   assert.deepEqual([challenges, signedInvocations, callbacks, truncations, answers.length], [4, 4, 4, 0, 0]);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1);
-  assert.equal(await credits.balance(ownerId), 0.42);
+  assert.equal(await credits.balance(ownerId), 0.71);
   assert.deepEqual((await credits.events(ownerId)).filter(e => e.requestId === repairedId).map(e => e.amountUsd), [-0.29]);
 
   stall = "both";
@@ -410,7 +420,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.equal(timedOut.headers.get("X-ContextKit-Credit-Charged"), "0");
   const timeoutEvents = (await credits.events(ownerId)).filter(e => e.requestId === timedOut.headers.get("X-Request-Id"));
   assert.deepEqual(timeoutEvents.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
-  assert.equal(await credits.balance(ownerId), 0.42);
+  assert.equal(await credits.balance(ownerId), 0.71);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1, "neither timed-out attempt saved another draft");
 
   stall = "primary";
@@ -424,8 +434,48 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.deepEqual(stalledPathModels.slice(2), ["compiler", "fallback"]);
   assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [6, 6, 6, 0]);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 2);
-  assert.equal(await credits.balance(ownerId), 0.13);
+  assert.equal(await credits.balance(ownerId), 0.42);
   assert.deepEqual((await credits.events(ownerId)).filter(e => e.requestId === fallbackId).map(e => e.amountUsd), [-0.29]);
+
+  stall = "none";
+  answers.push('{"save":false,"confidence":0.1,"reason":"No verified work."}');
+  const declined = await compile("req_0000000000000000000000ad");
+  assert.ok(!declined.isError);
+  assert.equal(declined.body.shouldSave, false);
+  assert.equal(declined.body.creditChargedUsd, 0);
+  assert.equal(declined.body.requestId, "req_0000000000000000000000ad");
+  assert.equal(await credits.balance(ownerId), 0.42);
+
+  const postEvidence = (path: string, autoSave: boolean) => app.request(path, {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...evidenceInput, autoSave })
+  }, env);
+  replacementCallback = Response.json({ shouldSave: true, experience: { title: "Not persisted" } });
+  const unsaved = await postEvidence("/api/experience/consider", true);
+  assert.equal(unsaved.status, 200);
+  assert.equal(unsaved.headers.get("X-ContextKit-Credit-Charged"), "0");
+  const missingSaveEvents = (await credits.events(ownerId)).filter(e => e.requestId === unsaved.headers.get("X-Request-Id"));
+  assert.deepEqual(missingSaveEvents.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
+  assert.equal(await credits.balance(ownerId), 0.42);
+
+  replacementCallback = new Response("Unparseable callback: private fixture text", { status: 200 });
+  const malformed = await postEvidence("/api/skills/compile", true);
+  assert.equal(malformed.status, 502);
+  assert.doesNotMatch(await malformed.text(), /private fixture text/);
+  assert.equal(malformed.headers.get("X-ContextKit-Credit-Charged"), "0");
+  const malformedEvents = (await credits.events(ownerId)).filter(e => e.requestId === malformed.headers.get("X-Request-Id"));
+  assert.deepEqual(malformedEvents.map(e => e.amountUsd).sort((a, b) => a - b), [-0.29, 0.29]);
+  assert.equal(await credits.balance(ownerId), 0.42);
+
+  answers.push(validDraft);
+  const preview = await postEvidence("/api/skills/compile", false);
+  assert.equal(preview.status, 200);
+  const previewBody = await preview.json() as { shouldSave: boolean; experience: { id?: string } };
+  assert.equal(previewBody.shouldSave, true);
+  assert.equal(previewBody.experience.id, undefined);
+  assert.equal(preview.headers.get("X-ContextKit-Credit-Charged"), "0.290000");
+  assert.equal(await credits.balance(ownerId), 0.13);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 2);
 });
 
 function memoryNamespace() {

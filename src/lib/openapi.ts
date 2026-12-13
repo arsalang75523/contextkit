@@ -574,7 +574,9 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
     responses: {
       200: path === "/api/skills/validate"
         ? response("Bundle passed the dry run without storing files.", bundleDryRunReport.extend({ repository: z.record(z.unknown()) }))
-        : response("Successful verified-skill operation.", z.record(z.unknown())),
+        : path === "/api/skills/compile"
+          ? response("Private draft, explicit preview, or rejection (shouldSave=false). Account credits are refunded on rejection or if the requested draft was not saved. Check X-ContextKit-Credit-Charged.", z.record(z.unknown()))
+          : response("Successful verified-skill operation.", z.record(z.unknown())),
       201: response(path === "/api/skills/push" ? "Bundle stored. When review is enabled, check review.publishApproved before publishing, or inspect review.reason / review.report.findings." : "Skill draft or public listing created.", z.record(z.unknown())),
       401: response("Invalid API key.", errorSchema),
       ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),

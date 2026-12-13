@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReviewReport } from "@/services/skill-review-service";
 import { AppKV } from "@/storage/app-kv";
+import type { ConversationMessage } from "@/types/api";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
 
@@ -1013,6 +1014,75 @@ test("out-of-range evidence references cannot qualify a private skill", async (t
     messages: [{ role: "user", content: "Compare the origin and gateway." }, { role: "tool", content: "Origin returned HTTP 200." }],
     autoSave: true, minConfidence: 0.72, priceUsd: 0.99
   }, { ownerId: "fixture" });
+  assert.equal(result.shouldSave, false);
+  assert.equal(result.validation.requirements.write.passedEvidenceTests, 0);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
+});
+
+function tapLog(command: string, name: string, duration = "1.25") {
+  return [
+    command.startsWith("$ ") ? command : "Command: " + command, "Process exited with code 0", "TAP version 13",
+    "# Subtest: " + name, "ok 1 - " + name, "  ---", "  duration_ms: " + duration, "  ...",
+    "1..1", "# tests 1", "# suites 0", "# pass 1", "# fail 0", "# cancelled 0", "# skipped 0", "# todo 0"
+  ].join("\n");
+}
+
+async function compileTap(t: TestContext, tools: ConversationMessage[], refs: Array<number | string>) {
+  const kv = memoryNamespace();
+  const candidate = compactLlmCandidate();
+  const modelOutput = { ...candidate, s: { ...candidate.s, tests: candidate.s.tests.map((row, i) =>
+    typeof refs[i] === "number"
+      ? [...row.slice(0, 4), "test", "success", "assertion", refs[i], true]
+      : [...row.slice(0, 6), "test-log", refs[i], true]) } };
+  let candidates: Array<{ ref: number; sourceMessageIndex: number; excerpt: string }> = [];
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+    candidates = JSON.parse(JSON.parse(String(init?.body)).messages[1].content).evidenceCandidates;
+    return Response.json({ choices: [{ message: { content: JSON.stringify(modelOutput) } }] });
+  });
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" });
+  const result = await service.consider({
+    messages: [{ role: "user", content: "Compare the origin and gateway on the archived fixture." }, ...tools],
+    autoSave: true, minConfidence: 0.72, priceUsd: 0.99
+  }, { ownerId: "tap-fixture" });
+  return { candidates, result, kv };
+}
+
+test("three distinct Node TAP runs with identical counters supply three grounded tests", async (t) => {
+  const methods = ["node --test tests/origin.test.js", "$ node --test tests/gateway.test.js", "npm run test:schema"];
+  const names = ["returns JSON", "returns JSON", "preserves response keys"];
+  const { candidates, result, kv } = await compileTap(t,
+    methods.map((command, i) => ({ role: "tool", content: tapLog(command, names[i]) })), [0, 1, 2]);
+  assert.deepEqual(candidates.map((item) => item.sourceMessageIndex), [1, 2, 3]);
+  assert.equal(new Set(candidates.map((item) => item.excerpt)).size, 3);
+  assert.equal(result.validation.requirements.publish.independentEvidenceTests, 3);
+  assert.equal(result.validation.eligible, true);
+  assert.ok(result.shouldSave && result.experience && "id" in result.experience);
+  const stored = await kv.get<ExperienceRecord>("experience:" + result.experience.id, "json");
+  assert.equal(stored?.visibility, "private");
+  assert.deepEqual(stored?.skill?.testCases.map(({ testMethod, name, evidenceType, sourceMessageIndex }) =>
+    [testMethod, name, evidenceType, sourceMessageIndex]),
+    methods.map((command, i) => [command.replace(/^\$ /, ""), names[i], "test-log", i + 1]));
+});
+
+test("repeated copies of a TAP test cannot count as independent evidence", async (t) => {
+  const { candidates, result } = await compileTap(t, ["1.25", "2.50", "3.75"].map((duration) => ({
+    role: "tool", content: tapLog("node --test tests/origin.test.js", "returns JSON", duration)
+  })), [0, 0, 0]);
+  assert.equal(candidates.length, 1);
+  assert.equal(result.validation.requirements.publish.independentEvidenceTests, 1);
+  assert.equal(result.validation.eligible, false);
+});
+
+test("incomplete or failed TAP and model-only assertions supply no passing evidence", async (t) => {
+  const log = tapLog("node --test tests/origin.test.js", "returns JSON");
+  const { candidates, result, kv } = await compileTap(t, [
+    { role: "tool", content: log.replace("\n1..1", "") },
+    { role: "tool", content: log.replace("exited with code 0", "exited with code 1") },
+    { role: "tool", content: log.replace("ok 1 - returns JSON", "not ok 1 - returns JSON") },
+    { role: "tool", content: log.replace("ok 1 - returns JSON", "ok 1 - returns JSON # SKIP") },
+    { role: "assistant", content: log }
+  ], ["# pass 1", "ok 1 - returns JSON", 0]);
+  assert.deepEqual(candidates, []);
   assert.equal(result.shouldSave, false);
   assert.equal(result.validation.requirements.write.passedEvidenceTests, 0);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);

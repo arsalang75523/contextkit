@@ -23,7 +23,7 @@ Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Conte
 | `POST /api/handoff` | $0.19 | Get completed and pending work, blockers, decisions, and a `startHere` for the next agent. |
 | `POST /api/extract-profile`, `POST /api/memory-enrichment` | $0.19 | Extract profile data or enrich memories. The profile route also accepts `mode: "memory-enrichment"`. |
 | `POST /api/experience/save` | $0.01 | Save an operational lesson privately. Not publication or compilation. |
-| `POST /api/skills/compile` | $0.29 | Send 2-200 transcript messages or an uploaded `contextId` with real passing-test evidence. Use `experience.id` only if the draft was saved. |
+| `POST /api/skills/compile` | $0.29 | Send 2-200 transcript messages or an uploaded `contextId` with real passing-test evidence. Account credits are refunded on rejection or when a requested save produces no draft. A successful explicit preview is billable. |
 | `POST /api/skills/validate` | Free | Dry-run the complete `files` array, `repository`, `version` and owned `skillId`. Inspect validation findings; nothing is stored. |
 | `POST /api/skills/push` | $0.01 | Store the validated version by digest. A different bundle cannot replace that version. |
 | `POST /api/skills/publish` | $0.01 | Publish the eligible pushed bundle with `skillId`, `mode: "skill-repository-publish"`, fixed buyer `priceUsd: 0.99` and explicit `userApproved: true`. |

@@ -147,7 +147,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_compile",
     {
       title: "Compile completed work into a verified skill draft",
-      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Creates a private draft only. Include raw successful terminal/test/tool-result excerpts in messages; summarized claims such as 'tests pass' are not evidence. Public eligibility needs three distinct grounded PASS excerpts. After compile, create the complete bundle and call contextkit_skill_validate_bundle then contextkit_skill_push before requesting approval for contextkit_skill_repository_publish.`,
+      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Account credits are refunded when an attempted save produces no draft. Include raw successful terminal/test/tool results in messages. For Node TAP, include the command and complete report in the same tool message. Public eligibility needs three distinct grounded PASS results. Before seeking approval to publish, validate and push the complete bundle.`,
       inputSchema: {
         ...conversationInput,
         minConfidence: z.number().min(0.5).max(0.95).default(0.72),
@@ -434,6 +434,13 @@ async function callContextKit(
     return { ...toolResult(payload), structuredContent: { ...payload }, ...(!response.ok ? { isError: true } : {}) };
   }
   if (!response.ok) return toolError(formatApiError(response.status, payload));
+  if (path === "/skills/compile" && payload && typeof payload === "object" && "shouldSave" in payload
+    && response.headers.get("x-contextkit-paid-via") === "bankr-x402") {
+    const charged = response.headers.get("x-contextkit-credit-charged");
+    if (charged !== null && /^\d+(?:\.\d{1,6})?$/.test(charged)) {
+      return toolResult({ ...payload, requestId, creditChargedUsd: Number(charged) });
+    }
+  }
   return toolResult(payload);
 
   function upstreamError(upstream?: Response, data?: unknown) {
