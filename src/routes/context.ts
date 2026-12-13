@@ -954,13 +954,17 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
           const requestId = c.get("requestId");
           const route = c.req.path.replace(/^\/api/, "") || `/${endpoint}`;
           const charge = { ownerId, apiKeyId: apiKey.id, route, amountUsd, requestId };
+          const rawBody = await c.req.text();
+          const requiresSavedDraft = endpoint === "skill-compile" && (await c.req.json<{ autoSave?: boolean }>()).autoSave !== false;
           await credits.debit(charge);
 
+          let response: Response;
+          let refundNote: string | undefined;
           try {
             const result = await callBankrForCreditRequest(c.env ?? {}, {
               endpoint,
               mode,
-              rawBody: await c.req.text(),
+              rawBody,
               ownerId,
               apiKeyId: apiKey.id,
               requestId
@@ -968,31 +972,28 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
 
             let responseBody = result.body;
             if (result.status < 200 || result.status >= 300) {
-              await credits.refund({ ...charge, note: `Bankr x402 returned HTTP ${result.status}.` });
-            } else {
-              if (endpoint === "experience-buy") {
-                const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse);
-                const purchaseId = receipt?.purchaseId ?? checkoutPurchaseId(result.body);
-                if (purchaseId) {
-                  if (!receipt) log("info", "Bankr checkout returned no usable settlement receipt", { requestId, purchaseId });
-                  const settled = await new SkillSaleSettlementService(c.env ?? {}).observeCheckout(purchaseId, receipt?.txHash)
-                    .catch(() => { log("warn", "Checkout settlement check unavailable", { requestId, purchaseId }); return false; });
-                  const output = JSON.parse(result.body);
-                  output.purchase.settlement = settled ? "settled" : "pending";
-                  responseBody = JSON.stringify(output);
-                }
+              refundNote = `Bankr x402 returned HTTP ${result.status}.`;
+            } else if (endpoint === "skill-compile") {
+              refundNote = compileRefundNote(result.body, requiresSavedDraft);
+            } else if (endpoint === "experience-buy") {
+              const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse);
+              const purchaseId = receipt?.purchaseId ?? checkoutPurchaseId(result.body);
+              if (purchaseId) {
+                if (!receipt) log("info", "Bankr checkout returned no usable settlement receipt", { requestId, purchaseId });
+                const settled = await new SkillSaleSettlementService(c.env ?? {}).observeCheckout(purchaseId, receipt?.txHash)
+                  .catch(() => { log("warn", "Checkout settlement check unavailable", { requestId, purchaseId }); return false; });
+                const output = JSON.parse(result.body);
+                output.purchase.settlement = settled ? "settled" : "pending";
+                responseBody = JSON.stringify(output);
               }
-              await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, amountUsd).catch(() =>
-                log("warn", "Paid request usage recording failed", { requestId, route }));
             }
-
             const headers = new Headers({
               "Content-Type": result.contentType,
               "X-ContextKit-Paid-Via": "bankr-x402",
-              "X-ContextKit-Credit-Charged": result.status >= 200 && result.status < 300 ? amountUsd.toFixed(6) : "0"
+              "X-ContextKit-Credit-Charged": refundNote ? "0" : amountUsd.toFixed(6)
             });
             if (result.paymentResponse) headers.set("Payment-Response", result.paymentResponse);
-            return new Response(responseBody, { status: result.status, headers });
+            response = new Response(responseBody, { status: result.status, headers });
           } catch (error) {
             await credits.refund({
               ...charge,
@@ -1008,6 +1009,8 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
               "bankr_x402_payer_not_configured",
               "hosted_delegation_secret_not_configured"
             ].includes(error.message);
+            c.header("X-ContextKit-Paid-Via", "bankr-x402");
+            c.header("X-ContextKit-Credit-Charged", "0");
             return c.json({
               error: {
                 code: configurationError ? "bankr_proxy_not_configured" : "bankr_proxy_failed",
@@ -1018,12 +1021,39 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
               }
             }, configurationError ? 503 : 502);
           }
+
+          if (refundNote) await credits.refund({ ...charge, note: refundNote });
+          if (response.ok) {
+            await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, refundNote ? 0 : amountUsd).catch(() =>
+              log("warn", "Paid request usage recording failed", { requestId, route }));
+          }
+          return response;
         });
       }
     }
 
     return x402PaymentRequired(endpoint)(c, next);
   };
+}
+
+function compileRefundNote(body: string, requiresSavedDraft: boolean) {
+  let result: unknown;
+  try {
+    result = JSON.parse(body);
+  } catch {
+    throw new Error("invalid_bankr_compile_result");
+  }
+  if (!result || typeof result !== "object" || !("shouldSave" in result) || typeof result.shouldSave !== "boolean") {
+    throw new Error("invalid_bankr_compile_result");
+  }
+  if (!result.shouldSave) return "Skill compile did not produce an eligible private draft.";
+  const draft = "experience" in result ? result.experience : undefined;
+  if (!draft || typeof draft !== "object") return "Skill compile returned no private draft.";
+  if (requiresSavedDraft && (!("id" in draft) || typeof draft.id !== "string" || !/^exp_[a-f0-9]{24}$/.test(draft.id)
+    || !("visibility" in draft) || draft.visibility !== "private")) {
+    return "Skill compile did not save a private draft.";
+  }
+  return undefined;
 }
 
 async function withCreditProxyLock<T>(ownerId: string, operation: () => Promise<T>) {

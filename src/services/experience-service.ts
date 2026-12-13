@@ -36,6 +36,7 @@ import { saleSettlementKey, sellerEarnings, SkillSaleSettlementService, type Ski
 import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
 import { ApiKeyService } from "@/services/api-key-service";
+import { readNodeTapEvidence } from "@/services/skill-compile-evidence";
 
 export type ExperienceRecord = {
   id: string;
@@ -1034,7 +1035,8 @@ export class ExperienceService {
 
   private async generateCandidate(messages: ConversationMessage[], minConfidence: number, requestId?: string) {
     const llm = new BankrLlmClient({ env: this.env, requestId });
-    const evidenceCandidates = sourceEvidenceCandidates(messages);
+    const source = collectSourceEvidence(messages);
+    const evidenceCandidates = source.candidates;
     const prompt = [
       {
         role: "system",
@@ -1048,6 +1050,7 @@ export class ExperienceService {
           "Require exactly 3 concise executable steps, 1 verification, 1 failure response, 1 safety boundary, and 1 rollback.",
           "Return 1-3 tests that were actually executed in the conversation; never invent hypothetical tests or results.",
           "Each test needs a concrete input, expected outcome, success criterion, executed method, observed outcome, PASS=true, hard evidence type (command-output, test-log, http-response, or artifact), and a numeric ref from evidenceCandidates. Choose the entry that proves this specific test; do not copy its log text. ref is not the message index.",
+          "A TAP candidate binds one named passing test to its command and tool message. Use its numeric ref and report it as test-log. Never use a standalone TAP summary counter or exit code as another test.",
           "Concrete technical shorthand is valid when exact: npm test, pytest -q, GET /api/health, HTTP 200, exit code 0, and 3 passed. Never replace these with vague labels such as input, output, test, success, or it works.",
           "When evidenceCandidates contains at least three independent passing results, return exactly three tests using three distinct excerpts. Otherwise return only the grounded tests available; the draft must remain private.",
           "Never treat a claim like 'it works', future plan, generic status sentence, or model-authored assertion as test evidence.",
@@ -1110,7 +1113,7 @@ export class ExperienceService {
         typeof value.confidence === "number" && value.confidence >= 0 && value.confidence <= 1
     });
 
-    return normalizeCandidate(output, messages, evidenceCandidates);
+    return normalizeCandidate(output, source);
   }
 
   private async recordsFromIndex(prefix: string) {
@@ -1249,7 +1252,7 @@ function normalizeExperience(input: ExperienceSaveInput | ExperiencePublishInput
   };
 }
 
-function normalizeCandidate(output: Record<string, unknown>, messages: ConversationMessage[], candidates: ReturnType<typeof sourceEvidenceCandidates>) {
+function normalizeCandidate(output: Record<string, unknown>, source: ReturnType<typeof collectSourceEvidence>) {
   const evidence = objectValue(output.requiredEvidence ?? output.e);
   const experience = objectValue(output.experience);
   const rawSkill = objectValue(output.skill ?? output.s);
@@ -1259,7 +1262,7 @@ function normalizeCandidate(output: Record<string, unknown>, messages: Conversat
     outcome: redactSensitive(cleanText(String(evidence.outcome ?? ""))),
     reusableLesson: redactSensitive(cleanText(String(evidence.reusableLesson ?? evidence.lesson ?? "")))
   };
-  const skill = groundSkillTestEvidence(normalizeSkill(rawSkill, requiredEvidence, candidates), messages);
+  const skill = normalizeSkill(rawSkill, requiredEvidence, source);
   const content = redactSensitive(cleanText(String(experience.content ?? requiredEvidence.agentMethod)));
   const lesson = redactSensitive(cleanText(String(experience.lesson ?? requiredEvidence.reusableLesson)));
   const outcome = redactSensitive(cleanText(String(experience.outcome ?? requiredEvidence.outcome)));
@@ -1298,12 +1301,25 @@ function normalizeCandidate(output: Record<string, unknown>, messages: Conversat
   };
 }
 
-function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"], candidates?: readonly { excerpt: string }[]): VerifiedSkillDraft {
+function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"], source?: ReturnType<typeof collectSourceEvidence>): VerifiedSkillDraft {
   const value = objectValue(input);
-  const evidenceExcerpt = (ref: unknown) => {
-    const text = typeof ref === "number" && Number.isSafeInteger(ref) && ref >= 0
-      ? candidates?.[ref]?.excerpt : typeof ref === "string" ? ref : undefined;
-    return redactSensitive(cleanText(text ?? "")).slice(0, 1_200);
+  const testEvidence = (ref: unknown, verified: unknown, messageIndex: unknown) => {
+    const literal = typeof ref === "string" ? redactSensitive(cleanText(ref)).slice(0, 1_200) : "";
+    if (!source) return { evidenceExcerpt: literal, evidenceVerified: Boolean(verified), sourceMessageIndex: numberValue(messageIndex) };
+
+    const normalized = normalizeComparable(literal);
+    const candidate = typeof ref === "number" && Number.isSafeInteger(ref) && ref >= 0
+      ? source.candidates[ref]
+      : normalized ? source.candidates.find((entry) => normalizeComparable(entry.excerpt) === normalized) : undefined;
+    const sourceIndex = candidate?.sourceMessageIndex ?? (normalized.length >= 4
+      ? source.legacyMessages.findIndex((message) => message?.includes(normalized))
+      : -1);
+    return {
+      evidenceExcerpt: candidate?.excerpt ?? literal,
+      evidenceVerified: sourceIndex >= 0,
+      sourceMessageIndex: sourceIndex >= 0 ? sourceIndex : undefined,
+      ...candidate?.execution
+    };
   };
   const rawEcosystem = normalizeTag(String(value.ecosystem ?? value.eco ?? "general"));
   const ecosystem = (rawEcosystem || "general") as PublicSkillEcosystem;
@@ -1322,10 +1338,8 @@ function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"]
           testMethod: redactSensitive(cleanText(String(item[4] ?? ""))).slice(0, 1_200),
           observedOutcome: redactSensitive(cleanText(String(item[5] ?? ""))).slice(0, 1_200),
           evidenceType: normalizeEvidenceType(item[6]),
-          evidenceExcerpt: evidenceExcerpt(item[7]),
           passed: booleanValue(item[8]),
-          evidenceVerified: Boolean(item[9]),
-          sourceMessageIndex: numberValue(item[10])
+          ...testEvidence(item[7], item[9], item[10])
         };
       }
       const test = objectValue(item);
@@ -1340,10 +1354,9 @@ function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"]
         testMethod: redactSensitive(cleanText(String(test.testMethod ?? test.method ?? test.command ?? test.executed ?? ""))).slice(0, 1_200),
         observedOutcome: redactSensitive(cleanText(String(test.observedOutcome ?? test.observed ?? test.actualOutcome ?? test.result ?? ""))).slice(0, 1_200),
         evidenceType: normalizeEvidenceType(test.evidenceType ?? test.type),
-        evidenceExcerpt: evidenceExcerpt(test.evidenceRef ?? test.evidenceExcerpt ?? test.evidence ?? test.excerpt ?? test.outputExcerpt),
         passed: booleanValue(test.passed ?? test.pass ?? test.status),
-        evidenceVerified: Boolean(test.evidenceVerified),
-        sourceMessageIndex: numberValue(test.sourceMessageIndex)
+        ...testEvidence(test.evidenceRef ?? test.evidenceExcerpt ?? test.evidence ?? test.excerpt ?? test.outputExcerpt,
+          test.evidenceVerified, test.sourceMessageIndex)
       };
     }).slice(0, 12)
     : [];
@@ -1378,31 +1391,28 @@ function normalizeSkill(input: unknown, evidence: VerifiedSkillDraft["evidence"]
   return { ...draft, skillMarkdown: renderSkillMarkdown(draft) };
 }
 
-function groundSkillTestEvidence(skill: VerifiedSkillDraft, messages: ConversationMessage[]): VerifiedSkillDraft {
-  const sanitizedMessages = messages.map((message) => redactSensitive(cleanText(message.content)));
-  const testCases = skill.testCases.map((test) => {
-    const evidence = normalizeComparable(test.evidenceExcerpt);
-    const sourceMessageIndex = evidence.length >= 4
-      ? sanitizedMessages.findIndex((message) => normalizeComparable(message).includes(evidence))
-      : -1;
-    return {
-      ...test,
-      evidenceVerified: sourceMessageIndex >= 0,
-      sourceMessageIndex: sourceMessageIndex >= 0 ? sourceMessageIndex : undefined
-    };
-  });
-  const grounded = { ...skill, testCases };
-  return { ...grounded, skillMarkdown: renderSkillMarkdown(grounded) };
-}
-
-function sourceEvidenceCandidates(messages: ConversationMessage[]) {
-  const candidates: Array<{ sourceMessageIndex: number; excerpt: string }> = [];
+function collectSourceEvidence(messages: ConversationMessage[]) {
+  const candidates: Array<{
+    sourceMessageIndex: number;
+    excerpt: string;
+    execution?: Pick<SkillTestCase, "name" | "testMethod" | "observedOutcome" | "evidenceType">;
+  }> = [];
   const seen = new Set<string>();
   const observedResult = /(?:\b(?:pass(?:ed)?|fail(?:ed)?|success(?:ful(?:ly)?)?|completed?|returned?|responded?|status|exit code|created?|generated?|matched?|verified?|built|compiled|deployed|unchanged)\b|http\s*\/?\d*(?:\.\d+)?\s*[1-5]\d\d|^[1-5]\d\d$|^[✓✔])/i;
   const speculative = /\b(?:should|would|will|expected to|planned to|not yet|pending)\b/i;
 
-  messages.forEach((message, sourceMessageIndex) => {
+  const legacyMessages = messages.map((message, sourceMessageIndex) => {
     const content = redactSensitive(String(message.content ?? ""));
+    const tap = readNodeTapEvidence(content);
+    if (tap !== undefined) {
+      if (message.role === "tool") {
+        for (const { excerpt, ...execution } of tap) {
+          add({ sourceMessageIndex, excerpt, execution: { ...execution, evidenceType: "test-log" } });
+        }
+      }
+      return undefined;
+    }
+
     const segments = content
       .split(/\r?\n/)
       .flatMap((line) => line.split(/(?<=[.!?])\s+/))
@@ -1410,14 +1420,19 @@ function sourceEvidenceCandidates(messages: ConversationMessage[]) {
       .filter((line) => line.length >= 4 && line.length <= 360);
 
     for (const excerpt of segments) {
-      const normalized = normalizeComparable(excerpt);
-      if (!normalized || seen.has(normalized) || !observedResult.test(excerpt) || speculative.test(excerpt)) continue;
-      seen.add(normalized);
-      candidates.push({ sourceMessageIndex, excerpt });
+      if (observedResult.test(excerpt) && !speculative.test(excerpt)) add({ sourceMessageIndex, excerpt });
     }
+    return normalizeComparable(content);
   });
 
-  return candidates.slice(-24).map((candidate, ref) => ({ ref, ...candidate }));
+  return { candidates: candidates.slice(-24).map((candidate, ref) => ({ ref, ...candidate })), legacyMessages };
+
+  function add(candidate: typeof candidates[number]) {
+    const key = normalizeComparable(candidate.excerpt);
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(candidate);
+  }
 }
 
 function assertMeaningfulExperience(record: Pick<ExperienceRecord, "content" | "lesson" | "summary" | "task" | "outcome" | "constraints" | "decisions" | "tags" | "skill">) {

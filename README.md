@@ -202,16 +202,20 @@ does not guarantee the inference provider waived its own usage charges. The trac
 `primary_model_deadline` (switched away from the first model if time allowed) from
 `inference_deadline` (the compile ran out of inference time).
 The model references numbered source excerpts; ContextKit reattaches and verifies the original
-text before saving. Partial completions are never used as a draft.
-A completed evaluation with insufficient evidence returns `200` and `shouldSave: false`. In contrast,
+text before saving. For Node TAP, keep the command and complete report together in one tool message
+per run. Repeated summary counters do not count as separate tests. Partial completions are never
+used as a draft.
+A completed evaluation with insufficient evidence returns `200` and `shouldSave: false`.
+For account-credit calls, no charge is kept when compilation is rejected or when a requested
+save returns no private draft. A successful explicit preview (`autoSave: false`) is still billable.
 `502 llm_invalid_response` and `504 llm_timeout` mean inference did not produce a usable decision: no
 draft is written, and a failed credit-backed call is refunded. Keep the request ID for support rather
 than automatically submitting another paid request.
 On an MCP tool failure, inspect `isError` and the JSON in `content[0].text`, not just the MCP
 transport's HTTP status. API 5xx errors include `httpStatus`, a safe code, the credit-ledger
 `requestId`, and `automaticRetry: false`. A known inference failure can also include a reason
-and a separate `upstreamRequestId` for the internal callback. A zero `creditChargedUsd` is
-reported only when the credit proxy confirms it; an absent amount does not establish a refund.
+and a separate `upstreamRequestId` for the internal callback. Compile responses can also report
+the confirmed account-credit charge as `creditChargedUsd`. An absent amount does not establish a refund.
 Before replacing a Compose app container, run `bash scripts/trace-compile.sh <request-id>` from
 the checkout to capture matching credit events and sanitized log fields. It makes no paid call.
 Exit code 3 means neither the ledger/callback nor the last seven days of available logs matched.
