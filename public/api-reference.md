@@ -33,6 +33,8 @@ Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Conte
 
 **Included Public Skill Review:** Where enabled, a publish-eligible push starts review of the exact bundle. Check the push response for approval, findings or a blocking reason. With a live scoped account key, poll `POST /api/skills/review/status` by digest or retry a transient failure via `POST /api/skills/review` with `skillId` and `expectedDigest`. There is no separate review charge. Publishing still needs explicit consent.
 
+Use the [skill publishing checklist](https://contextkit.pro/mcp-guide#publish-a-skill) to start or resume. Compile, bundle validation, push and publish results include `publishingProgress` and `nextAgentAction` when a checkpoint is known. Keep the draft ID and exact version; fix bundle findings in place and validate again rather than paying to recompile.
+
 ## Long inputs and MCP
 
 For a long input, `POST /api/context/upload` with JSON `messages`, or `POST /api/context/upload-text` with a `text/plain` body. These upload routes do not require an API key. A 201 returns `contextId`, `expiresAt` and `precomputed: null`. They store data, not a generated answer. Keep IDs private and submit one only to an authorized generation call.

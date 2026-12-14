@@ -340,6 +340,10 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const skillId = compiled.experience.id;
   const repository = compiled.experience.skill.name;
   const version = compiled.experience.skill.version;
+  assert.equal(compiled.publishingProgress.status, "ready");
+  assert.equal(compiled.publishingProgress.stage, "validate");
+  assert.deepEqual(compiled.publishingProgress.checkpoint, { skillId, repository, version });
+  assert.match(compiled.nextAgentAction, /contextkit_skill_validate_bundle for free/);
   const bundleFiles = [
     { path: "SKILL.md", content: compiled.experience.skill.skillMarkdown, encoding: "utf8" as const, mode: 420 as const },
     { path: "LICENSE", content: "Apache License 2.0\n", encoding: "utf8" as const, mode: 420 as const },
@@ -361,7 +365,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   } : file);
   const invalid = await validate(invalidFiles);
   assert.equal(invalid.status, 422);
-  const invalidBody = await invalid.json() as {
+  const invalidBody = await invalid.json() as Pick<Awaited<ReturnType<ExperienceService["pushBundle"]>>, "publishingProgress" | "nextAgentAction"> & {
     error: { code: string; message: string; requestId: string };
     stored: boolean; validation: { writeEligible: boolean; publishEligible: boolean; findings: string[] };
   };
@@ -373,9 +377,29 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(invalidBody.error.message, "src/index.ts:2 contains credential-like material (credential-assignment).");
   assert.deepEqual(invalidBody.validation.findings, [invalidBody.error.message]);
   assert.ok(!JSON.stringify(invalidBody).includes(sentinel));
+  assert.equal(invalidBody.publishingProgress.stage, "validate");
+  assert.equal(invalidBody.publishingProgress.status, "blocked");
+  assert.deepEqual(invalidBody.publishingProgress.checkpoint, { skillId, repository, version });
+  assert.match(invalidBody.nextAgentAction, /same draft for free/);
+
+  const instructionOnlyFiles = bundleFiles.slice(0, 3).map(file => file.path === "skill.json" ? {
+    ...file, content: JSON.stringify({ schemaVersion: 1, name: repository, version })
+  } : file);
+  const instructionOnly = await validate(instructionOnlyFiles);
+  assert.equal(instructionOnly.status, 200);
+  const instructionOnlyResult = await instructionOnly.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
+  assert.equal(instructionOnlyResult.validation.writeEligible, true);
+  assert.equal(instructionOnlyResult.validation.publishEligible, false);
+  assert.equal(instructionOnlyResult.publishingProgress.status, "blocked");
+  assert.equal(instructionOnlyResult.publishingProgress.stage, "validate");
+
   const validated = await validate(bundleFiles);
   assert.equal(validated.status, 200);
-  assert.equal((await validated.json() as { stored: boolean }).stored, false);
+  const validatedBody = await validated.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
+  assert.equal(validatedBody.stored, false);
+  assert.equal(validatedBody.publishingProgress.stage, "push");
+  assert.equal(validatedBody.publishingProgress.status, "ready");
+  assert.equal(validatedBody.publishingProgress.checkpoint?.digest, validatedBody.repository.digest);
   await t.test("MCP returns eligibility for failed and successful dry runs on the same draft", async (m) => {
     const handle = app.fetch;
     m.mock.method(app, "fetch", (request: Request) => handle(request, env));
@@ -395,6 +419,8 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
       assert.equal(body.stored, false);
       assert.equal(body.validation.writeEligible, eligible);
       assert.equal(body.validation.publishEligible, eligible);
+      assert.equal(body.publishingProgress.checkpoint.skillId, skillId);
+      assert.equal(body.publishingProgress.stage, eligible ? "push" : "validate");
       assert.ok(!JSON.stringify(result).includes(sentinel));
       if (!eligible) assert.deepEqual(body.validation.findings, invalidBody.validation.findings);
     }
@@ -437,6 +463,8 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     assert.equal(target.bundle.manifest.digest, digest);
     assert.deepEqual(push.review, { status: "blocked", digest: push.repository.digest, chargedUsd: 0,
       publishApproved: false, reason: "skill_review_worker_failed" });
+    assert.equal(push.publishingProgress.status, "blocked");
+    assert.match(push.nextAgentAction, /Do not re-push or publish/);
     const publish = { skillId, priceUsd: 0.99, userApproved: true, visibility: "public" } as const;
     await assert.rejects(underReview.publish(publish, owner), /skill_review_required/);
     submit.mock.mockImplementation(async (_target: unknown, digest: string) => ({
@@ -444,6 +472,9 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     }));
     const retry = await underReview.pushBundle({ ...input, mode: "skill-push" }, live);
     assert.ok("review" in retry && retry.review?.status === "running");
+    assert.equal(retry.publishingProgress.status, "awaiting_review");
+    assert.match(retry.nextAgentAction, /\/api\/skills\/review\/status/);
+    assert.equal(retry.publishingProgress.checkpoint?.digest, retry.repository.digest);
     await assert.rejects(underReview.publish(publish, owner), /skill_review_required/);
     submit.mock.mockImplementation(async ({ ownerId }: Parameters<SkillReviewService["submit"]>[0], digest: string) => {
       const report: SkillReviewReport = { digest, policy: skillReviewPolicy, requestId: "rev_test", costMicros: 1,
@@ -453,6 +484,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     });
     const approved = await underReview.pushBundle({ ...input, mode: "skill-push" }, live);
     assert.ok("review" in approved && approved.review?.status === "completed" && approved.review.publishApproved);
+    assert.equal(approved.publishingProgress.status, "awaiting_approval");
     assert.equal(await underReview.publicListing(skillId), null);
     assert.equal((await underReview.publish(publish, live)).experience.visibility, "public");
   });
@@ -470,6 +502,13 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal("review" in pushed, false);
   assert.equal(pushed.validation.publishEligible, true);
   assert.match(pushed.repository.digest, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(pushed.repository.digest, validatedBody.repository.digest);
+  assert.equal(pushed.publishingProgress.status, "awaiting_approval");
+  assert.match(pushed.nextAgentAction, /only after explicit approval/);
+  const noApproval = await post("publish", sellerKey, { skillId, priceUsd: 0.99 });
+  assert.equal(noApproval.status, 400);
+  assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
+  assert.deepEqual(forwarded, ["skill-compile", "skill-push"]);
 
   await assert.rejects(
     () => service.pushBundle({
@@ -494,6 +533,9 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(publishResponse.status, 201);
   const published = await publishResponse.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
   assert.equal(published.experience.repository?.validation.publishEligible, true);
+  assert.equal(published.publishingProgress.status, "published");
+  assert.equal(published.publishingProgress.checkpoint?.listingUrl, "https://contextkit.pro/marketplace/" + skillId);
+  assert.equal(published.publishingProgress.checkpoint?.digest, pushed.repository.digest);
   const card = await service.publicShareCard(skillId);
   assert.ok(card);
   const listing = (await service.publicListing(skillId))!;
@@ -734,6 +776,8 @@ test("writes a private draft with one grounded passing test but blocks public pu
     assert.equal(compiled.validation?.eligible, false);
     assert.equal(compiled.validation?.status, "needs-work");
     assert.equal(compiled.publishRecommendation?.shouldAskUser, false);
+    assert.equal(compiled.publishingProgress.status, "blocked");
+    assert.match(compiled.nextAgentAction, /Do not pay to push/);
     if (!compiled.experience || !("id" in compiled.experience)) assert.fail("Expected a saved private draft.");
     const skillId = compiled.experience.id;
 
@@ -912,7 +956,7 @@ test("supplies exact source evidence candidates to the skill compiler", async ()
     assert.match(requestBody, /Schema comparison test passed/);
     assert.equal(compiled.validation?.eligible, true);
     assert.equal(compiled.publishRecommendation?.shouldAskUser, false);
-    assert.match(compiled.nextAgentAction ?? "", /contextkit_skill_validate_bundle/);
+    assert.match(compiled.nextAgentAction, /Bankr-hosted skill-validate quote/);
   } finally {
     globalThis.fetch = originalFetch;
   }

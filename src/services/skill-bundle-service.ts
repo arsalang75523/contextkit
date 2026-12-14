@@ -5,6 +5,7 @@ import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import type { SkillBundleFileInput } from "@/types/api";
 import type { VerifiedSkillDraft } from "@/services/skill-validation";
+import type { SkillPublishingCheckpoint } from "@/content/skill-publishing";
 
 const MAX_BUNDLE_BYTES = 320_000;
 const MAX_FILE_BYTES = 240_000;
@@ -67,7 +68,7 @@ export type StoredSkillBundle = {
 };
 
 export class SkillBundleValidationError extends Error {
-  constructor(readonly validation: SkillBundleValidation) {
+  constructor(readonly validation: SkillBundleValidation, readonly checkpoint?: SkillPublishingCheckpoint, readonly bankrHosted = false) {
     super(validation.findings.join(" "));
   }
 }

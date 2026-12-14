@@ -25,6 +25,11 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   const mcpGuide = await (await get(connector.pathname, "text/html")).text();
   assert.ok(mcpGuide.includes(`id="${connector.hash.slice(1)}"`) && mcpGuide.includes(`href="${connector.hash}"`), "Missing Bankr connector section or navigation");
   console.log("PASS Bankr MCP connector guide and anchor");
+  const publishing = new URL(manifest.discovery.documentation.skillPublishingGuide);
+  assert.equal(publishing.href, "https://contextkit.pro/mcp-guide#publish-a-skill");
+  assert.ok(mcpGuide.includes('id="publish-a-skill"') && mcpGuide.includes('href="#publish-a-skill"'), "Missing skill publishing checklist or navigation");
+  assert.ok(mcpGuide.includes('id="skill-agent-prompt"') && mcpGuide.includes('aria-label="Copy prompt"'), "Missing copyable skill publishing prompt");
+  console.log("PASS skill publishing checklist and copyable prompt");
 
   const policy = await (await get("/robots.txt")).text();
   assert.match(policy, /^Disallow: \/mcp\$$/m);

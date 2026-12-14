@@ -1,5 +1,6 @@
 import bankr from "../../bankr.x402.json";
 import { mcpToolNames } from "@/content/mcp-tools";
+import { skillPublishingGuideUrl } from "@/content/skill-publishing";
 import { bankrHostedBaseUrl, bankrHostedUrl } from "@/lib/bankr-x402";
 import { site } from "@/lib/site";
 
@@ -31,6 +32,7 @@ export const agentDiscoveryManifest = {
       apiReference: canonical("/api-reference"),
       openapi: canonical("/openapi.json"),
       mcpGuide: canonical("/mcp-guide"),
+      skillPublishingGuide: skillPublishingGuideUrl,
       bankrMcpConnector: canonical("/mcp-guide#bankr"),
       x402Guide: canonical("/x402"),
       pricing: canonical("/pricing"),

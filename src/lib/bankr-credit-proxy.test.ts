@@ -442,6 +442,9 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   const declined = await compile("req_0000000000000000000000ad");
   assert.ok(!declined.isError);
   assert.equal(declined.body.shouldSave, false);
+  assert.equal(declined.body.publishingProgress.stage, "prepare");
+  assert.equal(declined.body.publishingProgress.status, "blocked");
+  assert.match(declined.body.nextAgentAction, /do not repeat the same paid compile/);
   assert.equal(declined.body.creditChargedUsd, 0);
   assert.equal(declined.body.requestId, "req_0000000000000000000000ad");
   assert.equal(await credits.balance(ownerId), 0.42);

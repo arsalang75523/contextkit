@@ -4,6 +4,7 @@ import { app } from "@/app-api";
 import { createId } from "@/utils/id";
 import { mcpUpstreamFailure } from "@/lib/mcp-upstream-error";
 import { log } from "@/lib/logger";
+import { skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
 
 const messageInput = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -45,9 +46,10 @@ type ContextKitApiError = {
 
 const MAX_MCP_CONVERSATION_CHARS = 400_000;
 const MCP_AGENT_INSTRUCTIONS_URI = "contextkit://instructions";
+const publishingPaths = new Set(["/skills/compile", "/skills/validate", "/skills/push", "/skills/publish"]);
 
 const MCP_AGENT_INSTRUCTIONS = {
-  policyVersion: "mcp-v2.5-versioned-skill-repositories",
+  policyVersion: "mcp-v2.6-guided-skill-publication",
   purpose: "Convert completed, reusable work from any legitimate domain into tested skills, attach complete immutable source bundles, and publish only executable verified repository versions with explicit user approval.",
   startup: [
     `Read ${MCP_AGENT_INSTRUCTIONS_URI} or call contextkit_get_agent_instructions when connecting to ContextKit MCP.`,
@@ -72,8 +74,9 @@ const MCP_AGENT_INSTRUCTIONS = {
     tool: "contextkit_skill_repository_publish",
     requiresExplicitUserApproval: true,
     defaultVisibility: "private",
-    instruction: "After compile, create the complete versioned file bundle, call contextkit_skill_validate_bundle, then contextkit_skill_push. If both skill and bundle are publish eligible, show title, score, digest, tests, and findings; only then ask whether the user wants to publish with contextkit_skill_repository_publish."
+    instruction: "Follow skillPublishingGuide and each result's publishingProgress. Only ask for publication approval after both validations pass and any required review has approved the pushed digest."
   },
+  skillPublishingGuide,
   recommendedAgentBehavior: [
     "Do not ask the user to paste this policy each time.",
     "Call contextkit_skill_compile proactively after useful completed work in any domain.",
@@ -120,7 +123,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     MCP_AGENT_INSTRUCTIONS_URI,
     {
       title: "ContextKit agent instructions",
-      description: "Policy for connected agents: when to compile completed work into a private skill, how validation works, and when publishing requires user approval.",
+      description: "Operating policy and the step-by-step skill publishing checklist, including how to resume without repeating paid calls.",
       mimeType: "application/json"
     },
     async (uri) => ({
@@ -138,7 +141,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_get_agent_instructions",
     {
       title: "Get ContextKit agent instructions",
-      description: `Read ContextKit MCP operating policy. Agents should call this or read ${MCP_AGENT_INSTRUCTIONS_URI} when connecting, then call contextkit_skill_compile after useful completed work and never publish without verification plus explicit user approval.`
+      description: `Free operating policy and the six-step skill publishing guide. Call this or read ${MCP_AGENT_INSTRUCTIONS_URI} before building or resuming a skill. Follow publishingProgress returned by each step.`
     },
     async () => toolResult(MCP_AGENT_INSTRUCTIONS)
   );
@@ -433,7 +436,13 @@ async function callContextKit(
       payload && typeof payload === "object" && "stored" in payload && payload.stored === false && "validation" in payload) {
     return { ...toolResult(payload), structuredContent: { ...payload }, ...(!response.ok ? { isError: true } : {}) };
   }
-  if (!response.ok) return toolError(formatApiError(response.status, payload));
+  if (!response.ok) {
+    const error = formatApiError(response.status, payload);
+    if (!publishingPaths.has(path)) return toolError(error);
+    return { ...toolResult({
+      error, httpStatus: response.status, requestId, automaticRetry: false, guideUrl: skillPublishingGuideUrl
+    }), isError: true };
+  }
   if (path === "/skills/compile" && payload && typeof payload === "object" && "shouldSave" in payload
     && response.headers.get("x-contextkit-paid-via") === "bankr-x402") {
     const charged = response.headers.get("x-contextkit-credit-charged");
@@ -449,7 +458,7 @@ async function callContextKit(
       transportRequestId: options.transportRequestId, requestId, upstreamRequestId: failure.upstreamRequestId,
       code: failure.code, status: failure.httpStatus, reason: failure.reason
     });
-    return { ...toolResult(failure), isError: true };
+    return { ...toolResult({ ...failure, ...(publishingPaths.has(path) && { guideUrl: skillPublishingGuideUrl }) }), isError: true };
   }
 }
 
@@ -466,7 +475,7 @@ function formatApiError(status: number, payload: unknown) {
   const code = apiError?.error?.code ?? "request_failed";
 
   if (status === 401) return "ContextKit API key is invalid or revoked.";
-  if (status === 403) return "ContextKit API key requires the context:write scope.";
+  if (status === 403 && code === "insufficient_scope") return "ContextKit API key requires the context:write scope.";
   if (status === 402) return "Account credits are insufficient. Top up at https://contextkit.pro/dashboard/credits and retry.";
   if (status === 429) return "ContextKit rate limit reached. Retry after the current rate-limit window.";
 

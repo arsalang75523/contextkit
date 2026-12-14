@@ -8,6 +8,7 @@ import { CodeBlock } from "@/components/code-block";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { bankrEndpoints, endpoints } from "@/content/docs";
 import { mcpToolNames } from "@/content/mcp-tools";
+import { skillPublishingGuidePath } from "@/content/skill-publishing";
 import { bankrHostedUrl, bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -79,22 +80,21 @@ await client.extractProfile({ messages });
 await client.extractProfile({ messages, mode: "memory-enrichment" });
 await client.memoryEnrichment({ messages });
 const draft = await client.compileSkill({ messages, autoSave: true });
-if (draft.experience && draft.validation?.eligible) {
-  await client.validateSkillBundle({
+if (draft.experience?.id && draft.experience.skill && draft.validation?.eligible) {
+  const bundle = {
     skillId: draft.experience.id,
-    repository: draft.experience.skill!.name,
-    version: draft.experience.skill!.version,
+    repository: draft.experience.skill.name,
+    version: draft.experience.skill.version,
     files
-  });
-  await client.pushSkillBundle({
-    skillId: draft.experience.id,
-    repository: draft.experience.skill!.name,
-    version: draft.experience.skill!.version,
-    files
-  });
-  await client.publishSkillVersion({
-    skillId: draft.experience.id
-  }); // Call only after explicit user approval.
+  };
+  const dryRun = await client.validateSkillBundle(bundle);
+  if (dryRun.validation.publishEligible) {
+    // With permission for the push fee, use these exact validated files.
+    const stored = await client.pushSkillBundle(bundle);
+    console.log(stored.repository.digest);
+  }
+  // Stop here. Wait for required review and explicit approval of the exact
+  // version before separately calling client.publishSkillVersion({ skillId: bundle.skillId }).
 }
 const matches = await client.searchSkillRepositories({ query: "x402 timeout", compatibility: ["codex"] });
 await client.inspectSkillRepository({ skillId: matches.results[0].id });
@@ -465,6 +465,7 @@ export default function DocsPage() {
               <p>
                 ContextKit repositories turn proven agent work into immutable, cloneable skill versions. The complete lifecycle is <code>compile → skill-validate → skill-push → skill-repository-publish → skill-search/inspect → skill-clone</code>. Compilation proves the method; repository validation proves the files; publishing always requires a separate explicit approval.
               </p>
+              <p className="mt-3"><Link href={skillPublishingGuidePath} className="text-mint underline decoration-mint/30 underline-offset-4">Follow the step-by-step publishing checklist</Link> to start or resume a draft without repeating paid calls.</p>
               <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <InfoCard title="Minimum repository" body="Every version requires SKILL.md, skill.json, and LICENSE. Repository name, skill identity, and semantic version must match exactly." />
                 <InfoCard title="Executable repository" body="Public executable bundles also require package.json, package-lock.json, config.schema.json, meaningful src/, tests/, and examples/. Install lifecycle hooks are forbidden." />
@@ -485,7 +486,8 @@ export default function DocsPage() {
                   <p className="mt-3">The CLI collects safe files, rejects symlinks and local secrets, preserves Git-style <code>0644/0755</code> modes, and verifies every checksum before clone writes anything. Direct CLI calls use dashboard API-key credits; the equivalent Bankr commands below settle each lane through x402.</p>
                 </div>
               </div>
-              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <p className="mt-5 text-sm leading-6 text-muted-ink">These Bankr examples show the request shape, not a ready-to-publish bundle. Use your returned draft ID, exact name/version and compiled <code>SKILL.md</code>. Use the free MCP/API dry run when working on an account-owned draft.</p>
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div><h3 className="mb-2 font-semibold text-white">1. Compile evidence-backed draft</h3><CodeBlock code={skillCompile} /></div>
                 <div><h3 className="mb-2 font-semibold text-white">2. Validate complete files</h3><CodeBlock code={skillValidate} /></div>
                 <div><h3 className="mb-2 font-semibold text-white">3. Push immutable version</h3><CodeBlock code={skillPush} /></div>
