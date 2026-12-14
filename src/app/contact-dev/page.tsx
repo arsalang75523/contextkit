@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
-import { ArrowUpRight, BadgeCheck, Fingerprint, MessageCircle, Radio, Send } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Fingerprint, MessageCircle, Send } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Contact the ContextKit Developer",
@@ -17,10 +17,9 @@ export const metadata: Metadata = {
 const telegramHref = "https://t.me/Arsalang75";
 
 const contacts = [
-  { index: "01", label: "ContextKit dispatch", value: "@contextkitpro", href: "https://x.com/contextkitpro", description: "Product releases, demos, and public build signals.", icon: Radio, tone: "mint" },
-  { index: "02", label: "Founder signal", value: "@chefmfer", href: "https://x.com/chefmfer", description: "Build notes, sharp takes, and direct project conversation.", icon: Fingerprint, tone: "aqua" },
-  { index: "03", label: "Onchain frequency", value: "arsalang.eth", href: "https://farcaster.xyz/arsalang.eth", description: "Bankr, Base, and autonomous-agent ecosystem threads.", icon: BadgeCheck, tone: "amber" },
-  { index: "04", label: "Fast lane", value: "@Arsalang75", href: telegramHref, description: "Direct integration questions and urgent collaboration.", icon: MessageCircle, tone: "coral" }
+  { index: "01", label: "Founder signal", value: "@chefmfer", href: "https://x.com/chefmfer", description: "Build notes, sharp takes, and direct project conversation.", icon: Fingerprint, tone: "aqua" },
+  { index: "02", label: "Onchain frequency", value: "arsalang.eth", href: "https://farcaster.xyz/arsalang.eth", description: "Bankr, Base, and autonomous-agent ecosystem threads.", icon: BadgeCheck, tone: "amber" },
+  { index: "03", label: "Fast lane", value: "@Arsalang75", href: telegramHref, description: "Direct integration questions and urgent collaboration.", icon: MessageCircle, tone: "coral" }
 ] as const;
 
 export default function ContactDevPage() {
@@ -60,7 +59,7 @@ export default function ContactDevPage() {
           <div className="min-w-0 divide-y divide-line border-y border-line">
             {contacts.map((contact) => {
               const Icon = contact.icon;
-              const accent = contact.tone === "mint" ? "text-mint" : contact.tone === "aqua" ? "text-aqua" : contact.tone === "amber" ? "text-amber" : "text-coral";
+              const accent = contact.tone === "aqua" ? "text-aqua" : contact.tone === "amber" ? "text-amber" : "text-coral";
               return (
                 <a key={contact.href} href={contact.href} target="_blank" rel="noreferrer" className="contact-channel group grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-2.5 py-4 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-mint max-sm:before:hidden max-sm:hover:!pl-0 sm:grid-cols-[44px_minmax(0,1fr)_auto] sm:items-center sm:gap-4 sm:py-6">
                   <span className={`pt-0.5 font-mono text-xs ${accent}`}>{contact.index}</span>
