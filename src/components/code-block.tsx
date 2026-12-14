@@ -1,14 +1,16 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export function CodeBlock({ code, variant = "snippet", scrollLabel }: {
   code: string;
-  variant?: "snippet" | "api-key";
+  variant?: "snippet" | "api-key" | "prompt";
   scrollLabel?: string;
 }) {
   const isKey = variant === "api-key";
+  const copyLabel = isKey ? "Copy key" : variant === "prompt" ? "Copy prompt" : "Copy code";
+  const toolbarLabel = isKey ? "Secret key" : variant === "prompt" ? "Agent prompt" : "Snippet";
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const snippet = useRef<HTMLPreElement>(null);
 
@@ -34,18 +36,18 @@ export function CodeBlock({ code, variant = "snippet", scrollLabel }: {
   return (
     <div className="ck-console min-w-0 max-w-full overflow-hidden">
       <div className="ck-code-toolbar flex flex-wrap items-center justify-end gap-x-2 px-2 sm:px-3">
-        <span className="ck-kicker mr-auto pl-1 text-mint">{isKey ? "Secret key" : "Snippet"}</span>
+        <span className="ck-kicker mr-auto pl-1 text-mint">{toolbarLabel}</span>
         <span role="status" className="pl-2 text-xs text-muted-ink">
           {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy manually" : ""}
         </span>
         <button
           type="button"
-          aria-label={isKey ? "Copy key" : "Copy code"}
+          aria-label={copyLabel}
           onClick={() => void copyCode()}
           className="ck-button ck-button--quiet ck-button--compact my-1 text-white/80"
         >
           {copyState === "copied" ? <Check className="h-3.5 w-3.5 text-mint" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-          {isKey ? "Copy key" : "Copy"}
+          {variant === "snippet" ? "Copy" : copyLabel}
         </button>
       </div>
       <pre

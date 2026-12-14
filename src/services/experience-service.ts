@@ -31,12 +31,14 @@ import {
 } from "@/services/skill-bundle-service";
 import { AccountService } from "@/services/account-service";
 import { SellerPayoutService } from "@/services/seller-payout-service";
-import { skillBuyPriceUsd, skillSellerShareUsd } from "@/lib/pricing";
+import { formatPrice, skillBuyPriceUsd, skillSellerShareUsd, skillWritePriceUsd } from "@/lib/pricing";
 import { saleSettlementKey, sellerEarnings, SkillSaleSettlementService, type SkillSaleRecord } from "@/services/skill-sale-settlement";
 import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { readNodeTapEvidence } from "@/services/skill-compile-evidence";
+import { skillPublishingProgress } from "@/content/skill-publishing";
+import { site } from "@/lib/site";
 
 export type ExperienceRecord = {
   id: string;
@@ -260,6 +262,10 @@ export class ExperienceService {
         priceUsd: record.priceUsd,
         access: "bankr-x402"
       },
+      ...skillPublishingProgress("publish", "published",
+        "Verify the public preview at GET /api/public/skills/" + record.id + " and share the listing URL. Do not publish again to check.",
+        { skillId: record.id, repository: existing.repository.name, version: existing.repository.version,
+          digest: existing.repository.digest, listingUrl: site.url + "/marketplace/" + record.id }),
       metrics: experienceMetrics(input, record)
     };
   }
@@ -727,6 +733,8 @@ export class ExperienceService {
     const record = await this.requireOwned(skillId, context.ownerId, input.publishToken);
     if (!record.skill || !record.validation?.writeEligible) throw new Error("skill_required_for_bundle");
 
+    const bankrHosted = record.ownerId === "bankr-hosted";
+    const draftCheckpoint = { skillId, repository: record.skill.name, version: record.skill.version };
     const bundleService = new SkillBundleService(this.env);
     const versionKey = repositoryVersionKey(context.ownerId, input.repository, input.version);
     const existingVersion = await this.kv.get<{ digest: string; skillId: string }>(versionKey);
@@ -740,17 +748,29 @@ export class ExperienceService {
     });
 
     if (!bundle.validation.writeEligible) {
-      throw new SkillBundleValidationError(bundle.validation);
+      throw new SkillBundleValidationError(bundle.validation, draftCheckpoint, bankrHosted);
     }
     if (existingVersion && (existingVersion.digest !== bundle.manifest.digest || existingVersion.skillId !== skillId)) {
       throw new Error("skill_version_immutable");
     }
 
+    const checkpoint = { ...draftCheckpoint, digest: bundle.manifest.digest };
+    const draftBlocked = !validateSkill(record.skill).eligible ? skillPublishingProgress("prepare", "blocked",
+      "The compiled draft does not pass public evidence validation. Keep it private and review its evidence findings before spending again.", draftCheckpoint) : null;
+
     if (input.mode === "skill-validate") {
+      const progress = draftBlocked ?? (bundle.validation.publishEligible
+        ? skillPublishingProgress("push", "ready", bankrHosted
+          ? "With approval of the fresh Bankr quote, use skill-push with the same skillId, private publishToken, name, version, and files. Check that the digest matches."
+          : "The draft and bundle passed. With approval for the push fee, use contextkit_skill_push with the same skillId, name, version, and files. Check that the returned digest matches.", checkpoint)
+        : skillPublishingProgress("validate", "blocked", bankrHosted
+          ? "This bundle is not publish-eligible. Complete the executable files before requesting another Bankr-hosted validation quote for the same draft."
+          : "This bundle is writable but not publish-eligible. Complete the executable files and validate again for free on the same draft.", draftCheckpoint));
       return {
         stored: false,
         repository: bundle.manifest,
-        validation: bundle.validation
+        validation: bundle.validation,
+        ...progress
       };
     }
 
@@ -788,15 +808,26 @@ export class ExperienceService {
     });
 
     const review = reviewRequired ? await this.reviewPushedBundle(skillId, context, bundle.manifest.digest) : undefined;
+    const bundleBlocked = !bundle.validation.publishEligible ? skillPublishingProgress("validate", "blocked",
+      "This stored version is not publish-eligible. Keep it private and do not overwrite its version.", checkpoint) : null;
+    const reviewProgress = review?.status === "running"
+      ? skillPublishingProgress("approve", "awaiting_review",
+        "The bundle was stored. Check POST /api/skills/review/status with the saved digest and a live account key. Do not pay for another push or request publish approval while review is running.", checkpoint)
+      : review && !(review.status === "completed" && review.publishApproved && review.digest === checkpoint.digest)
+        ? skillPublishingProgress("approve", "blocked",
+          "Keep the stored version private. Read review.reason or review.report.findings. Do not re-push or publish to check review progress.", checkpoint)
+        : skillPublishingProgress("approve", "awaiting_approval",
+          "Show the user the name, version, digest, tests, findings, " + formatPrice(skillWritePriceUsd) + " publish fee, and " +
+            formatPrice(skillBuyPriceUsd) + " buyer price. " + (bankrHosted
+              ? "After explicit approval, use Bankr-hosted skill-repository-publish with the same skillId and private publishToken."
+              : "Call contextkit_skill_repository_publish for this skillId only after explicit approval."), checkpoint);
     return {
       stored: true,
       ...(review && { review }),
       experience: publicExperience(updated, { includeContent: true }),
       repository: bundle.manifest,
       validation: bundle.validation,
-      nextAgentAction: review && !(review.status === "completed" && review.publishApproved)
-        ? "The bundle was stored but is not approved for publication. Check the review status, findings or reason before retrying."
-        : "Request explicit user approval, then publish this immutable repository version with skill-repository-publish."
+      ...(draftBlocked ?? bundleBlocked ?? reviewProgress)
     };
   }
 
@@ -846,8 +877,12 @@ export class ExperienceService {
         reason: candidate.reason || "No completed reusable agent experience detected.",
         confidence: candidate.confidence,
         requiredEvidence: candidate.requiredEvidence,
+        experience: undefined,
+        publishToken: undefined,
+        publishRecommendation: undefined,
         validation: candidate.validation,
-        nextAgentAction: "Do not save. Continue working until there is a completed outcome and reusable method."
+        ...skillPublishingProgress("prepare", "blocked",
+          "No draft was saved. Read reason and validation.findings, fix the workflow or collect the missing executed evidence, and do not repeat the same paid compile.")
       };
     }
 
@@ -874,6 +909,17 @@ export class ExperienceService {
       metadata: input.metadata
     };
     const saved = input.autoSave ? await this.save(saveInput, context) : null;
+    const validation = saved?.experience.validation ?? candidate.validation;
+    const checkpoint = saved ? { skillId: saved.experience.id, repository: candidate.skill.name, version: candidate.skill.version } : undefined;
+    const progress = !checkpoint
+      ? skillPublishingProgress("compile", "blocked",
+        "This preview was not saved and has no skillId to validate or push. Ask before compiling again with autoSave: true.")
+      : validation.eligible
+        ? skillPublishingProgress("validate", "ready", saved?.publishToken
+          ? "Keep the private skillId and publishToken. Build the bundle from the compiled SKILL.md, name, and version, then check the Bankr-hosted skill-validate quote before submitting."
+          : "Keep the private skillId. Use the compiled SKILL.md, name, and version, build the complete executable bundle, then call contextkit_skill_validate_bundle for free.", checkpoint)
+        : skillPublishingProgress("prepare", "blocked",
+          "Keep the saved draft private. Review validation.findings and collect the missing proof. Do not pay to push or publish an ineligible draft.", checkpoint);
 
     return {
       shouldSave: true,
@@ -882,19 +928,15 @@ export class ExperienceService {
       requiredEvidence: candidate.requiredEvidence,
       experience: saved?.experience ?? saveInput.experience,
       publishToken: saved?.publishToken,
-      validation: saved?.experience?.validation ?? candidate.validation,
+      validation,
       publishRecommendation: {
         shouldAskUser: false,
         priceUsd: input.priceUsd,
-        message: candidate.validation.eligible
+        message: !saved ? "This is a preview, not a saved draft." : validation.eligible
           ? "The private SKILL.md passed evidence validation. Build, validate, and push its complete repository bundle before asking for public publishing approval."
           : "I saved a private skill draft, but it is not publishable yet. Review the validation findings before requesting public approval."
       },
-      nextAgentAction: candidate.validation.eligible
-        ? saved
-          ? `Create the complete repository bundle for ${saved.experience.id}, call contextkit_skill_validate_bundle, then contextkit_skill_push. Ask for public approval only after both validations pass; publish with contextkit_skill_repository_publish.`
-          : "Save the verified private draft, then attach and validate its complete repository bundle before asking for public approval."
-        : "Keep the draft private and use the validation findings to improve portability, tests, evidence, or safety before requesting publication."
+      ...progress
     };
   }
 

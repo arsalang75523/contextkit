@@ -8,6 +8,7 @@ import { CodeBlock } from "@/components/code-block";
 import { CopyMcpButton } from "@/components/copy-mcp-button";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { mcpToolNames } from "@/content/mcp-tools";
+import { skillPublishingGuide, skillPublishingGuideAnchor, skillPublishingPrompt, skillPublishingSteps } from "@/content/skill-publishing";
 
 const endpoint = "https://contextkit.pro/mcp";
 
@@ -75,13 +76,14 @@ const firstSellerSetup = `npx @basedchef/contextkit-autocapture@latest setup
 # Confirm OAuth, MCP, and auto-capture
 contextkit-autocapture doctor`;
 
-const firstSellerPrompt = `Use the latest qualifying ContextKit private draft from this completed task.
-Build the complete skill repository: SKILL.md, skill.json, LICENSE,
-source, tests, examples, and checksums.
-Run contextkit_skill_validate_bundle, then contextkit_skill_push.
-Show the raw score, evidence report, findings, and repository digest.
-Ask for my approval before contextkit_skill_repository_publish.
-Do not publish unless I explicitly approve.`;
+const publishingPresentation = {
+  prepare: { icon: Wrench, tone: "aqua" },
+  compile: { icon: Sparkles, tone: "mint" },
+  validate: { icon: Workflow, tone: "aqua" },
+  push: { icon: ShieldCheck, tone: "mint" },
+  approve: { icon: LockKeyhole, tone: "amber" },
+  publish: { icon: ArrowRight, tone: "amber" }
+} as const;
 
 const extensionBuild = `npm run extension:package
 
@@ -295,7 +297,8 @@ export const metadata: Metadata = {
 
 const navItems = [
   { href: "#bankr", label: "Bankr connector" },
-  { href: "#first-sale", label: "First skill sale" },
+  { href: "#first-sale", label: "First skill setup" },
+  { href: "#" + skillPublishingGuideAnchor, label: "Publish a skill" },
   { href: "#claude", label: "Claude connector" },
   { href: "#codex", label: "Codex setup" },
   { href: "#cursor-json", label: "Cursor and JSON IDEs" },
@@ -389,34 +392,40 @@ export default function McpGuidePage() {
               </div>
             </div>
 
-            <div className="border-t border-white/[0.08] bg-alloy p-4 sm:p-6">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-mint">Seller pipeline / 01—06</p>
-                  <h3 className="mt-1.5 text-lg font-semibold text-white">One continuous path from private proof to paid distribution.</h3>
+            <section id={skillPublishingGuideAnchor} aria-labelledby="publish-a-skill-title" tabIndex={-1} className="scroll-mt-24 border-t border-white/[0.08] bg-alloy p-4 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="ck-kicker text-mint">Agent checklist</p>
+                  <h3 id="publish-a-skill-title" className="mt-1.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">Publish a skill, one check at a time.</h3>
                 </div>
-                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-ink">Private capture <span className="mx-2 text-mint">→</span> public listing <span className="mx-2 text-amber">→</span> paid clone</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-mint/25 px-3 py-1.5 font-mono text-xs text-mint">{formatPrice(skillPublishingGuide.accountCreditTotalUsd)} for one successful pass</span>
+                  <a href="#skill-agent-prompt" className="ck-button ck-button--quiet ck-button--compact">Get agent prompt <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" /></a>
+                </div>
               </div>
-              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <SellerJourneyStep index="01" label="Connect" tool="autocapture setup" icon={<KeyRound className="h-4 w-4" />} title="Account + credits" text="OAuth connects ContextKit and installs detected host adapters." tone="mint" />
-                <SellerJourneyStep index="02" label="Complete" tool="completion hook" icon={<Wrench className="h-4 w-4" />} title="Do reusable work" text="Finish a real task with files, commands, tests, and observed results." tone="aqua" />
-                <SellerJourneyStep index="03" label="Compile" tool="skill_compile" icon={<Sparkles className="h-4 w-4" />} title="Private evidence draft" text="Trivial work is rejected; qualifying work becomes a private draft with grounded proof." tone="mint" />
-                <SellerJourneyStep index="04" label="Package" tool="validate_bundle" icon={<Workflow className="h-4 w-4" />} title="Build the repository" text="Add SKILL.md, manifest, license, source, tests, examples, and checksums." tone="aqua" />
-                <SellerJourneyStep index="05" label="Store" tool="skill_push" icon={<ShieldCheck className="h-4 w-4" />} title="Validate + push" text="ContextKit checks safety and reproducibility, then stores one immutable version." tone="amber" />
-                <SellerJourneyStep index="06" label="Market" tool="publish → clone" icon={<ArrowRight className="h-4 w-4" />} title="Approve, sell, earn" text={`You approve the ${formatPrice(skillBuyPriceUsd)} listing; a buyer pays once and clones the complete file tree.`} tone="amber" />
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-ink">Already have a draft or pushed bundle? Resume from the last confirmed <code>skillId</code>, version, and digest. The agent can get this checklist for free with <code>contextkit_get_agent_instructions</code> and follow <code>publishingProgress</code> in its results.</p>
+              <ol aria-label="Skill publishing checkpoints" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {skillPublishingSteps.map((step, index) => {
+                  const { icon: Icon, tone } = publishingPresentation[step.id];
+                  return <SellerJourneyStep key={step.id} index={String(index + 1).padStart(2, "0")} step={step} icon={<Icon className="h-4 w-4" />} tone={tone} />;
+                })}
+              </ol>
+              <div className="mt-4 rounded-lg border border-line p-3 text-sm leading-6 text-muted-ink sm:p-4">
+                <p><strong className="text-white">Bundle checklist:</strong> {skillPublishingGuide.bundleChecklist}</p>
+                <p className="mt-2">{skillPublishingGuide.billing} The buyer price is {formatPrice(skillPublishingGuide.buyerPriceUsd)}, separate from the seller fee.</p>
               </div>
-            </div>
+            </section>
 
             <div className="grid grid-cols-1 gap-px border-t border-white/[0.08] bg-white/[0.08] xl:grid-cols-[minmax(0,1.18fr)_minmax(22rem,0.82fr)]">
-              <article className="min-w-0 bg-carbon/90">
+              <article id="skill-agent-prompt" tabIndex={-1} className="min-w-0 scroll-mt-24 bg-carbon/90">
                 <div className="flex flex-col gap-3 border-b border-aqua/15 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <div>
                     <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-aqua">After a successful task</p>
-                    <h3 className="mt-1.5 text-lg font-semibold text-white">Give the agent one repository instruction.</h3>
+                    <h3 className="mt-1.5 text-lg font-semibold text-white">Paste this prompt into your agent.</h3>
                   </div>
                   <span className="w-fit rounded-full border border-aqua/20 bg-aqua/[0.06] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.13em] text-aqua">Stops before publish</span>
                 </div>
-                <div className="p-4"><CodeBlock code={firstSellerPrompt} /></div>
+                <div className="p-4"><CodeBlock code={skillPublishingPrompt} variant="prompt" scrollLabel="Copyable skill publishing prompt" /></div>
               </article>
 
               <article className="flex flex-col justify-between bg-amber/[0.025] p-5 sm:p-6">
@@ -569,7 +578,12 @@ function McpRepositoryStep({ index, tool, title, text }: { index: string; tool: 
   return <article className="min-w-0 bg-carbon/92 p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><span className="font-mono text-[10px] text-mint">{index}</span><span className="h-1.5 w-1.5 rounded-full bg-aqua" /></div><code className="mt-4 block text-xs text-aqua">{tool}</code><h3 className="mt-3 text-lg font-semibold text-white">{title}</h3><p className="mt-2 text-sm leading-6 text-muted-ink">{text}</p></article>;
 }
 
-function SellerJourneyStep({ index, label, tool, icon, title, text, tone }: { index: string; label: string; tool: string; icon: ReactNode; title: string; text: string; tone: "mint" | "aqua" | "amber" }) {
+function SellerJourneyStep({ index, step, icon, tone }: {
+  index: string;
+  step: typeof skillPublishingSteps[number];
+  icon: ReactNode;
+  tone: "mint" | "aqua" | "amber";
+}) {
   const tones = {
     mint: {
       badge: "border-mint/25 bg-mint/[0.08] text-mint",
@@ -593,20 +607,23 @@ function SellerJourneyStep({ index, label, tool, icon, title, text, tone }: { in
   const colors = tones[tone];
 
   return (
-    <article className="group relative overflow-hidden rounded-xl border border-white/[0.09] bg-carbon/82 p-4 transition duration-300 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.035]">
+    <li className="min-w-0 overflow-hidden rounded-xl border border-white/[0.09] bg-carbon/82 p-4">
       <div className="flex items-center justify-between gap-3">
         <span className={`grid h-8 w-8 place-items-center rounded-lg border ${colors.icon}`}>{icon}</span>
         <span className="font-mono text-[10px] tracking-[0.12em] text-muted-ink">{index}</span>
       </div>
       <div className={`mt-3 h-px ${colors.line}`} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] ${colors.badge}`}>{label}</span>
-        <code className={`min-w-0 font-mono text-[9px] ${colors.tool}`}>{tool}</code>
+        <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] ${colors.badge}`}>{step.feeUsd ? formatPrice(step.feeUsd) : "No charge"}</span>
+        <code className={`min-w-0 font-mono text-[10px] ${colors.tool}`}>{step.tool ?? "Manual checkpoint"}</code>
       </div>
-      <h3 className="mt-3 text-[15px] font-semibold leading-5 text-white">{title}</h3>
-      <p className="mt-1.5 text-xs leading-[1.35rem] text-muted-ink">{text}</p>
-      <span className={`absolute inset-x-0 bottom-0 h-px origin-left scale-x-0 ${colors.line} transition-transform duration-300 group-hover:scale-x-100`} />
-    </article>
+      <h4 className="mt-3 text-base font-semibold leading-5 text-white">{step.title}</h4>
+      <p className="mt-1.5 text-sm leading-6 text-muted-ink">{step.action}</p>
+      <dl className="mt-3 space-y-2 border-t border-line pt-3 text-xs leading-5 text-muted-ink">
+        <div><dt className="font-semibold text-mint">Continue when</dt><dd>{step.pass}</dd></div>
+        <div><dt className="font-semibold text-amber">If blocked</dt><dd>{step.recover}</dd></div>
+      </dl>
+    </li>
   );
 }
 

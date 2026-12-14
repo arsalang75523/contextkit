@@ -11,6 +11,7 @@ import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-pr
 import { DashboardDetails } from "@/components/dashboard-details";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
+import { SellerPublishingGuide } from "@/components/seller-publishing-guide";
 import { SellerPurchaseCounts } from "@/components/seller-purchase-counts";
 import { SkillShareButton } from "@/components/skill-share-button";
 import { WorkspaceCreditHistory, WorkspaceCreditSummary } from "@/components/workspace-credit-summary";
@@ -377,6 +378,7 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
   return (
     <DashboardDetails label={`${dashboardSections[view].label} details`}>
       <div className="space-y-4 sm:space-y-5">
+        {view === "skills" ? <SellerPublishingGuide /> : null}
         {view === "webhooks" ? (
           <>
             {scopedAccess}

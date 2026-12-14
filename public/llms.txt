@@ -8,6 +8,7 @@
 - [Project discovery manifest](https://contextkit.pro/.well-known/contextkit.json): machine-readable entry point.
 - [Sitemap](https://contextkit.pro/sitemap.xml): discover public pages and indexable skill listings.
 - [MCP guide](https://contextkit.pro/mcp-guide): connect to the 16-tool Streamable HTTP server using OAuth or a bearer API key with `context:write`.
+- [Publish a skill](https://contextkit.pro/mcp-guide#publish-a-skill): follow the agent checklist and resume from the last confirmed checkpoint.
 - [Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr): in Bankr Console choose Connections > Custom MCPs, HTTP transport and OAuth where available.
 - [OpenAPI JSON](https://contextkit.pro/openapi.json): HTTP methods and request schemas. An operation described in the schema is not necessarily public or free.
 

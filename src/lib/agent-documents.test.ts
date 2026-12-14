@@ -56,6 +56,14 @@ test("machine-readable onboarding points Bankr agents to the same MCP connector 
   }
 });
 
+test("agent discovery points to the same skill publishing checklist", () => {
+  const guide = agentDiscoveryManifest.discovery.documentation.skillPublishingGuide;
+  assert.equal(guide, site.url + "/mcp-guide#publish-a-skill");
+  for (const file of [...indexes, "api-reference.md"]) {
+    assert.ok(links(file).some(url => url.href === guide), "Missing skill publishing guide in " + file);
+  }
+});
+
 test("public GET search examples reach the marketplace handler with the documented filters", async (t) => {
   // Exercise the HTTP query parser without reading listings or connecting to storage.
   const catalog = t.mock.method(ExperienceService.prototype, "marketplace", async () => ({ results: [] }));

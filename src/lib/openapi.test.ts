@@ -80,7 +80,9 @@ test("documents free validation and included review of the exact digest", () => 
     const report = JSON.stringify(validation?.responses?.[status]);
     assert.match(report, /"writeEligible"/);
     assert.match(report, /"findings"/);
+    assert.match(report, /"publishingProgress"/);
   }
+  assert.match(validation?.externalDocs?.url ?? "", /\/mcp-guide#publish-a-skill$/);
   const review = paths?.["/api/skills/review"]?.post;
   assert.match(JSON.stringify(review), /expectedDigest/);
   assert.match(JSON.stringify(review), /maxPriceUsd/);

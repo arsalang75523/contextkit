@@ -28,6 +28,7 @@ import {
 } from "@/types/api";
 import { endpointPricing, usdcQuantum } from "@/lib/pricing";
 import { bankrOutputIssues } from "@/lib/bankr-response";
+import { skillPublishingGuideUrl } from "@/content/skill-publishing";
 
 extendZodWithOpenApi(z);
 
@@ -537,7 +538,25 @@ routes.forEach(([path, summary, responseSchema, price]) => {
   });
 });
 
+const publishingFields = {
+  nextAgentAction: z.string(),
+  publishingProgress: z.object({
+    stage: z.enum(["prepare", "compile", "validate", "push", "approve", "publish"]),
+    step: z.number().int().positive(),
+    totalSteps: z.number().int().positive(),
+    status: z.enum(["ready", "blocked", "awaiting_review", "awaiting_approval", "published"]),
+    guideUrl: z.string().url(),
+    checkpoint: z.object({
+      skillId: z.string(), repository: z.string(), version: z.string(),
+      digest: z.string().optional(), listingUrl: z.string().url().optional()
+    }).optional()
+  })
+};
+
+const publishingResponse = z.object(publishingFields).passthrough();
+
 const bundleDryRunReport = z.object({
+  ...publishingFields,
   stored: z.literal(false),
   validation: z.object({
     valid: z.boolean(), writeEligible: z.boolean(), publishEligible: z.boolean(),
@@ -557,12 +576,14 @@ const skillRoutes = [
 ] as const;
 
 skillRoutes.forEach(([path, summary, requestSchema, price]) => {
+  const publishing = ["/api/skills/compile", "/api/skills/validate", "/api/skills/push", "/api/skills/publish"].includes(path);
   registry.registerPath({
     method: "post",
     path,
     summary,
     description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle.`,
     tags: ["Verified Skills"],
+    ...(publishing && { externalDocs: { description: "Skill publishing checklist", url: skillPublishingGuideUrl } }),
     security: price ? [{ ApiKeyAuth: [], X402Payment: [] }] : [{ ApiKeyAuth: [] }],
     request: {
       body: {
@@ -575,9 +596,9 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
       200: path === "/api/skills/validate"
         ? response("Bundle passed the dry run without storing files.", bundleDryRunReport.extend({ repository: z.record(z.unknown()) }))
         : path === "/api/skills/compile"
-          ? response("Private draft, explicit preview, or rejection (shouldSave=false). Account credits are refunded on rejection or if the requested draft was not saved. Check X-ContextKit-Credit-Charged.", z.record(z.unknown()))
+          ? response("Private draft, explicit preview, or rejection (shouldSave=false). Account credits are refunded on rejection or if the requested draft was not saved. Check X-ContextKit-Credit-Charged.", publishingResponse)
           : response("Successful verified-skill operation.", z.record(z.unknown())),
-      201: response(path === "/api/skills/push" ? "Bundle stored. When review is enabled, check review.publishApproved before publishing, or inspect review.reason / review.report.findings." : "Skill draft or public listing created.", z.record(z.unknown())),
+      201: response(path === "/api/skills/push" ? "Bundle stored. When review is enabled, check review.publishApproved before publishing, or inspect review.reason / review.report.findings." : "Skill draft or public listing created.", publishing ? publishingResponse : z.record(z.unknown())),
       401: response("Invalid API key.", errorSchema),
       ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),

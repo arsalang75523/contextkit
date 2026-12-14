@@ -6,6 +6,7 @@ import { BankrLlmGatewayError, BankrLlmTimeoutError } from "@/lib/bankr-llm";
 import { BankrLlmOutputError } from "@/lib/bankr-response";
 import { SkillBundleValidationError } from "@/services/skill-bundle-service";
 import type { AppBindings } from "@/types/bindings";
+import { skillPublishingProgress } from "@/content/skill-publishing";
 
 export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
   const requestId = c.get("requestId") ?? "unknown";
@@ -14,6 +15,9 @@ export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
     return c.json({
       stored: false,
       validation: error.validation,
+      ...skillPublishingProgress("validate", "blocked", error.bankrHosted
+        ? "Fix validation.findings on the same Bankr-hosted draft. Keep its publishToken private. Check the quote before another hosted validation; do not recompile for file-only errors."
+        : "Fix validation.findings and validate the corrected files on the same draft for free. Do not recompile for bundle-only errors.", error.checkpoint),
       error: { code: "skill_bundle_invalid", message: error.message, requestId }
     }, 422);
   }
