@@ -252,7 +252,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_clone",
     {
       title: "Buy and clone a complete skill repository",
-      description: `Pay the one-time ${formatPrice(skillBuyPriceUsd)} Bankr/API-credit purchase and return every immutable repository file. Verify checksums and create a new directory; never overwrite files implicitly.`,
+      description: `Pay the one-time ${formatPrice(skillBuyPriceUsd)} Bankr/API-credit purchase and return every immutable repository file. On settlement pending, keep the receipt and use POST /api/skills/access without another purchase. Verify checksums and never overwrite files implicitly.`,
       inputSchema: { skillId: z.string().regex(/^exp_[a-f0-9]{24}$/) }
     },
     async ({ skillId }) => callContextKit(options, "/skills/clone", { skillId, mode: "skill-clone" })
@@ -435,6 +435,10 @@ async function callContextKit(
   if (path === "/skills/validate" && (response.ok || response.status === 422) &&
       payload && typeof payload === "object" && "stored" in payload && payload.stored === false && "validation" in payload) {
     return { ...toolResult(payload), structuredContent: { ...payload }, ...(!response.ok ? { isError: true } : {}) };
+  }
+  if (path === "/skills/clone" && response.status === 409 &&
+      (payload as ContextKitApiError | null)?.error?.code === "purchase_settlement_pending") {
+    return { ...toolResult(payload), isError: true };
   }
   if (!response.ok) {
     const error = formatApiError(response.status, payload);

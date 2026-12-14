@@ -167,6 +167,40 @@ marketplaceRoutes.get("/admin/payouts/preflight", requireAdmin(), async c => {
   return c.json(result, result.ready ? 200 : 503);
 });
 
+marketplaceRoutes.get("/admin/skills/purchases/:purchaseId/settlement", requireAdmin(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const purchaseId = c.req.param("purchaseId");
+  if (!/^buy_[a-f0-9]{24}$/.test(purchaseId)) return c.json({ error: { code: "sale_not_found" } }, 404);
+  try {
+    return c.json(await new SkillSaleSettlementService(c.env ?? {}).status(purchaseId));
+  } catch (error) {
+    if (error instanceof Error && error.message === "sale_not_found") {
+      return c.json({ error: { code: error.message, requestId: c.get("requestId") } }, 404);
+    }
+    throw error;
+  }
+});
+
+marketplaceRoutes.post(
+  "/admin/skills/purchases/:purchaseId/reconcile",
+  requireAdmin(),
+  zValidator("json", z.object({ confirmOriginalDebit: z.boolean().optional() })),
+  async (c) => {
+    c.header("Cache-Control", "no-store");
+    const purchaseId = c.req.param("purchaseId");
+    if (!/^buy_[a-f0-9]{24}$/.test(purchaseId)) return c.json({ error: { code: "sale_not_found" } }, 404);
+    try {
+      return c.json(await new SkillSaleSettlementService(c.env ?? {}).reconcile(purchaseId, c.req.valid("json").confirmOriginalDebit));
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "sale_not_found" ? 404 : code === "sale_settlement_not_configured" ? 503 :
+        ["receipt_evidence_missing", "checkout_response_unobserved", "checkout_debit_not_verified"].includes(code) ? 409 : null;
+      if (!status) throw error;
+      return c.json({ error: { code, requestId: c.get("requestId") } }, status);
+    }
+  }
+);
+
 marketplaceRoutes.post(
   "/admin/skills/purchases/:purchaseId/settle",
   requireAdmin(),
@@ -179,7 +213,8 @@ marketplaceRoutes.post(
       return c.json({ purchaseId, sellerAmountUsd: sale.sellerAmountUsd, settledTxHash: sale.settledTxHash });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      const status = code === "sale_not_found" ? 404 : code === "sale_already_settled" || code === "sale_transaction_already_used" ? 409 :
+      const status = code === "sale_not_found" ? 404 :
+        ["sale_already_settled", "sale_transaction_already_used", "checkout_debit_not_verified"].includes(code) ? 409 :
         code === "sale_transaction_not_verified" ? 422 : code === "sale_settlement_not_configured" ||
         code === "sale_settlement_storage_required" || code === "rpc_request_failed" ? 503 : null;
       if (!status) throw error;

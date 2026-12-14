@@ -5,11 +5,22 @@ import { log } from "@/lib/logger";
 import { BankrLlmGatewayError, BankrLlmTimeoutError } from "@/lib/bankr-llm";
 import { BankrLlmOutputError } from "@/lib/bankr-response";
 import { SkillBundleValidationError } from "@/services/skill-bundle-service";
+import { PurchaseSettlementPending } from "@/services/skill-sale-settlement";
 import type { AppBindings } from "@/types/bindings";
 import { skillPublishingProgress } from "@/content/skill-publishing";
 
 export const errorHandler: ErrorHandler<AppBindings> = (error, c) => {
   const requestId = c.get("requestId") ?? "unknown";
+  if (error instanceof PurchaseSettlementPending) {
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      error: {
+        code: error.message, requestId,
+        message: "This purchase is awaiting settlement. Retry /api/skills/access without payment; do not buy or clone again."
+      },
+      purchaseId: error.purchaseId, settlement: "pending", accessPath: "/api/skills/access"
+    }, 409);
+  }
   if (error instanceof SkillBundleValidationError) {
     log("warn", "Skill bundle rejected", { requestId, status: 422, findingCount: error.validation.findings.length });
     return c.json({

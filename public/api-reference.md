@@ -29,7 +29,7 @@ Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Conte
 | `POST /api/skills/publish` | $0.01 | Publish the eligible pushed bundle with `skillId`, `mode: "skill-repository-publish"`, fixed buyer `priceUsd: 0.99` and explicit `userApproved: true`. |
 | `POST /api/skills/search`, `POST /api/skills/inspect` | $0.05 | JSON `query`, optional `tags`, `ecosystems`, `compatibility`, `limit` (1-20); use `includePrivate: false` for public-only search. Inspect with `mode: "skill-inspect"` and `skillId`. Both return previews, not installable files. |
 | `POST /api/skills/buy`, `POST /api/skills/clone` | $0.99 | Alternatives for a one-time purchase; send the chosen `skillId`, not both requests. Direct purchases use the authenticated account. |
-| `POST /api/skills/access` | No new payment | Re-download an existing, confirmed purchase for the authenticated buyer using `skillId`. Do not buy again if settlement is pending. |
+| `POST /api/skills/access` | No new payment | Re-download an existing purchase using `skillId`. `409 purchase_settlement_pending` includes the existing `purchaseId`; retry access without payment. `404` means the authenticated account has no such purchase. |
 
 **Included Public Skill Review:** Where enabled, a publish-eligible push starts review of the exact bundle. Check the push response for approval, findings or a blocking reason. With a live scoped account key, poll `POST /api/skills/review/status` by digest or retry a transient failure via `POST /api/skills/review` with `skillId` and `expectedDigest`. There is no separate review charge. Publishing still needs explicit consent.
 

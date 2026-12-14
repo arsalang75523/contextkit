@@ -93,7 +93,7 @@ test("credit proxy handles Bankr's live x402 v2 challenge shape and retries with
 
     assert.ok(request.headers.get("Payment-Signature"));
     assert.ok(request.headers.get("X-ContextKit-Delegation"));
-    return Response.json({ ok: true });
+    return Response.json({ ok: true }, { headers: { "Payment-Response": "invalid-modern", "X-Payment-Response": "legacy" } });
   };
 
   const result = await callBankrForCreditRequest({
@@ -110,6 +110,8 @@ test("credit proxy handles Bankr's live x402 v2 challenge shape and retries with
   assert.equal(calls, 2);
   assert.equal(result.status, 200);
   assert.deepEqual(JSON.parse(result.body), { ok: true });
+  assert.equal(result.paymentResponse, "invalid-modern");
+  assert.equal(result.legacyPaymentResponse, "legacy");
 });
 
 test("credit checkout binds the locally signed USDC authorization to the paid callback, not the caller's input", async (t) => {

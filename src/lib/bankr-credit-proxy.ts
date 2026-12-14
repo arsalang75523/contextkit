@@ -30,6 +30,7 @@ export type BankrProxyResult = {
   body: string;
   contentType: string;
   paymentResponse?: string;
+  legacyPaymentResponse?: string;
 };
 
 type BankrProxyRequest = {
@@ -116,12 +117,15 @@ export async function callBankrForCreditRequest(
     signal: AbortSignal.timeout(75_000)
   });
   const responseBody = await response.text();
+  const paymentResponse = response.headers.get("payment-response") ?? undefined;
+  const legacyPaymentResponse = response.headers.get("x-payment-response") ?? undefined;
 
   return {
     status: response.status,
     body: responseBody,
     contentType: response.headers.get("content-type") ?? "application/json",
-    paymentResponse: response.headers.get("payment-response") ?? response.headers.get("x-payment-response") ?? undefined
+    paymentResponse: paymentResponse ?? legacyPaymentResponse,
+    ...(paymentResponse && legacyPaymentResponse && { legacyPaymentResponse })
   };
 }
 

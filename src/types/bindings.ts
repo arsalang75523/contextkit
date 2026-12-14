@@ -24,6 +24,7 @@ export type AppBindings = {
     };
     delegatedOwnerId?: string;
     delegatedApiKeyId?: string;
+    delegatedCheckoutRequestId?: string;
     saleAuthorization?: import("@/lib/base-usdc").SaleAuthorization;
   };
   Bindings: {
@@ -49,6 +50,7 @@ export type AppBindings = {
     X402_NETWORK?: string;
     X402_FACILITATOR_URL?: string;
     CREDIT_BASE_RPC_URL?: string;
+    CONTEXTKIT_SETTLEMENT_RPC_FALLBACK_URL?: string;
     CREDIT_USDC_CONTRACT?: string;
     CONTEXTKIT_CREDIT_TOPUPS_PAUSED?: string;
     CONTEXTKIT_BANKR_BUY_PAYOUT_ADDRESS?: string;
