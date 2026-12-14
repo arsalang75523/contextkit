@@ -88,6 +88,11 @@ Seller and buyer safety:
 - Administrators use `POST /api/admin/skills/:skillId/moderation` with `action: suspend|restore` and a reason.
 - Delisting, archiving, and suspension remove public discovery but never remove paid buyer access.
 - Account buyers can list purchases at `GET /api/dashboard/skills/library` and re-download without another payment through `POST /api/skills/access`.
+- An existing purchase still awaiting Base settlement returns `409 purchase_settlement_pending` and its `purchaseId` from `POST /api/skills/access`. Retry access, not Buy or Clone. A truly missing purchase returns `404`.
+
+For settlement support, use the admin-authenticated `GET /api/admin/skills/purchases/{purchaseId}/settlement` for the status, last reason and next retry. `POST /api/admin/skills/purchases/{purchaseId}/reconcile` with `{}` rechecks that receipt immediately if no worker holds its lease. It only verifies an existing Base transaction and does not debit or pay again. An observed checkout stays on a slower retry schedule after its first twelve attempts. If the callback was recorded but the checkout response was not observed, use `{"confirmOriginalDebit":true}` only after auditing the original charge; the server also checks that the signed request still has exactly one matching, unrefunded debit. If neither a usable receipt hint nor a signed authorization exists, do not infer a match from price or time. The existing `/settle` admin path accepts a manually verified exact transaction hash.
+
+Set `CONTEXTKIT_SETTLEMENT_RPC_FALLBACK_URL` to another trusted Base RPC if receipt indexing or log queries on the primary are unreliable. Settlement uses it for reads only.
 - Bankr buy/clone calls must include a stable, pseudonymous `buyerId` such as `agent:team-42`. Never use an email, wallet secret, or an `acct_...` account identifier supplied by an unauthenticated caller.
 
 Seller payout flow:

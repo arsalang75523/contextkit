@@ -82,7 +82,10 @@ export function acceptHostedDelegation(): MiddlewareHandler<AppBindings> {
       });
       c.set("delegatedOwnerId", delegation.ownerId);
       c.set("delegatedApiKeyId", delegation.apiKeyId);
-      if (delegation.saleAuthorization) c.set("saleAuthorization", delegation.saleAuthorization);
+      if (delegation.saleAuthorization) {
+        c.set("saleAuthorization", delegation.saleAuthorization);
+        c.set("delegatedCheckoutRequestId", delegation.requestId);
+      }
       await next();
     } catch {
       return c.json({

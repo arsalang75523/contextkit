@@ -23,7 +23,7 @@ import { AnalyticsService } from "@/services/analytics-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService } from "@/services/skill-review-service";
-import { bankrCheckoutReceipt, checkoutPurchaseId, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
+import { bankrCheckoutReceipt, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { PaymentService } from "@/services/payment-service";
 import { AppKV } from "@/storage/app-kv";
 import { x402PaymentRequired } from "@/middleware/x402";
@@ -696,7 +696,8 @@ async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInpu
       amountUsd,
       purchaseIdentityStrength(c),
       hostedPayer,
-      hostedPayer ? c.get("saleAuthorization") : undefined
+      hostedPayer ? c.get("saleAuthorization") : undefined,
+      hostedPayer ? c.get("delegatedCheckoutRequestId") : undefined
     );
   } catch (error) {
     if (error instanceof Error && error.message === "experience_not_found") {
@@ -710,9 +711,6 @@ async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInpu
     }
     if (error instanceof Error && error.message === "already_purchased") {
       throw new HTTPException(409, { message: "This buyer already owns the skill. Use /api/skills/access to download it again without another payment." });
-    }
-    if (error instanceof Error && error.message === "purchase_settlement_pending") {
-      throw new HTTPException(409, { message: "This buyer already has a purchase awaiting settlement. Do not send another payment." });
     }
     throw error;
   }
@@ -739,9 +737,6 @@ async function preflightExperienceBuy(c: Context<AppBindings>, body: ExperienceB
     }
     if (error instanceof Error && error.message === "already_purchased") {
       throw new HTTPException(409, { message: "This buyer already owns the skill. Use /api/skills/access without another payment." });
-    }
-    if (error instanceof Error && error.message === "purchase_settlement_pending") {
-      throw new HTTPException(409, { message: "This buyer already has a purchase awaiting settlement. Do not send another payment." });
     }
     if (error instanceof Error && error.message === "skill_bundle_not_found") {
       throw new HTTPException(503, { message: "The published skill bundle is temporarily unavailable." });
@@ -947,13 +942,16 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
       const credits = new CreditService(c.env ?? {});
       if (await credits.canDebit(ownerId, amountUsd)) {
         return withCreditProxyLock(ownerId, async () => {
+          if (endpoint === "experience-buy") await preflightExperienceBuy(c, await c.req.json<ExperienceBuyInput>());
           if (!await credits.canDebit(ownerId, amountUsd)) {
             return x402PaymentRequired(endpoint)(c, next);
           }
 
           const requestId = c.get("requestId");
+          // A caller-supplied trace ID must not be used to bind a debit to a purchase.
+          const checkoutRequestId = endpoint === "experience-buy" ? createId("req") : requestId;
           const route = c.req.path.replace(/^\/api/, "") || `/${endpoint}`;
-          const charge = { ownerId, apiKeyId: apiKey.id, route, amountUsd, requestId };
+          const charge = { ownerId, apiKeyId: apiKey.id, route, amountUsd, requestId: checkoutRequestId };
           const rawBody = await c.req.text();
           const requiresSavedDraft = endpoint === "skill-compile" && (await c.req.json<{ autoSave?: boolean }>()).autoSave !== false;
           await credits.debit(charge);
@@ -967,7 +965,7 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
               rawBody,
               ownerId,
               apiKeyId: apiKey.id,
-              requestId
+              requestId: checkoutRequestId
             });
 
             let responseBody = result.body;
@@ -976,14 +974,15 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, 
             } else if (endpoint === "skill-compile") {
               refundNote = compileRefundNote(result.body, requiresSavedDraft);
             } else if (endpoint === "experience-buy") {
-              const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse);
-              const purchaseId = receipt?.purchaseId ?? checkoutPurchaseId(result.body);
-              if (purchaseId) {
-                if (!receipt) log("info", "Bankr checkout returned no usable settlement receipt", { requestId, purchaseId });
-                const settled = await new SkillSaleSettlementService(c.env ?? {}).observeCheckout(purchaseId, receipt?.txHash)
-                  .catch(() => { log("warn", "Checkout settlement check unavailable", { requestId, purchaseId }); return false; });
+              const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse, result.legacyPaymentResponse);
+              if (receipt) {
+                const { purchaseId, txHash } = receipt;
+                if (!txHash) log("info", "Bankr checkout returned no usable settlement receipt", { requestId, checkoutRequestId, purchaseId });
+                const settled = await new SkillSaleSettlementService(c.env ?? {}).observeCheckout(purchaseId, txHash, { buyerId: ownerId, requestId: checkoutRequestId })
+                  .catch(() => { log("warn", "Checkout settlement check unavailable", { requestId, checkoutRequestId, purchaseId }); return false; });
                 const output = JSON.parse(result.body);
                 output.purchase.settlement = settled ? "settled" : "pending";
+                if (!settled) output.purchase.accessPath = "/api/skills/access";
                 responseBody = JSON.stringify(output);
               }
             }

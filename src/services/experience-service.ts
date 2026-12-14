@@ -1,4 +1,5 @@
-import { AppKV } from "@/storage/app-kv";
+import { AppKV, type LockedKV } from "@/storage/app-kv";
+import { hasDatabaseUrl } from "@/db/client";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { BankrLlmClient } from "@/lib/bankr-llm";
 import { readEnv } from "@/lib/env";
@@ -32,7 +33,9 @@ import {
 import { AccountService } from "@/services/account-service";
 import { SellerPayoutService } from "@/services/seller-payout-service";
 import { formatPrice, skillBuyPriceUsd, skillSellerShareUsd, skillWritePriceUsd } from "@/lib/pricing";
-import { saleSettlementKey, sellerEarnings, SkillSaleSettlementService, type SkillSaleRecord } from "@/services/skill-sale-settlement";
+import {
+  newSaleSettlement, PurchaseSettlementPending, saleSettlementKey, sellerEarnings, SkillSaleSettlementService, type SkillSaleRecord
+} from "@/services/skill-sale-settlement";
 import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
 import { ApiKeyService } from "@/services/api-key-service";
@@ -700,10 +703,11 @@ export class ExperienceService {
   }
 
   async access(skillId: string, buyerId: string) {
+    const purchase = await this.findPurchase(skillId, buyerId);
+    if (!purchase) throw new Error("purchase_not_found");
+    if (!await this.purchaseConfirmed(purchase)) throw new PurchaseSettlementPending(purchase.id);
     const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
-    if (!record?.skill || !await this.hasPurchased(skillId, buyerId)) {
-      throw new Error("purchase_not_found");
-    }
+    if (!record?.skill) throw new Error("skill_bundle_not_found");
     return {
       access: "permanent",
       ...(await this.installAccess(record))
@@ -946,7 +950,8 @@ export class ExperienceService {
     amountUsd = skillBuyPriceUsd,
     identityStrength: SkillSaleRecord["identityStrength"] = "declared",
     bankrPayer?: string,
-    authorization?: SaleAuthorization
+    authorization?: SaleAuthorization,
+    checkoutRequestId?: string
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
     return withPurchaseLock(id, async () => {
@@ -960,7 +965,8 @@ export class ExperienceService {
       const validation = validateSkill(skill);
       if (!validation.eligible) throw new Error("experience_not_found");
       const claimKey = purchaseClaimKey(buyerId, record.id);
-      if (await this.kv.increment(claimKey) > 1) throw new Error("already_purchased");
+      const atomicCheckout = Boolean(bankrPayer) && !this.env.CONTEXTKIT_KV && hasDatabaseUrl();
+      if (!atomicCheckout && await this.kv.increment(claimKey) > 1) throw new Error("already_purchased");
 
       const purchaseId = createId("buy");
       const sellerKey = sellerSaleKey(record.ownerId, purchaseId);
@@ -985,21 +991,32 @@ export class ExperienceService {
           identityStrength
         };
 
-        await this.kv.set(purchaseKey(buyerId, purchaseId), sale);
-        await this.kv.set(skillSaleKey(record.id, purchaseId), sale);
-        await this.kv.set(sellerKey, authorization ? { ...sale, authorization } : sale);
-        if (bankrPayer) await this.kv.set(saleSettlementKey(purchaseId), { sellerKey });
-        await this.writeRecord(updated);
-        await this.writeAudit({
-          action: "skill.purchased",
-          skillId: record.id,
-          actorId: buyerId,
-          details: {
-            purchaseId,
-            amountUsd,
-            identityStrength: sale.identityStrength
-          }
-        });
+        const access = await this.installAccess(updated);
+        const persist = async (store: LockedKV, listing: ExperienceRecord) => {
+          await store.set(purchaseKey(buyerId, purchaseId), sale);
+          await store.set(skillSaleKey(record.id, purchaseId), sale);
+          await store.set(sellerKey, authorization ? { ...sale, authorization } : sale);
+          if (bankrPayer) await store.set(saleSettlementKey(purchaseId), newSaleSettlement(sellerKey, checkoutRequestId));
+          await this.writeRecord(listing, store);
+          await this.writeAudit({
+            action: "skill.purchased", skillId: record.id, actorId: buyerId,
+            details: { purchaseId, amountUsd, identityStrength: sale.identityStrength }
+          }, store);
+        };
+        if (atomicCheckout) {
+          await this.kv.withLocks([claimKey, recordKey(record.id)], async store => {
+            if (await store.get(claimKey)) throw new Error("already_purchased");
+            const current = await store.get<ExperienceRecord>(recordKey(record.id));
+            if (!current?.skill || current.visibility !== "public" || current.ownerId !== record.ownerId ||
+              current.repository?.digest !== record.repository?.digest || current.skill.version !== skill.version) {
+              throw new Error("experience_not_found");
+            }
+            await store.set(claimKey, 1);
+            await persist(store, { ...current, sales: current.sales + 1, updatedAt: now });
+          });
+        } else {
+          await persist(this.kv, updated);
+        }
 
         return {
           purchase: {
@@ -1009,10 +1026,10 @@ export class ExperienceService {
             sellerAmountUsd,
             createdAt: now
           },
-          ...(await this.installAccess(updated))
+          ...access
         };
       } catch (error) {
-        await Promise.allSettled([
+        if (!atomicCheckout) await Promise.allSettled([
           this.writeRecord(record),
           this.kv.delete(purchaseKey(buyerId, purchaseId)),
           this.kv.delete(skillSaleKey(record.id, purchaseId)),
@@ -1208,7 +1225,8 @@ export class ExperienceService {
   private async assertNewPurchase(skillId: string, buyerId: string) {
     const purchase = await this.findPurchase(skillId, buyerId);
     if (!purchase) return;
-    throw new Error(await this.purchaseConfirmed(purchase) ? "already_purchased" : "purchase_settlement_pending");
+    if (await this.purchaseConfirmed(purchase)) throw new Error("already_purchased");
+    throw new PurchaseSettlementPending(purchase.id);
   }
 
   private async purchaseConfirmed(purchase: SkillSaleRecord) {
@@ -1237,10 +1255,10 @@ export class ExperienceService {
     return record;
   }
 
-  private async writeRecord(record: ExperienceRecord) {
+  private async writeRecord(record: ExperienceRecord, store: LockedKV = this.kv) {
     await Promise.all([
-      this.kv.set(recordKey(record.id), record),
-      this.kv.set(ownerIndexKey(record.ownerId, record.id), { id: record.id })
+      store.set(recordKey(record.id), record),
+      store.set(ownerIndexKey(record.ownerId, record.id), { id: record.id })
     ]);
   }
 
@@ -1255,9 +1273,9 @@ export class ExperienceService {
     actorId: string;
     skillId?: string;
     details?: Record<string, unknown>;
-  }) {
+  }, store: LockedKV = this.kv) {
     const id = createId("aud");
-    await this.kv.set(`marketplace-audit:${new Date().toISOString()}:${id}`, {
+    await store.set(`marketplace-audit:${new Date().toISOString()}:${id}`, {
       id,
       ...input,
       createdAt: new Date().toISOString()

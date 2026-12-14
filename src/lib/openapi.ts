@@ -666,6 +666,10 @@ registry.registerPath({
     200: response("Permanent install access and immutable skill bundle.", z.record(z.unknown())),
     401: response("Authenticated buyer identity is required.", errorSchema),
     404: response("No purchase exists for this account and skill.", errorSchema),
+    409: response("The recorded purchase is awaiting settlement. Retry this free access endpoint, not buy or clone.", z.object({
+      error: z.object({ code: z.literal("purchase_settlement_pending"), message: z.string(), requestId: z.string() }),
+      purchaseId: z.string(), settlement: z.literal("pending"), accessPath: z.literal("/api/skills/access")
+    })),
     503: response("The purchased bundle is temporarily unavailable.", errorSchema)
   }
 });
