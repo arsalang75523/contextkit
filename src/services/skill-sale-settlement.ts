@@ -14,6 +14,7 @@ export type SkillSaleRecord = {
   buyerId: string;
   sellerId: string;
   experienceId: string;
+  stableSkillId?: string;
   amountUsd: number;
   createdAt: string;
   identityStrength?: "account" | "wallet" | "declared";

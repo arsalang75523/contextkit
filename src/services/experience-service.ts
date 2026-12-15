@@ -11,6 +11,7 @@ import type {
   ExperiencePublishInput,
   ExperienceSaveInput,
   ExperienceSearchInput,
+  SkillAccessInput,
   SkillBundlePushInput,
   VerifiedSkillInput
 } from "@/types/api";
@@ -45,6 +46,7 @@ import { site } from "@/lib/site";
 
 export type ExperienceRecord = {
   id: string;
+  stableSkillId?: string;
   ownerId: string;
   title: string;
   summary: string;
@@ -106,6 +108,7 @@ export type SkillReviewRecord = {
 };
 
 export type MarketplaceSort = "trending" | "latest" | "rating" | "installs";
+type PublishedRelease = { listingId: string; version: string; digest: string };
 const purchaseLocks = new Map<string, Promise<void>>();
 
 function isPublicMarketplaceSkill(record: ExperienceRecord | null): record is ExperienceRecord & { skill: VerifiedSkillDraft } {
@@ -162,8 +165,10 @@ export class ExperienceService {
     const now = new Date().toISOString();
     const existingId = input.experienceId ?? input.skillId;
     const existing = existingId ? await this.requireOwned(existingId, context.ownerId, input.publishToken) : null;
+    const alreadyReleased = existing ? wasReleased(existing) : false;
     const reviewRequired = readEnv({ env: this.env }).skillReviewRequired;
     if (reviewRequired && hasNewExperienceContent(input)) throw new Error("skill_review_immutable_publish");
+    if (alreadyReleased && hasNewExperienceContent(input)) throw new Error("skill_version_immutable");
     const normalized = existing && existingId && !hasNewExperienceContent(input)
       ? experienceFields(existing)
       : normalizeExperience(input, context.messages);
@@ -178,6 +183,9 @@ export class ExperienceService {
     if (!existing?.repository?.validation.publishEligible) {
       throw new Error("skill_bundle_required_for_publish");
     }
+    if (skill.version !== existing.repository.version || skill.name !== existing.repository.name) {
+      throw new Error("skill_version_immutable");
+    }
     if (reviewRequired) {
       await assertSkillReviewPassed(this.env, existing.ownerId, existing.repository.digest);
     }
@@ -186,15 +194,17 @@ export class ExperienceService {
     if (existing?.visibility === "archived") throw new Error("skill_archived");
     if (existing?.moderation?.status === "suspended") throw new Error("skill_suspended");
 
-    const fingerprint = skillFingerprint(skill, existing.repository.digest);
-    const fingerprintOwner = await this.kv.get<{ skillId: string }>(skillFingerprintKey(fingerprint));
-    if (fingerprintOwner && fingerprintOwner.skillId !== existing?.id) {
-      throw new Error("skill_duplicate");
+    const priorRoot = stableSkillId(existing);
+    if (input.versionOf && (alreadyReleased || existing.stableSkillId) && priorRoot !== input.versionOf) {
+      throw new Error("skill_lineage_immutable");
     }
-    const nameOwner = await this.kv.get<{ skillId: string }>(skillNameKey(skill.name));
-    if (nameOwner && nameOwner.skillId !== existing?.id) {
-      throw new Error("skill_name_taken");
+    const rootId = input.versionOf ?? priorRoot;
+    if (input.versionOf && rootId === existing.id && !alreadyReleased) throw new Error("skill_version_parent_required");
+    if (rootId !== existing.id && !existing.stableSkillId) {
+      await this.requireOwned(rootId, context.ownerId, input.versionOfPublishToken);
     }
+    const fingerprintDigest = existing.repository.digest;
+    const fingerprint = skillFingerprint(skill, fingerprintDigest);
     const publicRecords = await this.recordsFromIndex("experience-public:");
     const duplicateRecord = publicRecords.find((record) =>
       record.id !== existing?.id
@@ -204,25 +214,16 @@ export class ExperienceService {
     );
     if (duplicateRecord) throw new Error("skill_duplicate");
     const nameCollision = publicRecords.find((record) =>
-      record.id !== existing?.id
+      stableSkillId(record) !== rootId
       && record.skill
       && normalizeTag(record.skill.name) === normalizeTag(skill.name)
     );
     if (nameCollision) throw new Error("skill_name_taken");
-    if (!existing?.publishedAt) {
-      const publishCount = await this.kv.increment(dailyPublishKey(context.ownerId), secondsUntilUtcTomorrow());
-      if (publishCount > 3) throw new Error("skill_publish_quota_exceeded");
-    }
 
     const record: ExperienceRecord = {
-      ...(existing ?? {
-        id: createId("exp"),
-        ownerId: context.ownerId,
-        sales: 0,
-        earnedUsd: 0,
-        createdAt: now
-      }),
+      ...existing,
       ...normalized,
+      stableSkillId: rootId,
       skill,
       kind: "verified-skill",
       validation,
@@ -244,24 +245,60 @@ export class ExperienceService {
       }
     };
 
-    if (reviewRequired) await this.writeReviewedRecord(existing, record);
-    else await this.writeRecord(record);
-    await Promise.all([
-      this.kv.set(publicIndexKey(record.id), { id: record.id }),
-      this.kv.set(skillFingerprintKey(fingerprint), { skillId: record.id }),
-      this.kv.set(skillNameKey(skill.name), { skillId: record.id }),
-      this.writeAudit({
+    const releaseKey = publishedReleaseKey(rootId, skill.version);
+    const nameKey = skillNameKey(skill.name);
+    const fingerprintKey = skillFingerprintKey(fingerprint);
+    const quotaKey = dailyPublishKey(context.ownerId);
+    const keys = [recordKey(record.id), recordKey(rootId), releaseKey, nameKey, fingerprintKey, quotaKey];
+    const persist = async (store: LockedKV) => {
+      const current = await store.get<ExperienceRecord>(recordKey(record.id));
+      if (!current || current.updatedAt !== existing.updatedAt || current.repository?.digest !== existing.repository?.digest) {
+        throw new Error("skill_review_record_changed");
+      }
+      if (rootId !== existing.id) {
+        const root = await store.get<ExperienceRecord>(recordKey(rootId));
+        if (!root?.skill || root.ownerId !== record.ownerId || stableSkillId(root) !== rootId ||
+          !wasReleased(root)) throw new Error("skill_version_parent_required");
+        if (root.moderation?.status === "suspended") throw new Error("skill_suspended");
+        if (versionKey(root.skill.version) === versionKey(skill.version)) throw new Error("skill_version_immutable");
+      }
+      const release = await store.get<PublishedRelease>(releaseKey);
+      if (release && (release.listingId !== record.id || release.digest !== fingerprintDigest)) {
+        throw new Error("skill_version_immutable");
+      }
+      const fingerprintOwner = await store.get<{ skillId: string }>(fingerprintKey);
+      if (fingerprintOwner && fingerprintOwner.skillId !== record.id) throw new Error("skill_duplicate");
+      const nameOwner = await store.get<{ skillId: string }>(nameKey);
+      if (nameOwner && nameOwner.skillId !== rootId && nameOwner.skillId !== record.id) throw new Error("skill_name_taken");
+      if (!existing.publishedAt) {
+        const count = (await store.get<number>(quotaKey) ?? 0) + 1;
+        if (count > 3) throw new Error("skill_publish_quota_exceeded");
+        await store.set(quotaKey, count, secondsUntilUtcTomorrow());
+      }
+      await this.writeRecord(record, store);
+      await store.set(releaseKey, { listingId: record.id, version: skill.version, digest: fingerprintDigest } satisfies PublishedRelease);
+      await store.set(publicIndexKey(record.id), { id: record.id });
+      await store.set(fingerprintKey, { skillId: record.id });
+      await store.set(nameKey, { skillId: rootId });
+      await this.writeAudit({
         action: "skill.published",
         skillId: record.id,
         actorId: context.ownerId,
-        details: { priceUsd: record.priceUsd, fingerprint }
-      })
-    ]);
+        details: { priceUsd: record.priceUsd, fingerprint, stableSkillId: rootId, version: skill.version }
+      }, store);
+    };
+    if (this.env.CONTEXTKIT_KV && process.env.NODE_ENV === "production") {
+      if (rootId !== existing.id) throw new Error("skill_version_storage_required");
+      await persist(this.kv);
+    } else {
+      await this.kv.withLocks(keys, persist);
+    }
 
     return {
       experience: publicExperience(record, { includeContent: true }),
       marketplace: {
         listed: true,
+        stableSkillId: rootId,
         priceUsd: record.priceUsd,
         access: "bankr-x402"
       },
@@ -679,20 +716,29 @@ export class ExperienceService {
 
   async buyerLibrary(buyerId: string) {
     const purchases = await this.kv.getMany<SkillSaleRecord>(purchasePrefix(buyerId));
-    const latestBySkill = new Map<string, SkillSaleRecord>();
-    for (const purchase of purchases.sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-      if (!latestBySkill.has(purchase.experienceId)) latestBySkill.set(purchase.experienceId, purchase);
+    const confirmedBySkill = new Map<string, SkillSaleRecord>();
+    for (const purchase of purchases.sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+      if (purchase.buyerId !== buyerId) continue;
+      const rootId = await this.purchasedSkillId(purchase);
+      if (!confirmedBySkill.has(rootId) && await this.purchaseConfirmed(purchase, false)) confirmedBySkill.set(rootId, purchase);
     }
-    const items = await Promise.all(Array.from(latestBySkill.values()).map(async (purchase) => {
-      if (!await this.purchaseConfirmed(purchase)) return null;
-      const record = await this.kv.get<ExperienceRecord>(recordKey(purchase.experienceId));
-      if (!record?.skill) return null;
+    const items = await Promise.all(Array.from(confirmedBySkill).map(async ([rootId, purchase]) => {
+      const releases = await this.purchasedReleases(rootId, purchase);
+      const latest = releases[0];
+      if (!latest) return null;
       return {
+        skillId: rootId,
         purchaseId: purchase.id,
         purchasedAt: purchase.createdAt,
         amountUsd: purchase.amountUsd,
-        skill: publicExperience(record, { includeContent: false }),
-        access: "permanent"
+        skill: publicExperience(latest, { includeContent: false }),
+        access: "permanent" as const,
+        versions: releases.map(release => ({
+          listingId: release.id,
+          version: release.skill.version,
+          digest: release.repository?.digest,
+          publishedAt: release.publishedAt ?? release.updatedAt
+        }))
       };
     }));
 
@@ -702,16 +748,45 @@ export class ExperienceService {
     };
   }
 
-  async access(skillId: string, buyerId: string) {
-    const purchase = await this.findPurchase(skillId, buyerId);
-    if (!purchase) throw new Error("purchase_not_found");
-    if (!await this.purchaseConfirmed(purchase)) throw new PurchaseSettlementPending(purchase.id);
-    const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
-    if (!record?.skill) throw new Error("skill_bundle_not_found");
+  async access(target: SkillAccessInput | string, buyerId: string) {
+    const input = typeof target === "string" ? { skillId: target } : target;
+    const exact = input.listingId ?? input.experienceId;
+    const id = exact ?? input.skillId ?? "";
+    const listing = await this.kv.get<ExperienceRecord>(recordKey(id));
+    const rootId = listing ? stableSkillId(listing) : id;
+    const entitlement = await this.purchaseEntitlement(rootId, buyerId, listing?.ownerId);
+    if (!entitlement) throw new Error("purchase_not_found");
+    if (!entitlement.confirmed) throw new PurchaseSettlementPending(entitlement.purchase.id);
+    const releases = await this.purchasedReleases(rootId, entitlement.purchase);
+    const requestedVersion = input.version ? versionKey(input.version) : undefined;
+    const release = exact || (id !== rootId && !input.version) ? releases.find(version => version.id === id)
+      : requestedVersion ? releases.find(({ skill }) => versionKey(skill.version) === requestedVersion)
+        : releases[0];
+    if (!release) {
+      if (!releases.length) throw new Error("skill_bundle_not_found");
+      throw new Error("skill_version_not_found");
+    }
     return {
-      access: "permanent",
-      ...(await this.installAccess(record))
+      access: "permanent" as const,
+      purchaseId: entitlement.purchase.id,
+      stableSkillId: rootId,
+      ...(await this.installAccess(release))
     };
+  }
+
+  private async purchasedReleases(rootId: string, purchase: SkillSaleRecord) {
+    const ownedListing = await this.kv.get<ExperienceRecord>(recordKey(purchase.experienceId));
+    const root = rootId === purchase.experienceId ? ownedListing : await this.kv.get<ExperienceRecord>(recordKey(rootId));
+    const refs = await this.kv.getMany<PublishedRelease>(publishedReleasePrefix(rootId));
+    const releases = await Promise.all(refs.map(async ref => {
+      const record = await this.kv.get<ExperienceRecord>(recordKey(ref.listingId));
+      return record?.publishedAt && record.skill?.version === ref.version && record.repository?.digest === ref.digest ? record : null;
+    }));
+    // A pre-versioning receipt is itself evidence that its immutable listing was sold.
+    const records = [ownedListing, root && wasReleased(root) ? root : null, ...releases];
+    return dedupeRecords(records.filter((record): record is ExperienceRecord & { skill: VerifiedSkillDraft } =>
+      Boolean(record?.skill && record.ownerId === purchase.sellerId && stableSkillId(record) === rootId)))
+      .sort((a, b) => compareReleaseVersions(b.skill.version, a.skill.version) || a.id.localeCompare(b.id));
   }
 
   async preflightBuy(input: ExperienceBuyInput, buyerId: string) {
@@ -721,7 +796,7 @@ export class ExperienceService {
       throw new Error("experience_not_found");
     }
     await this.assertBuyerAllowed(record, buyerId);
-    await this.assertNewPurchase(record.id, buyerId);
+    await this.assertNewPurchase(record, buyerId);
     if (record.repository && !await new SkillBundleService(this.env).get(record.repository.digest)) {
       throw new Error("skill_bundle_not_found");
     }
@@ -757,6 +832,7 @@ export class ExperienceService {
     if (existingVersion && (existingVersion.digest !== bundle.manifest.digest || existingVersion.skillId !== skillId)) {
       throw new Error("skill_version_immutable");
     }
+    if (wasReleased(record) && record.repository?.digest !== bundle.manifest.digest) throw new Error("skill_version_immutable");
 
     const checkpoint = { ...draftCheckpoint, digest: bundle.manifest.digest };
     const draftBlocked = !validateSkill(record.skill).eligible ? skillPublishingProgress("prepare", "blocked",
@@ -779,9 +855,6 @@ export class ExperienceService {
     }
 
     const reviewRequired = readEnv({ env: this.env }).skillReviewRequired;
-    if (record.publishedAt && reviewRequired && record.repository?.digest !== bundle.manifest.digest) {
-      throw new Error("skill_review_published_update_disabled");
-    }
 
     await bundleService.put(bundle);
     const updated: ExperienceRecord = {
@@ -800,16 +873,26 @@ export class ExperienceService {
         repositoryFormat: bundle.manifest.format
       }
     };
-    if (reviewRequired) await this.writeReviewedRecord(record, updated);
-    else await this.writeRecord(updated);
-    await this.kv.set(versionKey, {
-      ownerId: context.ownerId,
-      skillId,
-      repository: input.repository,
-      version: input.version,
-      digest: bundle.manifest.digest,
-      createdAt: bundle.manifest.createdAt
-    });
+    const persist = async (store: LockedKV) => {
+      const current = await store.get<ExperienceRecord>(recordKey(record.id));
+      if (!current || current.updatedAt !== record.updatedAt ||
+        current.repository?.digest !== record.repository?.digest || current.publishedAt !== record.publishedAt) {
+        throw new Error("skill_review_record_changed");
+      }
+      const registered = await store.get<{ digest: string; skillId: string }>(versionKey);
+      if (registered && (registered.digest !== bundle.manifest.digest || registered.skillId !== skillId)) throw new Error("skill_version_immutable");
+      await this.writeRecord(updated, store);
+      await store.set(versionKey, {
+        ownerId: context.ownerId,
+        skillId,
+        repository: input.repository,
+        version: input.version,
+        digest: bundle.manifest.digest,
+        createdAt: bundle.manifest.createdAt
+      });
+    };
+    if (this.env.CONTEXTKIT_KV && process.env.NODE_ENV === "production") await persist(this.kv);
+    else await this.kv.withLocks([recordKey(record.id), versionKey], persist);
 
     const review = reviewRequired ? await this.reviewPushedBundle(skillId, context, bundle.manifest.digest) : undefined;
     const bundleBlocked = !bundle.validation.publishEligible ? skillPublishingProgress("validate", "blocked",
@@ -890,6 +973,8 @@ export class ExperienceService {
       };
     }
 
+    const versioned = { ...candidate.skill, version: input.version ?? candidate.skill.version };
+    const skill = input.version ? { ...versioned, skillMarkdown: renderSkillMarkdown(versioned) } : candidate.skill;
     const saveInput: ExperienceSaveInput = {
       experience: {
         title: candidate.experience.title,
@@ -903,7 +988,7 @@ export class ExperienceService {
         tags: candidate.experience.tags,
         confidence: candidate.confidence,
         source: "mcp-v2-auto-detect",
-        skill: candidate.skill as unknown as VerifiedSkillInput,
+        skill: skill as unknown as VerifiedSkillInput,
         metadata: {
           suggestedPriceUsd: input.priceUsd,
           detectionReason: candidate.reason,
@@ -914,7 +999,7 @@ export class ExperienceService {
     };
     const saved = input.autoSave ? await this.save(saveInput, context) : null;
     const validation = saved?.experience.validation ?? candidate.validation;
-    const checkpoint = saved ? { skillId: saved.experience.id, repository: candidate.skill.name, version: candidate.skill.version } : undefined;
+    const checkpoint = saved ? { skillId: saved.experience.id, repository: skill.name, version: skill.version } : undefined;
     const progress = !checkpoint
       ? skillPublishingProgress("compile", "blocked",
         "This preview was not saved and has no skillId to validate or push. Ask before compiling again with autoSave: true.")
@@ -954,17 +1039,20 @@ export class ExperienceService {
     checkoutRequestId?: string
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
-    return withPurchaseLock(id, async () => {
+    const target = await this.kv.get<ExperienceRecord>(recordKey(id));
+    if (!target) throw new Error("experience_not_found");
+    return withPurchaseLock(stableSkillId(target), async () => {
       const record = await this.kv.get<ExperienceRecord>(recordKey(id));
       if (!record || record.visibility !== "public" || !record.skill) {
         throw new Error("experience_not_found");
       }
       await this.assertBuyerAllowed(record, buyerId);
-      await this.assertNewPurchase(record.id, buyerId);
+      await this.assertNewPurchase(record, buyerId);
       const skill = record.skill;
       const validation = validateSkill(skill);
       if (!validation.eligible) throw new Error("experience_not_found");
-      const claimKey = purchaseClaimKey(buyerId, record.id);
+      const rootId = stableSkillId(record);
+      const claimKey = purchaseClaimKey(buyerId, rootId);
       const atomicCheckout = Boolean(bankrPayer) && !this.env.CONTEXTKIT_KV && hasDatabaseUrl();
       if (!atomicCheckout && await this.kv.increment(claimKey) > 1) throw new Error("already_purchased");
 
@@ -984,6 +1072,7 @@ export class ExperienceService {
           buyerId,
           sellerId: record.ownerId,
           experienceId: record.id,
+          stableSkillId: rootId,
           amountUsd,
           sellerAmountUsd,
           bankrPayer,
@@ -1022,6 +1111,7 @@ export class ExperienceService {
           purchase: {
             id: purchaseId,
             experienceId: record.id,
+            stableSkillId: rootId,
             amountUsd,
             sellerAmountUsd,
             createdAt: now
@@ -1049,7 +1139,9 @@ export class ExperienceService {
     const repositoryBundle = record.repository
       ? await new SkillBundleService(this.env).get(record.repository.digest)
       : null;
-    if (record.repository && !repositoryBundle) throw new Error("skill_bundle_not_found");
+    if (record.repository && (!repositoryBundle || repositoryBundle.manifest.digest !== record.repository.digest)) {
+      throw new Error("skill_bundle_not_found");
+    }
 
     return {
       experience: publicExperience(record, { includeContent: true }),
@@ -1060,7 +1152,7 @@ export class ExperienceService {
             repository: repositoryBundle.manifest.repository,
             version: repositoryBundle.manifest.version,
             digest: repositoryBundle.manifest.digest,
-            manifest: repositoryBundle.manifest,
+            manifest: record.repository?.manifest ?? repositoryBundle.manifest,
             files: repositoryBundle.files,
             validation: repositoryBundle.validation,
             materialize: {
@@ -1214,26 +1306,40 @@ export class ExperienceService {
   }
 
   private async hasPurchased(skillId: string, buyerId: string) {
-    const purchase = await this.findPurchase(skillId, buyerId);
-    return purchase ? this.purchaseConfirmed(purchase) : false;
+    const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
+    return Boolean(record && (await this.purchaseEntitlement(stableSkillId(record), buyerId, record.ownerId))?.confirmed);
   }
 
-  private async findPurchase(skillId: string, buyerId: string) {
-    return (await this.kv.getMany<SkillSaleRecord>(purchasePrefix(buyerId))).find((purchase) => purchase.experienceId === skillId);
+  private async purchasedSkillId(purchase: SkillSaleRecord) {
+    if (purchase.stableSkillId) return purchase.stableSkillId;
+    const listing = await this.kv.get<ExperienceRecord>(recordKey(purchase.experienceId));
+    return listing?.ownerId === purchase.sellerId ? stableSkillId(listing) : purchase.experienceId;
   }
 
-  private async assertNewPurchase(skillId: string, buyerId: string) {
-    const purchase = await this.findPurchase(skillId, buyerId);
-    if (!purchase) return;
-    if (await this.purchaseConfirmed(purchase)) throw new Error("already_purchased");
-    throw new PurchaseSettlementPending(purchase.id);
+  private async purchaseEntitlement(rootId: string, buyerId: string, sellerId?: string) {
+    const purchases = await this.kv.getMany<SkillSaleRecord>(purchasePrefix(buyerId));
+    let pending: SkillSaleRecord | undefined;
+    for (const purchase of purchases) {
+      if (purchase.buyerId !== buyerId || (sellerId && purchase.sellerId !== sellerId) ||
+        await this.purchasedSkillId(purchase) !== rootId) continue;
+      if (await this.purchaseConfirmed(purchase, false)) return { purchase, confirmed: true } as const;
+      pending ??= purchase;
+    }
+    return pending ? { purchase: pending, confirmed: await this.purchaseConfirmed(pending) } : undefined;
   }
 
-  private async purchaseConfirmed(purchase: SkillSaleRecord) {
+  private async assertNewPurchase(record: ExperienceRecord, buyerId: string) {
+    const entitlement = await this.purchaseEntitlement(stableSkillId(record), buyerId, record.ownerId);
+    if (!entitlement) return;
+    if (entitlement.confirmed) throw new Error("already_purchased");
+    throw new PurchaseSettlementPending(entitlement.purchase.id);
+  }
+
+  private async purchaseConfirmed(purchase: SkillSaleRecord, recover = true) {
     if (!purchase.bankrPayer) return true;
     const sale = await this.kv.get<SkillSaleRecord>(sellerSaleKey(purchase.sellerId, purchase.id));
     if (sale?.settledTxHash) return true;
-    return !!sale && new SkillSaleSettlementService(this.env).retryPending(purchase.id);
+    return recover && !!sale && new SkillSaleSettlementService(this.env).retryPending(purchase.id);
   }
 
   private async assertBuyerAllowed(record: ExperienceRecord, buyerId: string) {
@@ -1260,12 +1366,6 @@ export class ExperienceService {
       store.set(recordKey(record.id), record),
       store.set(ownerIndexKey(record.ownerId, record.id), { id: record.id })
     ]);
-  }
-
-  private async writeReviewedRecord(previous: ExperienceRecord, record: ExperienceRecord) {
-    if (!await this.kv.replacePostgresValue(recordKey(record.id), previous, record)) {
-      throw new Error("skill_review_record_changed");
-    }
   }
 
   private async writeAudit(input: {
@@ -1545,6 +1645,7 @@ function hasNewExperienceContent(input: ExperiencePublishInput) {
 function publicExperience(record: ExperienceRecord, options: { includeContent: boolean }) {
   return {
     id: record.id,
+    stableSkillId: record.skill ? stableSkillId(record) : undefined,
     title: record.title,
     summary: record.summary,
     content: options.includeContent ? record.content : undefined,
@@ -1678,6 +1779,7 @@ function marketplaceListing(
   if (!skill) throw new Error("marketplace_skill_required");
   return {
     id: record.id,
+    stableSkillId: stableSkillId(record),
     ...publicCardFields(record, skill),
     title: record.title,
     summary: record.summary,
@@ -1778,14 +1880,43 @@ function nextFridayIso() {
   return next.toISOString();
 }
 
-function dedupeRecords(records: ExperienceRecord[]) {
-  const seen = new Map<string, ExperienceRecord>();
+function dedupeRecords<T extends ExperienceRecord>(records: T[]) {
+  const seen = new Map<string, T>();
   for (const record of records) seen.set(record.id, record);
   return Array.from(seen.values());
 }
 
 function recordKey(id: string) {
   return `experience:${id}`;
+}
+
+function stableSkillId(record: ExperienceRecord) {
+  return record.stableSkillId ?? record.id;
+}
+
+function wasReleased(record: ExperienceRecord) {
+  return Boolean(record.publishedAt || record.visibility === "public" || record.sales > 0);
+}
+
+function versionKey(version: string) {
+  return version.split(".").map(part => part.replace(/^0+(?=\d)/, "")).join(".");
+}
+
+function compareReleaseVersions(a: string, b: string) {
+  const left = versionKey(a).split("."), right = versionKey(b).split(".");
+  for (let i = 0; i < 3; i++) {
+    const x = left[i] ?? "0", y = right[i] ?? "0";
+    if (x !== y) return x.length - y.length || x.localeCompare(y);
+  }
+  return 0;
+}
+
+function publishedReleasePrefix(skillId: string) {
+  return `skill-release:${skillId}:`;
+}
+
+function publishedReleaseKey(skillId: string, version: string) {
+  return publishedReleasePrefix(skillId) + versionKey(version);
 }
 
 function ownerIndexKey(ownerId: string, id: string) {

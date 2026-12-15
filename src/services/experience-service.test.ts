@@ -740,6 +740,114 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   await service.updateListing(skillId, seller.id, "delist");
   assert.equal(await service.publicShareCard(skillId), null);
   assert.equal((await service.sellerDashboard(seller.id)).listings[0].shareable, false);
+
+  await t.test("a historical purchase unlocks selectable releases of exactly one stable skill", async (m) => {
+    const receipt = purchase.purchase.id;
+    const purchaseKey = `experience-purchase:${buyer.id}:${receipt}`;
+    const historicalReceipt = await kv.get<Record<string, unknown>>(purchaseKey, "json");
+    assert.ok(historicalReceipt);
+    // Receipts written before versioning had only the original listing ID.
+    delete historicalReceipt.stableSkillId;
+    await kv.put(purchaseKey, JSON.stringify(historicalReceipt));
+
+    const version = "1.1.0";
+    const authoring = await post("compile", sellerKey, {
+      messages: [
+        { role: "user", content: "Update the Bankr gateway recovery procedure." },
+        { role: "tool", content: "Origin returned HTTP 200. Paid endpoint returned HTTP 200. Schema comparison test passed." }
+      ],
+      version, autoSave: true
+    });
+    assert.equal(authoring.status, 200);
+    const compiled = await authoring.json() as Awaited<ReturnType<ExperienceService["consider"]>>;
+    assert.ok(compiled.experience && "id" in compiled.experience && compiled.experience.skill?.skillMarkdown);
+    const { id: listingId } = compiled.experience;
+    const markdown = compiled.experience.skill.skillMarkdown;
+    assert.equal(compiled.experience.skill.version, version);
+    assert.notEqual(listingId, skillId);
+    const files = bundleFiles.map(file => file.path === "SKILL.md" ? { ...file, content: markdown }
+      : ["skill.json", "package.json", "package-lock.json"].includes(file.path)
+        ? { ...file, content: JSON.stringify({ ...JSON.parse(file.content), version }) } : file);
+    const push = await post("push", sellerKey, { skillId: listingId, repository, version, files, mode: "skill-push" });
+    assert.equal(push.status, 201);
+    const release = await push.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
+    assert.notEqual(release.repository.digest, pushed.repository.digest);
+    assert.equal((await post("access", buyerKey, { skillId, version })).status, 404, "an unpublished draft is not an entitled version");
+
+    const root = await kv.get<ExperienceRecord>(`experience:${skillId}`, "json");
+    assert.ok(root);
+    const otherPublisherId = "exp_" + "f".repeat(24), unrelatedSkillId = "exp_" + "e".repeat(24);
+    // Legacy listings can share a name; neither names nor a publisher's other listings convey ownership.
+    await kv.put(`experience:${otherPublisherId}`, JSON.stringify({ ...root, id: otherPublisherId, stableSkillId: undefined, ownerId: "legacy-other-publisher", visibility: "public" }));
+    await kv.put(`experience:${unrelatedSkillId}`, JSON.stringify({ ...root, id: unrelatedSkillId, stableSkillId: undefined, visibility: "public" }));
+    assert.equal((await post("access", buyerKey, { skillId: otherPublisherId })).status, 404);
+    assert.equal((await post("access", buyerKey, { listingId: unrelatedSkillId })).status, 404);
+    await assert.rejects(service.publish({ skillId: listingId, versionOf: otherPublisherId, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /experience_forbidden/);
+
+    const published = await post("publish", sellerKey, { skillId: listingId, versionOf: skillId, userApproved: true, priceUsd: 0.99 });
+    assert.equal(published.status, 201);
+    const updated = await published.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
+    assert.equal(updated.experience.id, listingId);
+    assert.equal(updated.experience.stableSkillId, skillId);
+    assert.equal((await service.publicListing(listingId))?.stableSkillId, skillId);
+    await assert.rejects(service.publish({ skillId: listingId, versionOf: unrelatedSkillId, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_lineage_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, title: "Changed after release", userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_version_immutable/);
+
+    await credits.grant({ ownerId: buyer.id, amountUsd: 1 });
+    const buyerEvents = await credits.events(buyer.id);
+    const settlements = await kv.list({ prefix: "skill-sale-settlement:" });
+    const forwards = forwarded.length;
+    const latest = await post("access", buyerKey, { skillId });
+    assert.equal(latest.status, 200);
+    const latestBundle = await latest.json() as Awaited<ReturnType<ExperienceService["access"]>>;
+    assert.equal(latestBundle.purchaseId, receipt);
+    assert.equal(latestBundle.experience.id, listingId);
+    assert.equal(latestBundle.installBundle.format, "contextkit-skill-repository/v1");
+    assert.equal(latestBundle.experience.repository?.digest, release.repository.digest);
+    for (const [request, digest] of [
+      [{ skillId, version: "1.0.0" }, pushed.repository.digest],
+      [{ skillId, version }, release.repository.digest],
+      [{ listingId }, release.repository.digest]
+    ] as const) {
+      const response = await post("access", buyerKey, request);
+      assert.equal(response.status, 200);
+      const result = await response.json() as typeof latestBundle;
+      assert.equal(result.experience.repository?.digest, digest);
+      assert.equal(result.purchaseId, receipt);
+    }
+    assert.equal((await post("access", sellerKey, { listingId })).status, 404);
+    assert.equal((await post("clone", buyerKey, { skillId: listingId })).status, 409, "already owned never goes to the paid checkout");
+    const library = await dashboard("/library", buyerSession);
+    assert.equal(library.status, 200);
+    const inventory = await library.json() as Awaited<ReturnType<ExperienceService["buyerLibrary"]>>;
+    assert.equal(inventory.count, 1);
+    assert.equal(inventory.results[0]?.skillId, skillId);
+    assert.equal(inventory.results[0]?.purchaseId, receipt);
+    assert.deepEqual(inventory.results[0]?.versions.map(({ listingId, version }) => [listingId, version]), [[listingId, version], [skillId, "1.0.0"]]);
+    const attachment = await dashboard(`/library/${listingId}/download`, buyerSession);
+    assert.equal(attachment.status, 200);
+    assert.match(attachment.headers.get("Content-Disposition") ?? "", /-1\.1\.0\.bundle\.json/);
+    assert.deepEqual(await attachment.json(), latestBundle.installBundle);
+    assert.equal((await dashboard(`/library/${listingId}/download`, sellerSession)).status, 404);
+
+    const handle = app.fetch;
+    m.mock.method(app, "fetch", (request: Request) => handle(request, env));
+    const server = createContextKitMcpServer({ apiKey: buyerKey, transportRequestId: "req_000000000000000000000012" });
+    const client = new Client({ name: "offline-library", version: "1" });
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await server.connect(s);
+    await client.connect(c);
+    m.after(async () => { await client.close(); await server.close(); });
+    const clone = await client.callTool({ name: "contextkit_skill_clone", arguments: { skillId, version } });
+    assert.ok(!clone.isError);
+    const [part] = clone.content as Array<{ type: string; text: string }>;
+    assert.equal(part.type, "text");
+    assert.equal(JSON.parse(part.text).installBundle.digest, release.repository.digest);
+    assert.equal(forwarded.length, forwards);
+    assert.deepEqual(await credits.events(buyer.id), buyerEvents);
+    assert.deepEqual(await kv.list({ prefix: "skill-sale-settlement:" }), settlements);
+    assert.equal((await service.sellerDashboard(seller.id)).totals.purchases, 1);
+  });
 });
 
 test("seller totals include older purchases beyond the recent receipts and preserve legacy sales", async () => {

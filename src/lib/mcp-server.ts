@@ -155,13 +155,14 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
         ...conversationInput,
         minConfidence: z.number().min(0.5).max(0.95).default(0.72),
         autoSave: z.boolean().default(true),
+        version: z.string().max(60).regex(/^\d+\.\d+\.\d+$/).optional(),
         metadata: captureMetadataInput
       }
     },
-    async ({ messages, contextId, minConfidence, autoSave, metadata }) => {
+    async ({ messages, contextId, minConfidence, autoSave, version, metadata }) => {
       const invalid = validateConversation({ messages, contextId });
       if (invalid) return toolError(invalid);
-      return callContextKit(options, "/skills/compile", { messages, contextId, minConfidence, autoSave, metadata });
+      return callContextKit(options, "/skills/compile", { messages, contextId, minConfidence, autoSave, version, metadata });
     }
   );
 
@@ -199,14 +200,15 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_repository_publish",
     {
       title: "Publish an executable skill repository",
-      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price.`,
+      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price. For an update, pass the new draft ID as skillId and the existing stableSkillId as versionOf. Prior buyers get the update at no charge.`,
       inputSchema: {
         skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
+        versionOf: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
         priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
         userApproved: z.literal(true)
       }
     },
-    async ({ skillId, priceUsd }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, userApproved: true, mode: "skill-repository-publish" })
+    async ({ skillId, priceUsd, versionOf }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, versionOf, userApproved: true, mode: "skill-repository-publish" })
   );
 
   server.registerTool(
@@ -252,10 +254,16 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_clone",
     {
       title: "Buy and clone a complete skill repository",
-      description: `Pay the one-time ${formatPrice(skillBuyPriceUsd)} Bankr/API-credit purchase and return every immutable repository file. On settlement pending, keep the receipt and use POST /api/skills/access without another purchase. Verify checksums and never overwrite files implicitly.`,
-      inputSchema: { skillId: z.string().regex(/^exp_[a-f0-9]{24}$/) }
+      description: `Purchase a listing once for ${formatPrice(skillBuyPriceUsd)} or, with ownedOnly or version, download a previously purchased skill without checkout. For owned downloads use its stableSkillId and optionally a published version. Verify checksums and never overwrite files implicitly.`,
+      inputSchema: {
+        skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
+        ownedOnly: z.boolean().optional(),
+        version: z.string().max(60).regex(/^\d+\.\d+\.\d+$/).optional()
+      }
     },
-    async ({ skillId }) => callContextKit(options, "/skills/clone", { skillId, mode: "skill-clone" })
+    async ({ skillId, ownedOnly, version }) => ownedOnly || version
+      ? callContextKit(options, "/skills/access", { skillId, version })
+      : callContextKit(options, "/skills/clone", { skillId, mode: "skill-clone" })
   );
 
   server.registerTool(
@@ -436,7 +444,7 @@ async function callContextKit(
       payload && typeof payload === "object" && "stored" in payload && payload.stored === false && "validation" in payload) {
     return { ...toolResult(payload), structuredContent: { ...payload }, ...(!response.ok ? { isError: true } : {}) };
   }
-  if (path === "/skills/clone" && response.status === 409 &&
+  if ((path === "/skills/clone" || path === "/skills/access") && response.status === 409 &&
       (payload as ContextKitApiError | null)?.error?.code === "purchase_settlement_pending") {
     return { ...toolResult(payload), isError: true };
   }

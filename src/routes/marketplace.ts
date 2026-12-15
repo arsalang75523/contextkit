@@ -71,9 +71,34 @@ marketplaceRoutes.get("/dashboard/skills", async (c) => {
 });
 
 marketplaceRoutes.get("/dashboard/skills/library", async (c) => {
+  c.header("Cache-Control", "private, no-store");
   const session = await dashboardAccount(c);
   if (!session) return unauthorized(c);
   return c.json(await new ExperienceService(c.env ?? {}).buyerLibrary(session.account.id));
+});
+
+marketplaceRoutes.get("/dashboard/skills/library/:listingId/download", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const session = await dashboardAccount(c);
+  if (!session) return unauthorized(c);
+  const listingId = c.req.param("listingId");
+  if (!skillIdPattern.test(listingId)) return notFound(c);
+  try {
+    const { installBundle, skill } = await new ExperienceService(c.env ?? {}).access({ listingId }, session.account.id);
+    const base = `${skill.name}-${skill.version}`.replace(/[^a-z0-9.-]/gi, "-");
+    if (installBundle.format === "contextkit-skill-repository/v1") {
+      c.header("Content-Disposition", `attachment; filename="${base}.bundle.json"`);
+      return c.json(installBundle);
+    }
+    c.header("Content-Disposition", `attachment; filename="${base}.SKILL.md"`);
+    return c.text(installBundle.skillMarkdown ?? "");
+  } catch (error) {
+    if (error instanceof Error && ["purchase_not_found", "skill_version_not_found"].includes(error.message)) return notFound(c);
+    if (error instanceof Error && error.message === "skill_bundle_not_found") {
+      throw new HTTPException(503, { message: "The purchased skill bundle is temporarily unavailable." });
+    }
+    throw error;
+  }
 });
 
 marketplaceRoutes.post(

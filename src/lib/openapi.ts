@@ -16,6 +16,7 @@ import {
   revokeApiKeySchema,
   sellerBetaAccessSchema,
   signupSchema,
+  skillAccessSchema,
   skillBundlePushSchema,
   skillLifecycleSchema,
   skillModerationSchema,
@@ -651,21 +652,21 @@ for (const [path, summary, requestSchema] of [
 registry.registerPath({
   method: "post",
   path: "/api/skills/access",
-  summary: "Re-download a previously purchased skill without another payment",
-  description: "Requires the buyer's account-scoped API key. Access is permanent after purchase and remains available after seller delisting, irreversible seller archiving, or administrator suspension. The authenticated account, not a caller-supplied buyerId, selects the library record.",
+  summary: "Download any published version of a purchased skill without payment",
+  description: "Use the stable skillId with an optional version (defaults to latest), or pass listingId/experienceId for exactly that release. One confirmed purchase covers all published releases under the same stable ID, including before the purchase. The authenticated account selects the receipt. Delisting, archiving, or suspension do not revoke purchased access.",
   tags: ["Verified Skills"],
   security: [{ ApiKeyAuth: [] }],
   request: {
     body: {
       content: {
-        "application/json": { schema: experienceBuySchema }
+        "application/json": { schema: skillAccessSchema }
       }
     }
   },
   responses: {
     200: response("Permanent install access and immutable skill bundle.", z.record(z.unknown())),
     401: response("Authenticated buyer identity is required.", errorSchema),
-    404: response("No purchase exists for this account and skill.", errorSchema),
+    404: response("No purchase exists for this account and skill, or the requested published version does not exist.", errorSchema),
     409: response("The recorded purchase is awaiting settlement. Retry this free access endpoint, not buy or clone.", z.object({
       error: z.object({ code: z.literal("purchase_settlement_pending"), message: z.string(), requestId: z.string() }),
       purchaseId: z.string(), settlement: z.literal("pending"), accessPath: z.literal("/api/skills/access")
@@ -678,7 +679,7 @@ registry.registerPath({
   method: "get",
   path: "/api/dashboard/skills/library",
   summary: "List the signed-in buyer's permanent skill library",
-  description: "Returns one permanent library entry per purchased skill, including delisted, archived, or moderated listings.",
+  description: "Returns one entry per stable skill ID with its original confirmed receipt and selectable published versions, latest first. Delisted, archived, and moderated releases remain available to prior buyers.",
   tags: ["Marketplace"],
   security: [{ DashboardSession: [] }],
   responses: {
@@ -687,6 +688,24 @@ registry.registerPath({
       count: z.number()
     })),
     401: response("Dashboard login required.", errorSchema)
+  }
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/dashboard/skills/library/{listingId}/download",
+  summary: "Download one specific published release from the buyer's Library",
+  tags: ["Marketplace"],
+  security: [{ DashboardSession: [] }],
+  request: { params: z.object({ listingId: z.string().regex(/^exp_[a-f0-9]{24}$/) }) },
+  responses: {
+    200: {
+      description: "An immutable repository bundle JSON attachment, or SKILL.md for a legacy listing.",
+      content: { "application/json": { schema: z.record(z.unknown()) }, "text/plain": { schema: z.string() } }
+    },
+    401: response("Dashboard login required.", errorSchema),
+    404: response("There is no entitled release for this listing and buyer.", errorSchema),
+    409: response("Purchase is awaiting settlement.", errorSchema)
   }
 });
 
