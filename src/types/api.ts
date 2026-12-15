@@ -278,7 +278,7 @@ export const webhookRegistrationSchema = z.object({
 export const createApiKeySchema = z.object({
   name: z.string().min(1).max(80),
   environment: z.enum(["test", "live"]).default("test"),
-  scopes: z.array(z.enum(["context:write", "analytics:read", "webhooks:write", "keys:read"])).default(["context:write"])
+  scopes: z.array(z.enum(["context:write", "analytics:read", "webhooks:write", "keys:read", "credits:fund"])).default(["context:write"])
 });
 
 export const signupSchema = z.object({

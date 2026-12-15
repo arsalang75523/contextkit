@@ -69,7 +69,8 @@ function createAccess(scope: string, key: string): Access {
   };
 }
 
-const allScopes = ["context:write", "analytics:read", "webhooks:write", "keys:read"] as const;
+const defaultScopes = ["context:write", "analytics:read", "webhooks:write", "keys:read"] as const;
+const allScopes = [...defaultScopes, "credits:fund"] as const;
 const dashboardInput = "ck-field block w-full min-w-0 px-3 text-base sm:text-sm";
 const browserKeyStorage = "contextkit_api_key";
 
@@ -227,7 +228,7 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
   const savedKeyHeading = useRef<HTMLHeadingElement>(null);
   const [keyName, setKeyName] = useState("Production key");
   const [environment, setEnvironment] = useState<"test" | "live">("live");
-  const [scopes, setScopes] = useState<string[]>([...allScopes]);
+  const [scopes, setScopes] = useState<string[]>([...defaultScopes]);
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookEvents, setWebhookEvents] = useState("payment.received,request.completed,handoff.generated");
   const [replayEventId, setReplayEventId] = useState("");

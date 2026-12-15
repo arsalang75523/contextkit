@@ -29,6 +29,10 @@ import {
 } from "@/types/api";
 import { endpointPricing, usdcQuantum } from "@/lib/pricing";
 import { bankrOutputIssues } from "@/lib/bankr-response";
+import {
+  agentTopUpCreateResponseSchema, agentTopUpCreateSchema, agentTopUpIdempotencyKeySchema,
+  agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema
+} from "@/lib/agent-credit-topup";
 import { skillPublishingGuideUrl } from "@/content/skill-publishing";
 
 extendZodWithOpenApi(z);
@@ -978,6 +982,45 @@ registry.registerPath({
   security: [{ ApiKeyAuth: [] }],
   request: { body: { content: { "application/json": { schema: revokeApiKeySchema } } } },
   responses: { 200: response("Revocation result.", z.object({ revoked: z.boolean() })) }
+});
+
+registry.registerPath({
+  method: "post",
+  path: `/api${agentTopUpRoute}`,
+  tags: ["Authentication"],
+  summary: "Create a 5 or 10 USDC agent credit top-up invoice",
+  description: "Staging/feature-flagged. Free to create; requires an account-owned live key with credits:fund. Choose amountUsdc 5 or 10. Send only paymentToken to the returned Bankr URL. Never forward the ContextKit API key. Retry creation with the same Idempotency-Key, payer, and amount after an ambiguous response.",
+  security: [{ ApiKeyAuth: [] }],
+  request: {
+    headers: z.object({ "Idempotency-Key": agentTopUpIdempotencyKeySchema }),
+    body: { required: true, content: { "application/json": { schema: agentTopUpCreateSchema } } }
+  },
+  responses: {
+    201: response("New, unpaid invoice.", agentTopUpCreateResponseSchema),
+    200: response("Existing invoice. A payment token is returned only while awaiting payment.", agentTopUpCreateResponseSchema),
+    400: response("Invalid payer, top-up amount, or idempotency key.", errorSchema),
+    401: response("Invalid API key.", errorSchema),
+    403: response("A scoped, account-owned live key is required.", errorSchema),
+    409: response("This idempotency key is already associated with another payer or amount.", errorSchema),
+    503: response("Agent top-ups are not enabled or configured.", errorSchema)
+  }
+});
+
+registry.registerPath({
+  method: "get",
+  path: `/api${agentTopUpRoute}/{id}`,
+  tags: ["Authentication"],
+  summary: "Check an agent credit top-up",
+  description: "Free, owner-only status. While pending, poll this URL instead of paying again. Only credited means the confirmed Base payment has been applied to the account's existing credit ledger.",
+  security: [{ ApiKeyAuth: [] }],
+  request: { params: z.object({ id: agentTopUpIdSchema }) },
+  responses: {
+    200: response("Current invoice status. No payment token is returned.", agentTopUpStatusSchema),
+    401: response("Invalid API key.", errorSchema),
+    403: response("A scoped, account-owned live key is required.", errorSchema),
+    404: response("Invoice not found for this account.", errorSchema),
+    503: response("PostgreSQL storage is not available.", errorSchema)
+  }
 });
 
 registry.registerPath({

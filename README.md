@@ -565,6 +565,8 @@ The dashboard never receives a private key and no transaction-hash copy/paste is
 
 Top-ups require PostgreSQL. To temporarily suspend this checkout without disabling existing credit balances or x402 endpoints, set `CONTEXTKIT_CREDIT_TOPUPS_PAUSED=true` and restart the app with the updated environment.
 
+[Agent x402 credit top-ups](docs/agent-credit-topups.md) are a separate, disabled-by-default staging flow. An account-owned `credits:fund` key can create and track a 5 or 10 USDC invoice without a dashboard session.
+
 If credits are insufficient, direct paid routes return HTTP `402 Payment Required`.
 
 ## Direct API Examples

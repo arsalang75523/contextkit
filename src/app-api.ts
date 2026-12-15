@@ -9,6 +9,7 @@ import { healthRoutes } from "@/routes/health";
 import { contextRoutes } from "@/routes/context";
 import { webhookRoutes } from "@/routes/webhooks";
 import { authRoutes } from "@/routes/auth";
+import { agentCreditTopUpRoutes } from "@/routes/agent-credit-topups";
 import { analyticsRoutes } from "@/routes/analytics";
 import { tokenRoutes } from "@/routes/tokens";
 import { publicRoutes } from "@/routes/public";
@@ -23,7 +24,7 @@ app.use("*", requestContext);
 app.use("*", secureHeaders());
 app.use("*", cors({
   origin: "*",
-  allowHeaders: ["Content-Type", "Authorization", "X-Payment", "X402-Payment", "X-Agent-Id"],
+  allowHeaders: ["Content-Type", "Authorization", "X-Payment", "X402-Payment", "X-Agent-Id", "Idempotency-Key"],
   exposeHeaders: ["RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "Retry-After", "X-Request-Id"]
 }));
 app.use("*", payloadLimit());
@@ -35,6 +36,7 @@ app.route("/", publicRoutes);
 app.route("/", dashboardSessionRoutes);
 app.route("/", marketplaceRoutes);
 app.route("/", authRoutes);
+app.route("/", agentCreditTopUpRoutes);
 app.route("/", analyticsRoutes);
 app.route("/", tokenRoutes);
 app.route("/", contextRoutes);

@@ -1,0 +1,42 @@
+{
+  "network": "base",
+  "currency": "USDC",
+  "services": {
+    "contextkit-credit-topup-5": {
+      "description": "Staging-only ContextKit account credit top-up: pay an existing 5 USDC invoice on Base.",
+      "price": "5.00",
+      "paymentScheme": "exact",
+      "methods": ["POST"],
+      "schema": {
+        "input": {
+          "type": "object",
+          "properties": { "paymentToken": { "type": "string" } },
+          "required": ["paymentToken"],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": { "id": { "type": "string" }, "status": { "type": "string", "enum": ["pending"] } }
+        }
+      }
+    },
+    "contextkit-credit-topup-10": {
+      "description": "Staging-only ContextKit account credit top-up: pay an existing 10 USDC invoice on Base.",
+      "price": "10.00",
+      "paymentScheme": "exact",
+      "methods": ["POST"],
+      "schema": {
+        "input": {
+          "type": "object",
+          "properties": { "paymentToken": { "type": "string" } },
+          "required": ["paymentToken"],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": { "id": { "type": "string" }, "status": { "type": "string", "enum": ["pending"] } }
+        }
+      }
+    }
+  }
+}

@@ -71,6 +71,20 @@ test("the claim API advertises USDC precision rather than a dollar threshold", (
   assert.equal(amount.example, 0.8);
 });
 
+test("agent top-up creation is idempotent and its owner-only status does not expose the payment token", () => {
+  const { paths } = createOpenApiDocument();
+  const create = paths?.["/api/auth/credits/top-ups"]?.post;
+  const status = paths?.["/api/auth/credits/top-ups/{id}"]?.get;
+  assert.deepEqual(create?.security, [{ ApiKeyAuth: [] }]);
+  assert.deepEqual(status?.security, [{ ApiKeyAuth: [] }]);
+  assert.match(create?.description ?? "", /credits:fund/);
+  assert.match(JSON.stringify(create?.parameters), /"name":"Idempotency-Key"/);
+  assert.match(JSON.stringify(create?.responses?.["201"]), /paymentToken/);
+  assert.match(JSON.stringify(status?.responses?.["200"]), /awaiting_payment.*pending.*credited.*expired/);
+  assert.doesNotMatch(JSON.stringify(status?.responses?.["200"]), /paymentToken/);
+  assert.equal(paths?.["/api/internal/credits/top-ups/bankr"], undefined);
+});
+
 test("documents free validation and included review of the exact digest", () => {
   const { paths } = createOpenApiDocument();
   const validation = paths?.["/api/skills/validate"]?.post;
