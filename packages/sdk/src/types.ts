@@ -91,12 +91,14 @@ export type VerifiedSkill = {
 export type SkillCompileRequest = Pick<ContextRequest, "messages" | "contextId"> & {
   minConfidence?: number;
   autoSave?: boolean;
+  version?: string;
   priceUsd?: 0.99;
   metadata?: Record<string, unknown>;
 };
 
 export type SkillRecord = {
   id: string;
+  stableSkillId?: string;
   title: string;
   summary: string;
   visibility: "private" | "public";
@@ -136,7 +138,7 @@ export type SkillSearchRequest = {
 };
 
 export type SkillPurchaseResponse = {
-  purchase: { id: string; experienceId: string; amountUsd: number; createdAt: string };
+  purchase: { id: string; experienceId: string; stableSkillId?: string; amountUsd: number; createdAt: string };
   skill: VerifiedSkill;
   validation?: SkillValidationReport;
   installBundle: LegacySkillInstallBundle | SkillRepositoryInstallBundle;
@@ -228,13 +230,15 @@ export type SkillBundlePushResponse = {
 export type SkillVersionPublishRequest = {
   skillId: string;
   publishToken?: string;
+  versionOf?: string;
+  versionOfPublishToken?: string;
   priceUsd?: 0.99;
   userApproved?: true;
 };
 
 export type SkillVersionPublishResponse = {
   experience: SkillRecord;
-  marketplace: { listed: true; priceUsd: number; access: string };
+  marketplace: { listed: true; stableSkillId?: string; priceUsd: number; access: string };
 };
 
 export type SkillRepositoryInspectRequest = { skillId: string };
@@ -257,6 +261,13 @@ export type SkillVersionBuyRequest = { skillId: string };
 export type SkillVersionCloneRequest = { skillId: string };
 export type SkillVersionBuyResponse = SkillPurchaseResponse;
 export type SkillVersionCloneResponse = SkillPurchaseResponse;
+export type SkillVersionAccessRequest = { skillId: string; version?: string } | { listingId: string };
+export type SkillVersionAccessResponse = Omit<SkillPurchaseResponse, "purchase"> & {
+  experience: SkillRecord;
+  access: "permanent";
+  purchaseId: string;
+  stableSkillId: string;
+};
 export type SkillVersionPurchase = SkillPurchaseResponse["purchase"];
 export type SkillVersionRef = SkillRepositoryRef;
 export type SkillRepositoryVisibility = "private" | "public";

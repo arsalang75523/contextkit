@@ -104,6 +104,8 @@ export const experienceSaveSchema = experienceWriteBaseSchema.refine((value) => 
   message: "Provide non-empty experience content, messages, contextId, or content."
 });
 
+export const skillReleaseVersionSchema = z.string().max(60).regex(/^\d+\.\d+\.\d+$/);
+
 export const experiencePublishSchema = experienceWriteBaseSchema.extend({
   mode: z.enum(["skill-publish", "skill-repository-publish", "experience-publish", "publish"]).optional(),
   operation: z.enum(["skill-publish", "skill-repository-publish", "experience-publish", "publish"]).optional(),
@@ -111,6 +113,8 @@ export const experiencePublishSchema = experienceWriteBaseSchema.extend({
   experienceId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
   skillId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
   publishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
+  versionOf: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
+  versionOfPublishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
   userApproved: z.literal(true),
   priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   visibility: z.enum(["public"]).default("public")
@@ -139,6 +143,7 @@ export const experienceConsiderSchema = z.object({
   contextId: contextIdSchema.optional(),
   minConfidence: z.number().min(0.5).max(0.95).default(0.72),
   autoSave: z.boolean().default(true),
+  version: skillReleaseVersionSchema.optional(),
   priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   creatorId: z.string().min(1).max(120).optional(),
   metadata: z.record(z.string(), z.unknown()).optional()
@@ -155,6 +160,16 @@ export const experienceBuySchema = z.object({
 }).refine((value) => Boolean(value.experienceId || value.skillId || value.listingId), {
   message: "Provide experienceId, skillId, or listingId."
 });
+
+export const skillAccessSchema = z.object({
+  skillId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
+  listingId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
+  experienceId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
+  version: skillReleaseVersionSchema.optional()
+}).refine(({ skillId, listingId, experienceId, version }) =>
+  [skillId, listingId, experienceId].filter(Boolean).length === 1 && (!version || Boolean(skillId)), {
+    message: "Provide a stable skillId with an optional version, or one exact listingId/experienceId."
+  });
 
 export const skillReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
@@ -349,6 +364,7 @@ export type ExperiencePublishInput = z.infer<typeof experiencePublishSchema>;
 export type ExperienceSearchInput = z.infer<typeof experienceSearchSchema>;
 export type ExperienceConsiderInput = z.infer<typeof experienceConsiderSchema>;
 export type ExperienceBuyInput = z.infer<typeof experienceBuySchema>;
+export type SkillAccessInput = z.infer<typeof skillAccessSchema>;
 export type SkillBundlePushInput = z.infer<typeof skillBundlePushSchema>;
 export type SkillBundleFileInput = z.infer<typeof skillBundleFileSchema>;
 export type VerifiedSkillInput = z.infer<typeof verifiedSkillSchema>;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowUpRight, BarChart3, ChevronDown, ChevronRight, CircleGauge, CreditCard, KeyRound, LayoutGrid, LoaderCircle, LogOut, Menu, RefreshCw, Store, UserRound, Wallet, Webhook } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleGauge, CreditCard, KeyRound, LayoutGrid, LoaderCircle, LogOut, Menu, RefreshCw, Store, UserRound, Wallet, Webhook } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { accountIdentity, type DashboardSession } from "@/components/dashboard-identity";
 import { CookiePreferencesButton } from "@/components/cookie-consent";
@@ -9,6 +9,7 @@ export const dashboardSections = {
   overview: { label: "Overview", description: "Monitor your ContextKit activity and jump back into your developer tools.", icon: BarChart3 },
   usage: { label: "Usage", description: "Inspect request volume by endpoint and review recent API calls.", icon: Activity },
   skills: { label: "Seller", description: "Manage skill listings, track sales, and request payouts.", icon: Store },
+  library: { label: "Library", description: "Choose a published version of a skill you own and download it without paying again.", icon: BookOpen },
   payments: { label: "Payments", description: "Follow the x402 payments tracked by ContextKit.", icon: CreditCard },
   credits: { label: "Credits", description: "Review your balance and fund SDK and MCP calls.", icon: Wallet },
   keys: { label: "API keys", description: "Create, review, and revoke scoped credentials for your integrations.", icon: KeyRound },
@@ -20,7 +21,7 @@ export const dashboardSections = {
 export type DashboardViewName = keyof typeof dashboardSections;
 
 const groups: { label: string; views: DashboardViewName[] }[] = [
-  { label: "Workspace", views: ["overview", "usage", "skills", "payments", "credits"] },
+  { label: "Workspace", views: ["overview", "usage", "skills", "library", "payments", "credits"] },
   { label: "Developer", views: ["keys", "webhooks", "readiness"] },
   { label: "Account", views: ["profile"] }
 ];

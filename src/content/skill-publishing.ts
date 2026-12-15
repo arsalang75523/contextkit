@@ -39,7 +39,7 @@ export const skillPublishingSteps = [
   },
   {
     id: "publish", title: "Publish and verify", tool: "contextkit_skill_repository_publish", feeUsd: skillWritePriceUsd,
-    action: "Only after explicit approval, publish the same skillId with userApproved: true and priceUsd: " + skillBuyPriceUsd.toFixed(2) + ".",
+    action: "Only after explicit approval, publish the same draft skillId with userApproved: true and priceUsd: " + skillBuyPriceUsd.toFixed(2) + ". For an update, compile a fresh draft with the new version and publish with versionOf set to the existing stableSkillId.",
     pass: "marketplace.listed is true. Confirm the same ID and version at GET /api/public/skills/{skillId} before sharing the listing.",
     recover: "If the paid response is unclear, check the free public preview first. Report a blocker rather than automatically paying again."
   }

@@ -9,6 +9,7 @@ import { CodeBlock } from "@/components/code-block";
 import { dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
 import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-profile";
 import { DashboardDetails } from "@/components/dashboard-details";
+import { BuyerSkillLibrary } from "@/components/buyer-skill-library";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
 import { SellerPublishingGuide } from "@/components/seller-publishing-guide";
@@ -28,6 +29,7 @@ type CreatedKey = { key: string; record?: ApiData };
 const endpoints = {
   overview: "/api/analytics/overview",
   skills: "/api/dashboard/skills",
+  library: "/api/dashboard/skills/library",
   readiness: "/api/public/launch-readiness",
   keys: "/api/auth/my-keys",
   usage: "/api/analytics/usage",
@@ -41,7 +43,7 @@ type ResourceKey = keyof typeof endpoints;
 type Access = { scope: string; key: string; cache: DashboardDataCache<ResourceKey> };
 const publicResources: ResourceKey[] = ["readiness"];
 const scopedResources: ResourceKey[] = ["overview", "usage", "payments", "credits", "webhook-deliveries", "webhook-endpoints"];
-const ownerResources: ResourceKey[] = ["overview", "usage", "keys", "skills", "credits", "payments"];
+const ownerResources: ResourceKey[] = ["overview", "usage", "keys", "skills", "library", "credits", "payments"];
 const readPendingData = () => pendingDashboardData;
 const subscribeToNothing = () => () => {};
 
@@ -599,6 +601,7 @@ function DashboardView({
 }) {
   if (view === "overview") return <OverviewData data={data} />;
   if (view === "skills") return <SkillsData data={data} onRefresh={onRefresh} />;
+  if (view === "library") return <BuyerSkillLibrary data={data} />;
   if (view === "readiness") return <ReadinessData data={data} />;
   if (view === "usage") return <UsageData data={data} />;
   if (view === "payments") return <PaymentsData data={data} />;

@@ -78,3 +78,21 @@ test("a failed payment handler is not retried", async () => {
   await assert.rejects(client.summarize(request), /signature rejected/);
   assert.equal(payments, 1);
 });
+
+test("a request for an owned version never invokes x402, even on an unexpected 402", async () => {
+  let calls = 0;
+  const selection = { skillId: "exp_stable", version: "1.1.0" };
+  const client = new ContextKit({
+    apiKey: "test", retries: 0,
+    fetch: async (url, init) => {
+      calls++;
+      assert.match(String(url), /\/api\/skills\/access$/);
+      assert.deepEqual(JSON.parse(String(init?.body)), selection);
+      assert.equal(new Headers(init?.headers).has("X-Payment"), false);
+      return new Response("unexpected challenge", { status: 402 });
+    },
+    x402: async () => { assert.fail("Owned downloads must never request a payment"); }
+  });
+  await assert.rejects(client.accessSkillVersion(selection), (error: unknown) => error instanceof ContextKitError && error.status === 402);
+  assert.equal(calls, 1);
+});

@@ -20,6 +20,8 @@ import type {
   SkillRepositorySearchRequest,
   SkillRepositorySearchResponse,
   SkillSearchRequest,
+  SkillVersionAccessRequest,
+  SkillVersionAccessResponse,
   SkillVersionBuyRequest,
   SkillVersionBuyResponse,
   SkillVersionCloneRequest,
@@ -119,6 +121,10 @@ export class ContextKit {
     return this.post<SkillVersionCloneResponse>("/api/skills/clone", { ...request, mode: "skill-clone" });
   }
 
+  accessSkillVersion(request: SkillVersionAccessRequest) {
+    return this.post<SkillVersionAccessResponse>("/api/skills/access", request, false);
+  }
+
   async estimateTokens(input: unknown) {
     return this.post<{ inputTokens: number; compressedTokens: number; reductionPercent: number }>("/api/tokens/estimate", input);
   }
@@ -141,7 +147,7 @@ export class ContextKit {
     throw new ContextKitError(response.status, await response.text());
   }
 
-  private async post<T>(path: string, body: unknown): Promise<T> {
+  private async post<T>(path: string, body: unknown, allowPayment = true): Promise<T> {
     const url = `${this.baseUrl.replace(/\/$/, "")}${path}`;
     const init: RequestInit = {
       method: "POST",
@@ -155,7 +161,7 @@ export class ContextKit {
     let paymentAttempted = false;
     for (let attempt = 0; attempt <= this.retries; attempt += 1) {
       const response = await this.fetcher(url, init);
-      if (response.status === 402 && this.x402 && !paymentAttempted) {
+      if (response.status === 402 && allowPayment && this.x402 && !paymentAttempted) {
         paymentAttempted = true;
         const challenge = await response.json();
         const payment = await this.x402(challenge, { ...init, url });

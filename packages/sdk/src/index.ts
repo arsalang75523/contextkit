@@ -38,6 +38,8 @@ export type {
   SkillRepositoryVisibility,
   SkillSearchRequest,
   SkillValidationReport,
+  SkillVersionAccessRequest,
+  SkillVersionAccessResponse,
   SkillVersionBuyRequest,
   SkillVersionBuyResponse,
   SkillVersionCloneRequest,

@@ -10,6 +10,7 @@ import {
   experiencePublishSchema,
   experienceSaveSchema,
   experienceSearchSchema,
+  skillAccessSchema,
   skillBundlePushSchema,
   skillReviewRequestSchema,
   skillReviewStatusSchema,
@@ -441,17 +442,19 @@ contextRoutes.post(
   "/skills/access",
   requireApiKey("context:write"),
   apiKeyRateLimit(),
-  zValidator("json", experienceBuySchema),
+  zValidator("json", skillAccessSchema),
   async (c) => {
+    c.header("Cache-Control", "private, no-store");
     const ownerId = accountOwnerId(c);
     if (!ownerId) throw new HTTPException(401, { message: "Authenticated buyer identity is required." });
-    const body = c.req.valid("json");
-    const skillId = body.experienceId ?? body.skillId ?? body.listingId ?? "";
     try {
-      return c.json(await new ExperienceService(c.env ?? {}).access(skillId, ownerId));
+      return c.json(await new ExperienceService(c.env ?? {}).access(c.req.valid("json"), ownerId));
     } catch (error) {
       if (error instanceof Error && error.message === "purchase_not_found") {
         throw new HTTPException(404, { message: "No permanent skill access exists for this buyer." });
+      }
+      if (error instanceof Error && error.message === "skill_version_not_found") {
+        throw new HTTPException(404, { message: "That published version does not exist for the purchased skill." });
       }
       if (error instanceof Error && error.message === "skill_bundle_not_found") {
         throw new HTTPException(503, { message: "The purchased skill bundle is temporarily unavailable." });
@@ -817,7 +820,16 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
       throw new HTTPException(409, { message: "An identical skill repository is already published." });
     }
     if (error instanceof Error && error.message === "skill_name_taken") {
-      throw new HTTPException(409, { message: "That public skill name is already registered. Publish a new version on the existing listing or choose a distinct name." });
+      throw new HTTPException(409, { message: "That public skill name is reserved. To publish a new version of your skill, pass versionOf with its stable skill ID." });
+    }
+    if (error instanceof Error && error.message === "skill_version_parent_required") {
+      throw new HTTPException(422, { message: "versionOf must identify an already published skill's stable ID." });
+    }
+    if (error instanceof Error && error.message === "skill_lineage_immutable") {
+      throw new HTTPException(409, { message: "A published listing cannot move to another skill. Compile and publish a new version instead." });
+    }
+    if (error instanceof Error && error.message === "skill_version_storage_required") {
+      throw new HTTPException(503, { message: "Versioned publishing requires atomic storage on this deployment." });
     }
     if (error instanceof Error && error.message === "skill_publish_quota_exceeded") {
       throw new HTTPException(429, { message: "Daily publish limit reached. Each creator can publish up to three new skills per UTC day." });
@@ -826,7 +838,7 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
       throw new HTTPException(403, { message: "Marketplace closed beta is active. This seller needs an administrator invite before publishing." });
     }
     if (error instanceof Error && error.message === "skill_version_immutable") {
-      throw new HTTPException(409, { message: "That repository version already exists with a different digest. Bump the semantic version instead of overwriting it." });
+      throw new HTTPException(409, { message: "A published version is immutable. Compile a new version and link it with versionOf instead of overwriting this listing." });
     }
     if (error instanceof Error && error.message.startsWith("skill_not_writeable:")) {
       throw new HTTPException(422, { message: error.message.slice("skill_not_writeable:".length) });
