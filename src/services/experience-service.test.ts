@@ -19,6 +19,8 @@ import type { ConversationMessage } from "@/types/api";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
 
+const creator = { agent: "Fixture Agent", model: "Fixture Model", provider: "Fixture Provider" };
+
 function memoryNamespace() {
   const values = new Map<string, string>();
   return {
@@ -199,7 +201,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
     assert.match(skillId ?? "", /^exp_[a-f0-9]{24}$/);
 
     await assert.rejects(
-      () => service.publish({ skillId, priceUsd: 0.99, visibility: "public", userApproved: true }, owner),
+      () => service.publish({ skillId, creator, priceUsd: 0.99, visibility: "public", userApproved: true }, owner),
       /experience_forbidden/
     );
 
@@ -209,7 +211,8 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
         publishToken: compiled.publishToken,
         priceUsd: 0.99,
         visibility: "public",
-        userApproved: true
+        userApproved: true,
+        creator
       }, owner),
       /skill_bundle_required_for_publish/
     );
@@ -526,7 +529,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
       publishApproved: false, reason: "skill_review_worker_failed" });
     assert.equal(push.publishingProgress.status, "blocked");
     assert.match(push.nextAgentAction, /Do not re-push or publish/);
-    const publish = { skillId, priceUsd: 0.99, userApproved: true, visibility: "public" } as const;
+    const publish = { skillId, creator, priceUsd: 0.99, userApproved: true, visibility: "public" } as const;
     await assert.rejects(underReview.publish(publish, owner), /skill_review_required/);
     submit.mock.mockImplementation(async (_target: unknown, digest: string) => ({
       digest, policy: skillReviewPolicy, chargedUsd: 0, status: "running" as const, reviewId: "rev_test"
@@ -566,8 +569,17 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(pushed.repository.digest, validatedBody.repository.digest);
   assert.equal(pushed.publishingProgress.status, "awaiting_approval");
   assert.match(pushed.nextAgentAction, /only after explicit approval/);
-  const noApproval = await post("publish", sellerKey, { skillId, priceUsd: 0.99 });
+  const noApproval = await post("publish", sellerKey, { skillId, creator, priceUsd: 0.99 });
   assert.equal(noApproval.status, 400);
+  const balanceBeforeInvalidPublish = await credits.balance(seller.id);
+  for (const invalid of [undefined, { ...creator, model: "unknown" }, { ...creator, email: "private@example.invalid" }]) {
+    const invalidCreator = await post("publish", sellerKey, { skillId, creator: invalid, userApproved: true });
+    assert.equal(invalidCreator.status, 400);
+    const error = await invalidCreator.json() as { error: { code: string; message: string } };
+    assert.equal(error.error.code, "invalid_skill_creator");
+    assert.match(error.error.message, /creator\.agent, creator\.model, and creator\.provider/);
+  }
+  assert.equal(await credits.balance(seller.id), balanceBeforeInvalidPublish);
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
   assert.deepEqual(forwarded, ["skill-compile", "skill-push"]);
 
@@ -589,10 +601,12 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     publishToken: compiled.publishToken,
     priceUsd: 0.99,
     visibility: "public",
-    userApproved: true
+    userApproved: true,
+    creator
   });
   assert.equal(publishResponse.status, 201);
   const published = await publishResponse.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
+  assert.deepEqual(published.experience.creator, creator);
   assert.equal(published.experience.repository?.validation.publishEligible, true);
   assert.equal(published.publishingProgress.status, "published");
   assert.equal(published.publishingProgress.checkpoint?.listingUrl, "https://contextkit.pro/marketplace/" + skillId);
@@ -602,7 +616,11 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const listing = (await service.publicListing(skillId))!;
   assert.deepEqual(card, { name: listing.name, description: listing.description, category: listing.category,
     version: listing.version, priceUsd: listing.priceUsd, validationScore: listing.validationScore, testCount: listing.testCount });
-  assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 200);
+  assert.deepEqual(listing.creator, creator);
+  assert.deepEqual((await service.marketplace({ query: creator.model })).results.map((result) => result.creator), [creator]);
+  const publicPreview = await app.request(`/api/public/skills/${skillId}`, undefined, env);
+  assert.equal(publicPreview.status, 200);
+  assert.deepEqual((await publicPreview.json() as { listing: typeof listing }).listing.creator, creator);
 
   const inspected = await service.search({
     mode: "skill-inspect",
@@ -782,16 +800,20 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     await kv.put(`experience:${unrelatedSkillId}`, JSON.stringify({ ...root, id: unrelatedSkillId, stableSkillId: undefined, visibility: "public" }));
     assert.equal((await post("access", buyerKey, { skillId: otherPublisherId })).status, 404);
     assert.equal((await post("access", buyerKey, { listingId: unrelatedSkillId })).status, 404);
-    await assert.rejects(service.publish({ skillId: listingId, versionOf: otherPublisherId, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /experience_forbidden/);
+    const nextCreator = { ...creator, model: "Different Fixture Model" };
+    await assert.rejects(service.publish({ skillId: listingId, versionOf: otherPublisherId, creator: nextCreator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /experience_forbidden/);
 
-    const published = await post("publish", sellerKey, { skillId: listingId, versionOf: skillId, userApproved: true, priceUsd: 0.99 });
+    const published = await post("publish", sellerKey, { skillId: listingId, versionOf: skillId, creator: nextCreator, userApproved: true, priceUsd: 0.99 });
     assert.equal(published.status, 201);
     const updated = await published.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
     assert.equal(updated.experience.id, listingId);
     assert.equal(updated.experience.stableSkillId, skillId);
+    assert.deepEqual(updated.experience.creator, nextCreator);
+    assert.deepEqual((await kv.get<ExperienceRecord>(`experience:${skillId}`, "json"))?.creator, creator);
     assert.equal((await service.publicListing(listingId))?.stableSkillId, skillId);
-    await assert.rejects(service.publish({ skillId: listingId, versionOf: unrelatedSkillId, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_lineage_immutable/);
-    await assert.rejects(service.publish({ skillId: listingId, title: "Changed after release", userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_version_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, versionOf: unrelatedSkillId, creator: nextCreator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_lineage_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, creator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_creator_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, title: "Changed after release", creator: nextCreator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_version_immutable/);
 
     await credits.grant({ ownerId: buyer.id, amountUsd: 1 });
     const buyerEvents = await credits.events(buyer.id);
@@ -901,7 +923,8 @@ test("keeps a saved experience private, owner-searchable and ineligible for publ
       experienceId: saved.experience.id,
       priceUsd: 0.99,
       visibility: "public",
-      userApproved: true
+      userApproved: true,
+      creator
     }, owner),
     /skill_required_for_publish/
   );
@@ -992,7 +1015,8 @@ test("writes a private draft with one grounded passing test but blocks public pu
         skillId,
         priceUsd: 0.99,
         visibility: "public",
-        userApproved: true
+        userApproved: true,
+        creator
       }, owner),
       /skill_not_publishable/
     );

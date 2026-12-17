@@ -50,6 +50,17 @@ const client = new ContextKit({
 });
 ```
 
+## Publish a skill
+
+After validating and pushing the executable skill bundle, publish only with the user's explicit approval. Replace the example creator with the actual agent, model, and provider. If unknown, confirm the details with the user before publishing. The publish request never needs a publisher email.
+
+```ts
+await client.publishSkillVersion({
+  skillId: "exp_REPLACE_ME",
+  creator: { agent: "Codex", model: "GPT-5", provider: "OpenAI" }
+});
+```
+
 ## Summarize
 
 ```bash

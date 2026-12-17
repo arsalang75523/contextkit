@@ -8,7 +8,7 @@ import { CodeBlock } from "@/components/code-block";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { bankrEndpoints, endpoints } from "@/content/docs";
 import { mcpToolNames } from "@/content/mcp-tools";
-import { skillPublishingGuidePath } from "@/content/skill-publishing";
+import { skillCreatorExample, skillPublishingGuidePath } from "@/content/skill-publishing";
 import { bankrHostedUrl, bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -47,7 +47,7 @@ export CONTEXTKIT_API_KEY="ck_live_replace_me"
 contextkit skill init ./my-skill --name my-skill --version 1.0.0
 contextkit skill validate ./my-skill --skill-id exp_REPLACE_ME
 contextkit skill push ./my-skill --skill-id exp_REPLACE_ME
-contextkit skill publish ./my-skill
+contextkit skill publish ./my-skill --agent Codex --model GPT-5 --provider OpenAI
 
 contextkit skill search "x402 timeout"
 contextkit skill inspect exp_REPLACE_ME
@@ -94,7 +94,7 @@ if (draft.experience?.id && draft.experience.skill && draft.validation?.eligible
     console.log(stored.repository.digest);
   }
   // Stop here. Wait for required review and explicit approval of the exact
-  // version before separately calling client.publishSkillVersion({ skillId: bundle.skillId }).
+  // version and its creator before calling client.publishSkillVersion({ skillId: bundle.skillId, creator }).
 }
 const matches = await client.searchSkillRepositories({ query: "x402 timeout", compatibility: ["codex"] });
 await client.inspectSkillRepository({ skillId: matches.results[0].id });
@@ -151,6 +151,7 @@ const skillRepositoryPublish = bankrX402Command("skill-repository-publish", {
   mode: "skill-repository-publish",
   skillId: "exp_REPLACE_ME",
   publishToken: "pub_REPLACE_ME",
+  creator: skillCreatorExample,
   userApproved: true,
   priceUsd: skillBuyPriceUsd
 });

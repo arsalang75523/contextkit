@@ -7,6 +7,7 @@ import { ArrowUpRight, BadgeCheck, Network, PackageCheck, Play, RotateCcw, Searc
 import { CodeBlock } from "@/components/code-block";
 import { ProductHero, ProductPanelHeading, productLink, productPanel } from "@/components/product-surface";
 import { bankrEndpoints, endpoints } from "@/content/docs";
+import { skillCreatorExample } from "@/content/skill-publishing";
 import { bankrHostedUrl, bankrX402Command } from "@/lib/bankr-x402";
 
 const playgroundEndpoints = endpoints.filter((item) => item.slug !== "memory-enrichment");
@@ -45,7 +46,7 @@ const repositoryFiles = [
 
 const skillValidateCommand = bankrX402Command("skill-validate", { mode: "skill-validate", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles });
 const skillPushCommand = bankrX402Command("skill-push", { mode: "skill-push", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles });
-const skillPublishCommand = bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", userApproved: true, priceUsd: skillBuyPriceUsd });
+const skillPublishCommand = bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", creator: skillCreatorExample, userApproved: true, priceUsd: skillBuyPriceUsd });
 
 const skillSearchCommand = bankrX402Command("skill-search", {
   query: "x402 timeout recovery",

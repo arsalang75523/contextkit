@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 import { CodeBlock } from "@/components/code-block";
 import { Section } from "@/components/section";
+import { skillCreatorExample } from "@/content/skill-publishing";
 import { bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -94,6 +95,7 @@ const bankrExamples = [
       mode: "skill-repository-publish",
       skillId: "exp_REPLACE_ME",
       publishToken: "pub_REPLACE_ME",
+      creator: skillCreatorExample,
       userApproved: true,
       priceUsd: skillBuyPriceUsd
     })

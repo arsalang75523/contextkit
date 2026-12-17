@@ -39,8 +39,9 @@ const walletVerifyInput = z.object({
 }).strict();
 const profileUpdate = z.object({
   name: z.string().trim().min(1).max(80).regex(/^[^\x00-\x1f\x7f]+$/).optional(),
-  company: z.string().trim().max(120).regex(/^[^\x00-\x1f\x7f]*$/).optional()
-}).strict().refine(({ name, company }) => name !== undefined || company !== undefined, "Provide a name or company.");
+  company: z.string().trim().max(120).regex(/^[^\x00-\x1f\x7f]*$/).optional(),
+  showMarketplaceEmail: z.boolean().optional()
+}).strict().refine(({ name, company, showMarketplaceEmail }) => name !== undefined || company !== undefined || showMarketplaceEmail !== undefined, "Provide a profile change.");
 const topUpInvoiceId = z.string().regex(/^inv_[a-f0-9]{24}$/);
 const createTopUpInput = z.object({
   amountUsd: z.number().finite().min(1), payer: z.string().regex(/^0x[a-f0-9]{40}$/i)
@@ -395,9 +396,16 @@ dashboardSessionRoutes.patch("/dashboard/profile", zValidator("json", profileUpd
     return c.json({ error: { code: "unauthorized", message: "Dashboard account session required.", requestId: c.get("requestId") } }, 401);
   }
   requireDashboardMutationOrigin(c);
-  const account = await new AccountService(c.env ?? {}).updateProfile(session.accountId, c.req.valid("json"));
-  if (!account) return c.json({ error: { code: "account_not_found", message: "Account not found.", requestId: c.get("requestId") } }, 404);
-  return c.json({ ok: true, account });
+  try {
+    const account = await new AccountService(c.env ?? {}).updateProfile(session.accountId, c.req.valid("json"));
+    if (!account) return c.json({ error: { code: "account_not_found", message: "Account not found.", requestId: c.get("requestId") } }, 404);
+    return c.json({ ok: true, account });
+  } catch (error) {
+    if (error instanceof Error && error.message === "marketplace_gmail_not_verified") {
+      return c.json({ error: { code: error.message, message: "Only a verified Gmail address can be shown on the Marketplace.", requestId: c.get("requestId") } }, 422);
+    }
+    throw error;
+  }
 });
 
 dashboardSessionRoutes.post("/dashboard/create-key", zValidator("json", createApiKeySchema), async (c) => {

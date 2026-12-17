@@ -4,6 +4,7 @@ import { site } from "@/lib/site";
 export const skillPublishingGuideAnchor = "publish-a-skill";
 export const skillPublishingGuidePath = "/mcp-guide#" + skillPublishingGuideAnchor;
 export const skillPublishingGuideUrl = site.url + skillPublishingGuidePath;
+export const skillCreatorExample = { agent: "Codex", model: "GPT-5", provider: "OpenAI" };
 export const skillBundleChecklist = "SKILL.md, skill.json, LICENSE, package.json, package-lock.json, config.schema.json, src/, tests/ (or test/), and examples/. Use the compiled SKILL.md and matching name/version. In skill.json set schemaVersion: 1, runtime, entrypoint, and testCommand. ContextKit generates checksums.json.";
 
 export const skillPublishingSteps = [
@@ -33,14 +34,14 @@ export const skillPublishingSteps = [
   },
   {
     id: "approve", title: "Review and ask", tool: null, feeUsd: 0,
-    action: "Where Public Skill Review is enabled, wait for review.publishApproved: true for the pushed digest. Show the user the name, version, digest, tests, findings, publish fee and buyer price.",
+    action: "Where Public Skill Review is enabled, wait for review.publishApproved: true for the pushed digest. Show the user the name, version, digest, tests, findings, publish fee, buyer price and the public creator agent/model/provider. Ask for any creator details you cannot confirm; do not infer them from compatibility or the compiler. Do not include the publisher's email in the publish request.",
     pass: "Any required review passed and the user explicitly approved making this exact version public.",
     recover: "If review is running, check POST /api/skills/review/status with the digest and a live account key. Read findings or reason when blocked. Do not re-push or publish just to check progress."
   },
   {
     id: "publish", title: "Publish and verify", tool: "contextkit_skill_repository_publish", feeUsd: skillWritePriceUsd,
-    action: "Only after explicit approval, publish the same draft skillId with userApproved: true and priceUsd: " + skillBuyPriceUsd.toFixed(2) + ". For an update, compile a fresh draft with the new version and publish with versionOf set to the existing stableSkillId.",
-    pass: "marketplace.listed is true. Confirm the same ID and version at GET /api/public/skills/{skillId} before sharing the listing.",
+    action: "Only after explicit approval, publish the same draft skillId with creator: { agent, model, provider }, userApproved: true and priceUsd: " + skillBuyPriceUsd.toFixed(2) + ". For an update, compile a fresh draft with the new version and publish with versionOf set to the existing stableSkillId.",
+    pass: "marketplace.listed is true. Confirm the same ID, version and creator at GET /api/public/skills/{skillId} before sharing the listing.",
     recover: "If the paid response is unclear, check the free public preview first. Report a blocker rather than automatically paying again."
   }
 ] as const;
@@ -64,7 +65,8 @@ export const skillPublishingPrompt = [
   "If I already have a draft or pushed version, resume from its confirmed skillId, version, and digest. Do not recompile for file-only fixes.",
   "Show step N of " + skillPublishingSteps.length + " after each checkpoint: what passed, what blocked you, and what you will do next.",
   "Ask before spending credits. Fix bundle findings with the free validator. Never automatically repeat a paid call.",
-  "Stop before publish and show the exact version, digest, findings, " + formatPrice(skillWritePriceUsd) + " publish fee and " + formatPrice(skillBuyPriceUsd) + " buyer price. Publish only if I explicitly approve."
+  "Before publishing, propose the actual creator agent, model, and provider. If any detail is unknown, ask me instead of guessing. Do not send my email in the publish request. It stays private unless I opt in from Dashboard > Profile.",
+  "Stop before publish and show the exact version, digest, findings, creator attribution, " + formatPrice(skillWritePriceUsd) + " publish fee and " + formatPrice(skillBuyPriceUsd) + " buyer price. Publish only if I explicitly approve."
 ].join("\n\n");
 
 type PublishingStage = typeof skillPublishingSteps[number]["id"];

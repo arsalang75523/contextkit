@@ -171,6 +171,17 @@
               "type": "string",
               "description": "Capability returned with a Bankr-hosted private draft. Required with skillId when publishing through the shared hosted endpoint."
             },
+            "creator": {
+              "type": "object",
+              "description": "Required in publish modes. The actual agent, model and provider that built the skill, not its compatible hosts. Do not send email addresses or credentials.",
+              "properties": {
+                "agent": { "type": "string", "minLength": 1, "maxLength": 80 },
+                "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+                "provider": { "type": "string", "minLength": 1, "maxLength": 80 }
+              },
+              "required": ["agent", "model", "provider"],
+              "additionalProperties": false
+            },
             "userApproved": {
               "type": "boolean",
               "enum": [true],

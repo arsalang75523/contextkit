@@ -8,7 +8,7 @@ const panel = "ck-surface min-w-0 overflow-hidden";
 const eyebrow = "ck-kicker text-mint";
 const secondaryButton = "ck-button ck-button--secondary";
 const profileInput = "ck-field mt-1 block w-full min-w-0 px-3 text-base sm:text-sm";
-export type ProfileChanges = { name?: string; company?: string };
+export type ProfileChanges = { name?: string; company?: string; showMarketplaceEmail?: boolean };
 
 export function AccountAvatar({ isWallet, large = false }: { isWallet: boolean; large?: boolean }) {
   const Icon = isWallet ? Wallet : UserRound;
@@ -117,14 +117,18 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
+  const [showMarketplaceEmail, setShowMarketplaceEmail] = useState(false);
   const currentName = identity.displayName ?? "";
   const currentCompany = identity.company ?? "";
   const nameChanged = name.trim() !== currentName;
   const companyChanged = company.trim() !== currentCompany;
+  const marketplaceEmailChanged = identity.canShowMarketplaceEmail && showMarketplaceEmail !== identity.showMarketplaceEmail;
+  const changed = nameChanged || companyChanged || marketplaceEmailChanged;
 
   function beginEdit() {
     setName(currentName);
     setCompany(currentCompany);
+    setShowMarketplaceEmail(identity.showMarketplaceEmail);
     setNotice("");
     setError("");
     setEditing(true);
@@ -132,7 +136,7 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || (!nameChanged && !companyChanged)) return;
+    if (saving || !changed) return;
     if (nameChanged && (!name.trim() || name.trim().length > 80)) {
       setError("Enter a name between 1 and 80 characters.");
       return;
@@ -146,7 +150,8 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
     try {
       await onSave({
         ...(nameChanged ? { name: name.trim() } : {}),
-        ...(companyChanged ? { company: company.trim() } : {})
+        ...(companyChanged ? { company: company.trim() } : {}),
+        ...(marketplaceEmailChanged ? { showMarketplaceEmail } : {})
       });
       setEditing(false);
       setNotice("Profile saved.");
@@ -174,9 +179,17 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
           <label className="text-sm text-white/75">Company <span className="text-muted-ink">(optional)</span>
             <input name="company" autoComplete="organization" value={company} onChange={(event) => setCompany(event.target.value)} disabled={saving} className={profileInput} />
           </label>
+          {identity.canShowMarketplaceEmail ? (
+            <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm">
+              <input type="checkbox" checked={showMarketplaceEmail} onChange={(event) => setShowMarketplaceEmail(event.target.checked)} disabled={saving} className="mt-1 h-4 w-4 shrink-0 accent-mint" />
+              <span>Show my verified Gmail on Marketplace listings I publish
+                <span className="mt-1 block text-xs leading-5 text-muted-ink">Anyone who visits your listings can see this address. You can hide it again here.</span>
+              </span>
+            </label>
+          ) : null}
           {error ? <p role="alert" className="text-sm text-coral">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={saving || (!nameChanged && !companyChanged)} className="ck-button ck-button--primary">{saving ? "Saving…" : "Save"}</button>
+            <button type="submit" disabled={saving || !changed} className="ck-button ck-button--primary">{saving ? "Saving…" : "Save"}</button>
             <button type="button" disabled={saving} onClick={() => setEditing(false)} className={secondaryButton}>Cancel</button>
           </div>
         </form>
@@ -185,6 +198,7 @@ function AccountDetails({ identity, onSave }: { identity: ReturnType<typeof acco
           <dl className="divide-y divide-line px-4 sm:px-5">
             <ProfileField label="Name" icon={UserRound}>{identity.displayName ?? <Missing>Not provided</Missing>}</ProfileField>
             <ProfileField label="Email" icon={Mail}>{identity.email ?? <Missing>No email on file</Missing>}</ProfileField>
+            {identity.canShowMarketplaceEmail ? <ProfileField label="Marketplace email" icon={Mail}>{identity.showMarketplaceEmail ? "Visible on your listings" : "Private"}</ProfileField> : null}
             <ProfileField label="Company" icon={Building2}>{identity.company ?? <Missing>Not provided</Missing>}</ProfileField>
             <ProfileField label="Member since" icon={CalendarDays}>{identity.joined ?? <Missing>Not available</Missing>}</ProfileField>
           </dl>

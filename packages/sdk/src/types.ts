@@ -96,9 +96,12 @@ export type SkillCompileRequest = Pick<ContextRequest, "messages" | "contextId">
   metadata?: Record<string, unknown>;
 };
 
+export type SkillCreatorAttribution = { agent: string; model: string; provider: string };
+
 export type SkillRecord = {
   id: string;
   stableSkillId?: string;
+  creator?: SkillCreatorAttribution;
   title: string;
   summary: string;
   visibility: "private" | "public";
@@ -229,6 +232,7 @@ export type SkillBundlePushResponse = {
 
 export type SkillVersionPublishRequest = {
   skillId: string;
+  creator: SkillCreatorAttribution;
   publishToken?: string;
   versionOf?: string;
   versionOfPublishToken?: string;

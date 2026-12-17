@@ -117,6 +117,28 @@ const searchPath = new URL(marketplace.search.url).pathname;
 const previewPath = decodeURIComponent(new URL(marketplace.preview.urlTemplate).pathname);
 const reviewsPath = previewPath + "/reviews";
 
+test("publishing requires creator attribution while legacy public previews allow it to be absent", () => {
+  const { paths } = createOpenApiDocument();
+  const request = paths?.["/api/skills/publish"]?.post?.requestBody;
+  assert.ok(request && "content" in request);
+  const schema = request.content["application/json"]?.schema;
+  assert.ok(schema && "required" in schema);
+  assert.ok(schema.required?.includes("creator"));
+  const creator = schema.properties?.creator;
+  assert.ok(creator && "required" in creator);
+  assert.deepEqual(creator.required, ["agent", "model", "provider"]);
+
+  const response = paths?.[previewPath]?.get?.responses?.["200"];
+  assert.ok(response && "content" in response);
+  const body = response.content?.["application/json"]?.schema;
+  assert.ok(body && "properties" in body);
+  const listing = body.properties?.listing;
+  assert.ok(listing && "properties" in listing);
+  assert.ok(listing.properties?.creator);
+  assert.ok(!listing.required?.includes("creator"));
+  assert.doesNotMatch(JSON.stringify(listing), /publicEmail/);
+});
+
 test("anonymous discovery operations describe public JSON results and only visible skill reads have a 404", () => {
   const { paths } = createOpenApiDocument();
   const cases = [

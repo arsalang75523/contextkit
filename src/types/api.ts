@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { skillBuyPriceUsd, usdcQuantum } from "@/lib/pricing";
+import { skillCreatorSchema } from "@/lib/skill-attribution";
 
 export const messageSchema = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -115,6 +116,7 @@ export const experiencePublishSchema = experienceWriteBaseSchema.extend({
   publishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
   versionOf: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
   versionOfPublishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
+  creator: skillCreatorSchema.strict(),
   userApproved: z.literal(true),
   priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   visibility: z.enum(["public"]).default("public")

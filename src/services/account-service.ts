@@ -23,6 +23,8 @@ export type AccountRecord = {
 export type SocialAuthIntent = "login" | "signup";
 export type SocialIdentity = NonNullable<AccountRecord["identity"]> & { email?: string; name?: string };
 type AccountProfile = { name?: string; company?: string };
+type AccountProfileUpdate = AccountProfile & { showMarketplaceEmail?: boolean };
+const marketplaceEmailKey = (id: string) => `account-marketplace-email:${id}`;
 
 const codeLifetimeMs = 15 * 60 * 1000;
 const maxCodeAttempts = 5;
@@ -237,19 +239,30 @@ export class AccountService {
     return account ? this.toPublicAccount(account) : null;
   }
 
-  async updateProfile(id: string, input: AccountProfile) {
+  async updateProfile(id: string, input: AccountProfileUpdate) {
     const account = await this.kv.get<AccountRecord>(`account:${id}`);
     if (!account) return null;
+    const gmail = verifiedMarketplaceEmail(account);
+    if (input.showMarketplaceEmail && !gmail) throw new Error("marketplace_gmail_not_verified");
     // Keep profile writes separate from credentials and session version changes.
-    const key = `account-profile:${id}`;
-    const existing = await this.kv.get<AccountProfile>(key);
-    const profile = { name: input.name ?? existing?.name, company: input.company ?? existing?.company };
-    await this.kv.set(key, profile);
-    return publicAccount(account, profile);
+    if (input.name !== undefined || input.company !== undefined) {
+      const key = `account-profile:${id}`;
+      const existing = await this.kv.get<AccountProfile>(key);
+      await this.kv.set(key, { name: input.name ?? existing?.name, company: input.company ?? existing?.company });
+    }
+    // Ordinary profile edits must not carry forward an old consent value.
+    if (input.showMarketplaceEmail === true && gmail) await this.kv.set(marketplaceEmailKey(id), gmail);
+    if (input.showMarketplaceEmail === false) await this.kv.delete(marketplaceEmailKey(id));
+    return this.toPublicAccount(account);
   }
 
   private async toPublicAccount(account: AccountRecord) {
-    return publicAccount(account, await this.kv.get<AccountProfile>(`account-profile:${account.id}`));
+    const gmail = verifiedMarketplaceEmail(account);
+    const [profile, consentAddress] = await Promise.all([
+      this.kv.get<AccountProfile>(`account-profile:${account.id}`),
+      gmail ? this.kv.get<string>(marketplaceEmailKey(account.id)) : null
+    ]);
+    return publicAccount(account, profile, !!gmail && consentAddress === gmail);
   }
 
   // Raw provider identities never acquire a password account. Google callbacks
@@ -341,7 +354,13 @@ export class AccountService {
   }
 }
 
-function publicAccount(account: AccountRecord, profile?: AccountProfile | null) {
+function verifiedMarketplaceEmail(account: AccountRecord) {
+  if (!account.emailVerifiedAt || account.identity?.provider === "wallet" || typeof account.email !== "string") return;
+  const email = normalizeEmail(account.email);
+  return /^[^\s@]+@(?:gmail|googlemail)\.com$/.test(email) ? email : undefined;
+}
+
+function publicAccount(account: AccountRecord, profile?: AccountProfile | null, showMarketplaceEmail = false) {
   return {
     id: account.id,
     email: account.email,
@@ -351,7 +370,9 @@ function publicAccount(account: AccountRecord, profile?: AccountProfile | null) 
     emailVerifiedAt: account.emailVerifiedAt,
     defaultEnvironment: account.defaultEnvironment,
     authProvider: account.identity?.provider ?? "email",
-    walletAddress: account.walletAddress
+    walletAddress: account.walletAddress,
+    canShowMarketplaceEmail: Boolean(verifiedMarketplaceEmail(account)),
+    showMarketplaceEmail
   };
 }
 

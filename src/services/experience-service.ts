@@ -43,6 +43,7 @@ import { ApiKeyService } from "@/services/api-key-service";
 import { readNodeTapEvidence } from "@/services/skill-compile-evidence";
 import { skillPublishingProgress } from "@/content/skill-publishing";
 import { site } from "@/lib/site";
+import { knownSkillCreator, type SkillCreator } from "@/lib/skill-attribution";
 
 export type ExperienceRecord = {
   id: string;
@@ -66,6 +67,7 @@ export type ExperienceRecord = {
   createdAt: string;
   updatedAt: string;
   publishedAt?: string;
+  creator?: SkillCreator;
   metadata?: Record<string, unknown>;
   kind: "legacy-experience" | "verified-skill";
   skill?: VerifiedSkillDraft;
@@ -162,10 +164,13 @@ export class ExperienceService {
   }
 
   async publish(input: ExperiencePublishInput, context: ExperienceInputContext) {
+    const creator = knownSkillCreator(input.creator);
+    if (!creator) throw new Error("skill_creator_required");
     const now = new Date().toISOString();
     const existingId = input.experienceId ?? input.skillId;
     const existing = existingId ? await this.requireOwned(existingId, context.ownerId, input.publishToken) : null;
     const alreadyReleased = existing ? wasReleased(existing) : false;
+    if (alreadyReleased) assertSameSkillCreator(existing?.creator, creator);
     const reviewRequired = readEnv({ env: this.env }).skillReviewRequired;
     if (reviewRequired && hasNewExperienceContent(input)) throw new Error("skill_review_immutable_publish");
     if (alreadyReleased && hasNewExperienceContent(input)) throw new Error("skill_version_immutable");
@@ -233,6 +238,7 @@ export class ExperienceService {
       priceUsd: input.priceUsd,
       updatedAt: now,
       publishedAt: existing?.publishedAt ?? now,
+      creator,
       metadata: {
         ...(existing?.metadata ?? {}),
         ...(context.contextMetadata ?? {}),
@@ -255,6 +261,7 @@ export class ExperienceService {
       if (!current || current.updatedAt !== existing.updatedAt || current.repository?.digest !== existing.repository?.digest) {
         throw new Error("skill_review_record_changed");
       }
+      if (wasReleased(current)) assertSameSkillCreator(current.creator, creator);
       if (rootId !== existing.id) {
         const root = await store.get<ExperienceRecord>(recordKey(rootId));
         if (!root?.skill || root.ownerId !== record.ownerId || stableSkillId(root) !== rootId ||
@@ -347,6 +354,7 @@ export class ExperienceService {
     sort?: MarketplaceSort;
     featured?: boolean;
     limit?: number;
+    includePublisherEmail?: boolean;
   } = {}) {
     const records = (await this.recordsFromIndex("experience-public:"))
       .filter(isPublicMarketplaceSkill);
@@ -356,7 +364,7 @@ export class ExperienceService {
     const enriched = await Promise.all(records.map(async (record) => {
       const [reviews, seller] = await Promise.all([
         this.reviewSummary(record.id),
-        this.publicSeller(record.ownerId)
+        this.publicSeller(record.ownerId, input.includePublisherEmail)
       ]);
       return {
         ...marketplaceListing(record, reviews, seller),
@@ -427,14 +435,14 @@ export class ExperienceService {
       }));
   }
 
-  async publicListing(skillId: string) {
+  async publicListing(skillId: string, { includePublisherEmail = false } = {}) {
     const record = await this.kv.get<ExperienceRecord>(recordKey(skillId));
     if (!isPublicMarketplaceSkill(record)) {
       return null;
     }
     const [reviews, seller, reviewItems] = await Promise.all([
       this.reviewSummary(skillId),
-      this.publicSeller(record.ownerId),
+      this.publicSeller(record.ownerId, includePublisherEmail),
       this.reviews(skillId, 20)
     ]);
     return {
@@ -906,8 +914,8 @@ export class ExperienceService {
         : skillPublishingProgress("approve", "awaiting_approval",
           "Show the user the name, version, digest, tests, findings, " + formatPrice(skillWritePriceUsd) + " publish fee, and " +
             formatPrice(skillBuyPriceUsd) + " buyer price. " + (bankrHosted
-              ? "After explicit approval, use Bankr-hosted skill-repository-publish with the same skillId and private publishToken."
-              : "Call contextkit_skill_repository_publish for this skillId only after explicit approval."), checkpoint);
+              ? "After explicit approval, use Bankr-hosted skill-repository-publish with the same skillId, private publishToken and creator agent/model/provider."
+              : "Confirm the creator agent/model/provider and call contextkit_skill_repository_publish for this skillId only after explicit approval."), checkpoint);
     return {
       stored: true,
       ...(review && { review }),
@@ -1286,15 +1294,19 @@ export class ExperienceService {
     };
   }
 
-  private async publicSeller(ownerId: string) {
+  private async publicSeller(ownerId: string, includePublisherEmail = false): Promise<MarketplaceSeller> {
     if (ownerId.startsWith("acct_")) {
       const account = await new AccountService(this.env).get(ownerId);
       if (account) {
+        const loginEmail = account.email?.toLowerCase();
+        const hidesLoginEmail = (value?: string) => Boolean(loginEmail && value?.toLowerCase().includes(loginEmail));
+        const name = hidesLoginEmail(account.name) ? "ContextKit creator" : account.name;
         return {
           id: account.id,
-          name: account.name,
-          company: account.company,
-          handle: sellerHandle(account.name, account.id)
+          name,
+          company: hidesLoginEmail(account.company) ? undefined : account.company,
+          handle: sellerHandle(name, account.id),
+          ...(includePublisherEmail && account.showMarketplaceEmail && { publicEmail: account.email })
         };
       }
     }
@@ -1664,6 +1676,7 @@ function publicExperience(record: ExperienceRecord, options: { includeContent: b
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     publishedAt: record.publishedAt,
+    creator: knownSkillCreator(record.creator),
     kind: record.kind ?? (record.skill ? "verified-skill" : "legacy-experience"),
     skill: record.skill ? publicSkill(record.skill, options.includeContent) : undefined,
     validation: record.validation,
@@ -1770,10 +1783,19 @@ function publicCardFields(record: ExperienceRecord, skill: VerifiedSkillDraft) {
   };
 }
 
+type MarketplaceSeller = { id: string; name: string; company?: string; handle: string; publicEmail?: string };
+
+function assertSameSkillCreator(recorded: unknown, proposed: SkillCreator) {
+  const creator = knownSkillCreator(recorded);
+  if (creator && (creator.agent !== proposed.agent || creator.model !== proposed.model || creator.provider !== proposed.provider)) {
+    throw new Error("skill_creator_immutable");
+  }
+}
+
 function marketplaceListing(
   record: ExperienceRecord,
   reviews: { average: number; count: number; verifiedCount: number },
-  seller: { id: string; name: string; company?: string; handle: string }
+  seller: MarketplaceSeller
 ) {
   const skill = record.skill;
   if (!skill) throw new Error("marketplace_skill_required");
@@ -1785,6 +1807,7 @@ function marketplaceListing(
     summary: record.summary,
     tags: skill.tags,
     compatibility: skill.compatibility,
+    creator: knownSkillCreator(record.creator),
     license: skill.license,
     installCount: record.sales,
     sales: record.sales,
@@ -1839,6 +1862,7 @@ function marketplaceHaystack(item: ReturnType<typeof marketplaceListing>) {
     item.category,
     item.seller.name,
     item.seller.company ?? "",
+    ...(item.creator ? [item.creator.agent, item.creator.model, item.creator.provider] : []),
     ...item.tags,
     ...item.compatibility
   ].join(" ").toLowerCase();
