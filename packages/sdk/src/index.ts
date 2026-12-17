@@ -24,6 +24,7 @@ export type {
   SkillBundleValidationCheck,
   SkillBundleValidationFinding,
   SkillBundleValidationReport,
+  SkillCreatorAttribution,
   SkillPurchaseResponse,
   SkillRepositoryInstallBundle,
   SkillRecord,

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { app } from "@/app-api";
+import { AccountService, type AccountRecord } from "@/services/account-service";
+import { ApiKeyService } from "@/services/api-key-service";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
 import {
   renderSkillMarkdown,
@@ -192,6 +194,62 @@ async function seedPublishedSkill(
   ]);
   return record;
 }
+
+test("Marketplace shows only publisher-approved verified Gmail, never in public JSON or share cards", async () => {
+  const kv = memoryNamespace();
+  const origin = "https://contextkit.pro";
+  const env = { CONTEXTKIT_KV: kv, CONTEXTKIT_BASE_URL: origin };
+  const accounts = new AccountService(env);
+  const service = new ExperienceService(env);
+  const email = "marketplace.publisher.fixture@gmail.com";
+  const createAccount = async (address: string, verified: boolean) => {
+    const account = await accounts.signup({ email: address, name: address, password: "test-password-only" });
+    const key = `account:${account.id}`;
+    const stored = await kv.get<AccountRecord>(key, "json");
+    assert.ok(stored);
+    if (verified) await kv.put(key, JSON.stringify({ ...stored, emailVerifiedAt: stored.createdAt }));
+    return account;
+  };
+  const publisher = await createAccount(email, true);
+  const session = await accounts.createSession(publisher.id);
+  const { key } = await new ApiKeyService(env).create({ name: "Test", environment: "test", scopes: ["context:write"] }, publisher.id);
+  const { id } = await seedPublishedSkill(kv, {
+    id: "exp_6cc6322791c14de6a544b100", ownerId: publisher.id, name: "fixture-marketplace-attribution"
+  });
+  const updateConsent = (showMarketplaceEmail: boolean, headers: Record<string, string> = {}) => app.request(`${origin}/api/dashboard/profile`, {
+    method: "PATCH",
+    headers: { origin, "content-type": "application/json", cookie: `ck_session=${session}`, ...headers },
+    body: JSON.stringify({ showMarketplaceEmail })
+  }, env);
+  const pageOptions = { includePublisherEmail: true };
+  assert.equal((await service.publicListing(id, pageOptions))?.creator, undefined, "older listings do not infer creator from compatibility");
+  assert.equal((await service.publicListing(id, pageOptions))?.seller.publicEmail, undefined);
+  assert.doesNotMatch(JSON.stringify((await service.publicListing(id, pageOptions))?.seller), /@gmail\.com/);
+  assert.equal((await updateConsent(true, { origin: "https://example.invalid" })).status, 403);
+  assert.equal((await updateConsent(true, { cookie: "", authorization: `Bearer ${key}` })).status, 401);
+  assert.equal((await updateConsent(true)).status, 200);
+  assert.equal((await service.publicListing(id, pageOptions))?.seller.publicEmail, email);
+  assert.equal((await service.marketplace(pageOptions)).results[0]?.seller.publicEmail, email);
+  assert.equal((await service.marketplace({ ...pageOptions, query: email })).count, 0, "publisher email is not indexed in marketplace search");
+
+  for (const path of ["/api/public/marketplace", `/api/public/skills/${id}`]) {
+    const response = await app.request(`${origin}${path}`, undefined, env);
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(body.includes(id));
+    assert.doesNotMatch(body, /@gmail\.com/);
+  }
+  assert.doesNotMatch(JSON.stringify(await service.publicShareCard(id)), /@gmail\.com/);
+  assert.equal((await updateConsent(false)).status, 200);
+  await accounts.updateProfile(publisher.id, { name: "Fixture display name" });
+  assert.equal((await service.publicListing(id, pageOptions))?.seller.publicEmail, undefined);
+
+  const nonGmail = await createAccount("fixture@example.invalid", true);
+  const unverified = await createAccount("unverified.marketplace.fixture@gmail.com", false);
+  for (const account of [nonGmail, unverified]) {
+    await assert.rejects(accounts.updateProfile(account.id, { showMarketplaceEmail: true }), /marketplace_gmail_not_verified/);
+  }
+});
 
 test("blocks self-purchases and duplicate purchases", async () => {
   const kv = memoryNamespace();
@@ -400,7 +458,8 @@ test("closed beta blocks public publish until an administrator grants seller acc
     skillId: record.id,
     priceUsd: 0.99 as const,
     visibility: "public" as const,
-    userApproved: true as const
+    userApproved: true as const,
+    creator: { agent: "Fixture Agent", model: "Fixture Model", provider: "Fixture Provider" }
   };
   await assert.rejects(
     () => service.publish(publishInput, { ownerId: record.ownerId }),
@@ -444,7 +503,8 @@ test("an unreviewed private repository cannot become public through publish or r
   }));
   await kv.delete(`experience-public:${record.id}`);
   const input = {
-    skillId: record.id, priceUsd: 0.99, visibility: "public", userApproved: true
+    skillId: record.id, priceUsd: 0.99, visibility: "public", userApproved: true,
+    creator: { agent: "Fixture Agent", model: "Fixture Model", provider: "Fixture Provider" }
   } as const;
   await assert.rejects(service.publish(input, { ownerId: record.ownerId }), /skill_review_required/);
   await assert.rejects(service.publish({ ...input, title: record.title }, { ownerId: record.ownerId }), /skill_review_immutable_publish/);

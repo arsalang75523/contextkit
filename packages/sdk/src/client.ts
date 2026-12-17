@@ -13,6 +13,7 @@ import type {
   SkillBundlePushResponse,
   SkillBundleValidateRequest,
   SkillBundleValidateResponse,
+  SkillCreatorAttribution,
   SkillPurchaseResponse,
   SkillRecord,
   SkillRepositoryInspectRequest,
@@ -81,7 +82,7 @@ export class ContextKit {
     return this.post<SkillCompileResponse>("/api/skills/compile", request);
   }
 
-  publishSkill(request: { skillId: string; priceUsd?: 0.99; publishToken?: string }) {
+  publishSkill(request: { skillId: string; creator: SkillCreatorAttribution; priceUsd?: 0.99; publishToken?: string }) {
     return this.post<{ experience: SkillRecord; marketplace: { listed: true; priceUsd: number; access: string } }>("/api/skills/publish", { ...request, userApproved: true });
   }
 

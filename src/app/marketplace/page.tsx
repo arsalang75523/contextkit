@@ -12,6 +12,7 @@ import {
   TrendingUp
 } from "lucide-react";
 import { ProductHero, productLink } from "@/components/product-surface";
+import { MarketplaceAttribution } from "@/components/marketplace-attribution";
 import { SkillShareButton } from "@/components/skill-share-button";
 import { skillPublishingGuidePath } from "@/content/skill-publishing";
 import { safeJsonLd } from "@/lib/marketplace-seo";
@@ -55,7 +56,8 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
     category: params.category,
     sort,
     featured: params.featured === "true",
-    limit: 60
+    limit: 60,
+    includePublisherEmail: true
   });
   const jsonLd = {
     "@context": "https://schema.org",
@@ -226,11 +228,7 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
             ) : null}
           </div>
           <p className="mt-1.5 line-clamp-3 max-w-2xl text-sm leading-5 text-muted-ink lg:line-clamp-2">{skill.description}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.07em] text-muted-ink">
-            <span>by {skill.seller.name}</span>
-            <span>v{skill.version}</span>
-            {skill.compatibility.slice(0, 3).map((host) => <span key={host}>{host}</span>)}
-          </div>
+          <MarketplaceAttribution creator={skill.creator} seller={skill.seller} version={skill.version} />
         </div>
       </div>
 

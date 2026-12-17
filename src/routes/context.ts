@@ -56,6 +56,16 @@ import type {
 
 export const contextRoutes = new Hono<AppBindings>();
 
+const validateExperiencePublish = zValidator("json", experiencePublishSchema, (result, c: Context<AppBindings>) => {
+  if (!result.success && result.error.issues.some(({ path }) => path[0] === "creator")) {
+    return c.json({ error: {
+      code: "invalid_skill_creator",
+      message: "Provide the actual creator.agent, creator.model, and creator.provider. Ask the publisher if a detail is unknown; do not guess or include an email address.",
+      requestId: c.get("requestId")
+    } }, 400);
+  }
+});
+
 type CachedResults = Record<string, unknown>;
 type ResolvedConversationRequest = ConversationRequest & { messages: ConversationMessage[]; cachedResults?: CachedResults };
 type StoredContext = {
@@ -218,7 +228,7 @@ contextRoutes.post(
   "/experience/publish",
   requireApiKey("context:write"),
   apiKeyRateLimit(),
-  zValidator("json", experiencePublishSchema),
+  validateExperiencePublish,
   apiCreditOrX402PaymentRequired("experience-publish", "experience-publish"),
   async (c) => {
     const body = c.req.valid("json");
@@ -279,7 +289,7 @@ contextRoutes.post(
   "/skills/publish",
   requireApiKey("context:write"),
   apiKeyRateLimit(),
-  zValidator("json", experiencePublishSchema),
+  validateExperiencePublish,
   apiCreditOrX402PaymentRequired("experience-publish", "skill-repository-publish"),
   async (c) => {
     const body = c.req.valid("json");
@@ -585,7 +595,7 @@ contextRoutes.post("/internal/experience/consider", requireInternalToken(), acce
   return c.json(result);
 });
 
-contextRoutes.post("/internal/experience/publish", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experiencePublishSchema), async (c) => {
+contextRoutes.post("/internal/experience/publish", requireInternalToken(), acceptHostedDelegation(), validateExperiencePublish, async (c) => {
   const body = c.req.valid("json");
   const context = await resolveExperienceContext(c, body);
   const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).publish(body, context));
@@ -788,6 +798,12 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
     }
     if (error instanceof Error && error.message === "skill_required_for_publish") {
       throw new HTTPException(422, { message: "Public listings must contain a compiled ContextKit Verified Skill. Run experience-consider or contextkit_skill_compile first." });
+    }
+    if (error instanceof Error && error.message === "skill_creator_required") {
+      throw new HTTPException(422, { message: "Provide the actual creator.agent, creator.model, and creator.provider before publishing." });
+    }
+    if (error instanceof Error && error.message === "skill_creator_immutable") {
+      throw new HTTPException(409, { message: "Creator attribution is already set for this published version. Use it unchanged or publish a new version." });
     }
     if (error instanceof Error && error.message === "skill_required_for_bundle") {
       throw new HTTPException(422, { message: "Compile a verified private skill before validating or pushing repository files." });

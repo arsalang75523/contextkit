@@ -1,10 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { z as z3 } from "zod";
 import { app } from "@/app-api";
 import { createId } from "@/utils/id";
 import { mcpUpstreamFailure } from "@/lib/mcp-upstream-error";
 import { log } from "@/lib/logger";
 import { skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
+import { skillCreatorSchema } from "@/lib/skill-attribution";
 
 const messageInput = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -200,15 +202,16 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_repository_publish",
     {
       title: "Publish an executable skill repository",
-      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price. For an update, pass the new draft ID as skillId and the existing stableSkillId as versionOf. Prior buyers get the update at no charge.`,
-      inputSchema: {
-        skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
-        versionOf: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
-        priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
-        userApproved: z.literal(true)
-      }
+      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price and public creator attribution. Supply the actual agent, model, and provider that built the skill. Ask the user if any detail is unknown; do not guess from the client name or send a publisher email. For an update, pass the new draft ID as skillId and the existing stableSkillId as versionOf. Prior buyers get the update at no charge.`,
+      inputSchema: z3.object({
+        skillId: z3.string().regex(/^exp_[a-f0-9]{24}$/),
+        versionOf: z3.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
+        priceUsd: z3.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
+        creator: skillCreatorSchema.strict(),
+        userApproved: z3.literal(true)
+      })
     },
-    async ({ skillId, priceUsd, versionOf }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, versionOf, userApproved: true, mode: "skill-repository-publish" })
+    async ({ skillId, priceUsd, versionOf, creator }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, versionOf, creator, userApproved: true, mode: "skill-repository-publish" })
   );
 
   server.registerTool(

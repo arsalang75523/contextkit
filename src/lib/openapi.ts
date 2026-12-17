@@ -29,6 +29,7 @@ import {
 } from "@/types/api";
 import { endpointPricing, usdcQuantum } from "@/lib/pricing";
 import { bankrOutputIssues } from "@/lib/bankr-response";
+import { skillCreatorSchema } from "@/lib/skill-attribution";
 import {
   agentTopUpCreateResponseSchema, agentTopUpCreateSchema, agentTopUpIdempotencyKeySchema,
   agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema
@@ -380,6 +381,7 @@ const publicListing = z.object({
   description: z.string(),
   category: z.string(),
   version: z.string(),
+  creator: skillCreatorSchema.optional().describe("Self-reported creator attribution. Absent on older listings with no declaration."),
   priceUsd: z.number().nonnegative()
 }).passthrough();
 
@@ -586,7 +588,7 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
     method: "post",
     path,
     summary,
-    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle.`,
+    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, creator agent/model/provider, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle.`,
     tags: ["Verified Skills"],
     ...(publishing && { externalDocs: { description: "Skill publishing checklist", url: skillPublishingGuideUrl } }),
     security: price ? [{ ApiKeyAuth: [], X402Payment: [] }] : [{ ApiKeyAuth: [] }],

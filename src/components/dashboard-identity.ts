@@ -6,6 +6,8 @@ type DashboardAccount = {
   emailVerifiedAt?: string;
   authProvider?: string;
   walletAddress?: string;
+  canShowMarketplaceEmail?: boolean;
+  showMarketplaceEmail?: boolean;
 };
 
 export type DashboardSession =
@@ -38,7 +40,9 @@ export function parseDashboardSession(payload: { authenticated?: unknown; mode?:
       createdAt: field(account.createdAt),
       emailVerifiedAt: field(account.emailVerifiedAt),
       authProvider: field(account.authProvider),
-      walletAddress: field(account.walletAddress)
+      walletAddress: field(account.walletAddress),
+      ...(account.canShowMarketplaceEmail === true ? { canShowMarketplaceEmail: true } : {}),
+      ...(account.showMarketplaceEmail === true ? { showMarketplaceEmail: true } : {})
     }
   };
 }
@@ -86,6 +90,8 @@ export function accountIdentity(account: DashboardAccount) {
     displayName, company, walletAddress, shortWallet, email, isWallet, method, label,
     secondary: email && email !== label ? email : shortWallet ?? company,
     joined: formatAccountDate(createdAt),
-    verified: email ? formatAccountDate(emailVerifiedAt) : undefined
+    verified: email ? formatAccountDate(emailVerifiedAt) : undefined,
+    canShowMarketplaceEmail: account.canShowMarketplaceEmail === true,
+    showMarketplaceEmail: account.showMarketplaceEmail === true
   };
 }

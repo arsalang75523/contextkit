@@ -17,6 +17,7 @@ import {
   Users
 } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
+import { MarketplaceAttribution } from "@/components/marketplace-attribution";
 import { SkillShareButton } from "@/components/skill-share-button";
 import { skillShareImage } from "@/lib/skill-sharing";
 import { SkillReviewForm } from "@/components/skill-review-form";
@@ -70,7 +71,7 @@ export async function generateMetadata({ params }: SkillPageProps): Promise<Meta
 export default async function SkillMarketplacePage({ params }: SkillPageProps) {
   const { skillId } = await params;
   const service = new ExperienceService();
-  const listing = await service.publicListing(skillId);
+  const listing = await service.publicListing(skillId, { includePublisherEmail: true });
   if (!listing) notFound();
   const seo = marketplaceSkillSeo(listing);
   const related = (await service.marketplace({ category: listing.category, sort: "trending", limit: 5 })).results
@@ -162,6 +163,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
               </div>
               <h1 className="mt-5 text-4xl font-bold leading-[0.92] tracking-[-0.045em] text-white sm:mt-7 sm:text-6xl">{listing.name}</h1>
               <p className="mt-4 max-w-3xl text-base leading-7 text-muted-ink sm:mt-5 sm:text-lg sm:leading-8">{listing.description}</p>
+              <MarketplaceAttribution creator={listing.creator} seller={listing.seller} />
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-ink sm:mt-7 sm:gap-x-5 sm:gap-y-3">
                 <span className="inline-flex min-w-0 items-center gap-2"><Users className="h-4 w-4 shrink-0 text-aqua" /> {listing.installCount} paid installs</span>
                 <span className="inline-flex min-w-0 items-center gap-2"><Star className="h-4 w-4 shrink-0 fill-amber text-amber" /> {listing.rating ? `${listing.rating} from ${listing.reviewCount}` : "No reviews yet"}</span>
@@ -186,8 +188,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
               <p className="mt-3 text-center text-xs text-muted-ink">Paid files remain private until purchase.</p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-px border-t border-line bg-line lg:grid-cols-4">
-            <ListingStat label="Seller" value={listing.seller.name} />
+          <div className="grid gap-px border-t border-line bg-line sm:grid-cols-3">
             <ListingStat label="License" value={listing.license} />
             <ListingStat label="Compatibility" value={listing.compatibility.slice(0, 3).join(" · ")} />
             <ListingStat label="Published" value={formatDate(listing.publishedAt)} />

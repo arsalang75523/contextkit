@@ -4,6 +4,17 @@ import { ContextKit, ContextKitError } from "../src/client";
 
 const request = { messages: [{ role: "user" as const, content: "test task" }] };
 
+test("sends creator attribution with an explicitly requested publish", async () => {
+  const creator = { agent: "Fixture Agent", model: "Fixture Model", provider: "Fixture Provider" };
+  const input = { skillId: "exp_draft", creator };
+  const client = new ContextKit({ apiKey: "test", fetch: async (url, init) => {
+    assert.equal(new URL(String(url)).pathname, "/api/skills/publish");
+    assert.deepEqual(JSON.parse(String(init?.body)), { ...input, mode: "skill-repository-publish", userApproved: true, priceUsd: 0.99 });
+    return Response.json({ marketplace: { listed: true } }, { status: 201 });
+  } });
+  assert.equal((await client.publishSkillVersion(input)).marketplace.listed, true);
+});
+
 test("retries: 0 submits the payment once and returns the paid response", async () => {
   let calls = 0;
   let payments = 0;

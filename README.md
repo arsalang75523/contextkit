@@ -133,7 +133,7 @@ export CONTEXTKIT_API_KEY="ck_live_replace_me"
 contextkit skill init ./my-skill --name my-skill --version 1.0.0
 contextkit skill validate ./my-skill --skill-id exp_REPLACE_ME
 contextkit skill push ./my-skill --skill-id exp_REPLACE_ME
-contextkit skill publish ./my-skill
+contextkit skill publish ./my-skill --agent Codex --model GPT-5 --provider OpenAI
 contextkit skill search "x402 timeout"
 contextkit skill clone exp_REPLACE_ME ./installed-skill
 ```
@@ -301,7 +301,7 @@ The root files are `SKILL.md`, `skill.json`, and `LICENSE`. Executable public bu
 ```bash
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
   -X POST \
-  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","userApproved":true,"priceUsd":0.99}'
+  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","creator":{"agent":"Codex","model":"GPT-5","provider":"OpenAI"},"userApproved":true,"priceUsd":0.99}'
 ```
 
 Search and paid-clone verified repositories. New public skills are available through the same search endpoint without a Bankr redeploy. Bankr reviews the endpoint itself for [public Discovery](https://help.bankr.bot/article/x402-endpoint-not-in-marketplace); ContextKit does not publish a separate Bankr card per skill or control the review. Until listed, share the direct URLs below, or use the [public catalog](https://contextkit.pro/api/public/marketplace) to browse without paying.
