@@ -24,6 +24,23 @@ export function redactSensitive(value) {
     .trim();
 }
 
+function normalizeLlmModel(value) {
+  const label = typeof value === "string" ? value.trim() : "";
+  if (!label || label.length > 80 || !/^(?!.*:\/\/)[\p{L}\p{N}][\p{L}\p{N}\p{M} ._+():/&-]*$/u.test(label) || /^(?:unknown|unspecified|undisclosed|not available|not specified|not provided|n\/?a|none|(?:ck_(?:live|test)_|sk-|bk_|ghp_).*)$/i.test(label)) return undefined;
+  return label;
+}
+
+export function llmModelFromRuntime(...sources) {
+  const declared = new Set();
+  for (const source of sources) {
+    if (!source || typeof source !== "object") continue;
+    const model = normalizeLlmModel(source.llmModel ?? source.creator?.model ?? source.modelId ?? source.modelID ?? source.model_id ?? source.model);
+    if (model) declared.add(model);
+  }
+  // Multiple explicitly reported models are ambiguous; never infer a model from the host name.
+  return declared.size === 1 ? declared.values().next().value : undefined;
+}
+
 export function parseTranscript(text) {
   const limited = String(text ?? "").slice(0, MAX_TRANSCRIPT_BYTES);
   const trimmed = limited.trim();
@@ -301,7 +318,8 @@ function cacheableCaptureResult(result) {
         id: result.experience.id,
         title: result.experience.title,
         version: result.experience.version,
-        visibility: result.experience.visibility
+        visibility: result.experience.visibility,
+        llmModel: normalizeLlmModel(result.experience.llmModel ?? result.experience.creator?.model)
       }
     : undefined;
   return {
@@ -319,6 +337,7 @@ function defaultCachePath() {
 }
 
 function captureItem(messages, fingerprint, options) {
+  const llmModel = normalizeLlmModel(options.llmModel ?? options.creator?.model);
   return {
     fingerprint,
     scope: options.scope,
@@ -327,6 +346,7 @@ function captureItem(messages, fingerprint, options) {
       messages,
       minConfidence: options.minConfidence ?? 0.72,
       autoSave: true,
+      ...(llmModel && { llmModel }),
       metadata: {
         captureSource: options.source ?? "autocapture-bridge",
         agent: options.agent,
@@ -399,6 +419,7 @@ function submitMcpItem(item, options, signal) {
           messages: item.payload.messages,
           minConfidence: item.payload.minConfidence,
           autoSave: true,
+          llmModel: item.payload.llmModel,
           metadata: item.payload.metadata
         }
       }

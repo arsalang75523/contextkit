@@ -23,7 +23,7 @@ contextkit-autocapture doctor
 contextkit-autocapture logout
 ```
 
-The hooks run after completed turns. Duplicate, failed, and incomplete tasks are ignored. Public publishing is offered only when the private draft passes ContextKit validation and the user explicitly approves it.
+The hooks run after completed turns. Duplicate, failed, and incomplete tasks are ignored. When a runtime explicitly reports one unambiguous generating LLM model name, the capture stores it as `llmModel` on the private draft. If the host does not expose it, the capture stays private until the actual model can be supplied. Public publishing requires the model, validation and explicit user approval.
 
 ## Advanced manual installation
 

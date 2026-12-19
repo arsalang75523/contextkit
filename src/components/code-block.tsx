@@ -11,6 +11,7 @@ export function CodeBlock({ code, variant = "snippet", scrollLabel }: {
   const isKey = variant === "api-key";
   const copyLabel = isKey ? "Copy key" : variant === "prompt" ? "Copy prompt" : "Copy code";
   const toolbarLabel = isKey ? "Secret key" : variant === "prompt" ? "Agent prompt" : "Snippet";
+  const scrollHeight = variant === "prompt" ? "h-64" : "h-44";
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const snippet = useRef<HTMLPreElement>(null);
 
@@ -56,7 +57,7 @@ export function CodeBlock({ code, variant = "snippet", scrollLabel }: {
         aria-label={scrollLabel}
         tabIndex={scrollLabel ? 0 : -1}
         onBlur={() => setCopyState("idle")}
-        className={`code-block focus-visible:-outline-offset-2 focus-visible:outline-mint${scrollLabel ? " h-44 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]" : ""}`}
+        className={`code-block focus-visible:-outline-offset-2 focus-visible:outline-mint${scrollLabel ? ` ${scrollHeight} overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]` : ""}`}
       >
         <code className={isKey ? "select-all" : undefined}>{code}</code>
       </pre>

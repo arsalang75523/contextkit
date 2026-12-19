@@ -48,7 +48,7 @@ test("the MCP HTTP response header and tool error identify the actual API reques
     method: "POST", headers: { Host: "contextkit.pro", Accept: "application/json, text/event-stream",
       "Content-Type": "application/json", Authorization: "Bearer fixture", "X-Request-Id": "caller-chosen" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
-      name: "contextkit_skill_compile", arguments: { messages: [
+      name: "contextkit_skill_compile", arguments: { llmModel: "Fixture Model", messages: [
         { role: "user", content: "Plan a CSV import." }, { role: "assistant", content: "No work has started." }
       ] }
     } })

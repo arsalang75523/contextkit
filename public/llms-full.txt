@@ -33,7 +33,7 @@ The separate authenticated or Bankr **POST** search accepts a JSON `query`, with
 | Read instructions, estimate tokens, check own credit balance | `contextkit_get_agent_instructions`, `contextkit_estimate_tokens`, `contextkit_get_credits` | No charge; authentication required |
 | Summarize, compress, hand off, extract profile or enrich memory | `contextkit_summarize`, `contextkit_compress_context`, `contextkit_handoff`, `contextkit_extract_profile` | $0.19 per call |
 | Save a private operational lesson, not a skill listing | `contextkit_experience_save` | $0.01 |
-| Compile completed work into a private draft if evidence qualifies | `contextkit_skill_compile` | $0.29 |
+| Compile completed work and its actual generating LLM model into a private draft if evidence qualifies | `contextkit_skill_compile` | $0.29 |
 | Dry-run a complete bundle against an owned draft; no files stored | `contextkit_skill_validate_bundle` | No charge |
 | Store an immutable version; separately publish with explicit approval | `contextkit_skill_push`, `contextkit_skill_repository_publish` | $0.01 per call |
 | Search or inspect skill previews | `contextkit_skill_search`, `contextkit_skill_inspect` | $0.05 per call |
@@ -46,7 +46,7 @@ POST JSON to the public Bankr base `https://x402.bankr.bot/0xdace98cd605dd56b2ed
 | Service | Price | Selection |
 | --- | ---: | --- |
 | `contextkit-core` | $0.19 | Set `endpoint` to `summarize`, `compress-context`, `handoff`, `extract-profile` or `memory-enrichment`. For enrichment, also set `mode: "memory-enrichment"`. |
-| `contextkit-skill-compile` | $0.29 | Send completed work and actual passing test evidence as `messages` or an uploaded `contextId`. Does not publish. |
+| `contextkit-skill-compile` | $0.29 | Send completed work and actual passing test evidence as `messages` or an uploaded `contextId`, with the generating LLM name as `llmModel`. Does not publish. |
 | `contextkit-experience-write` | $0.01 | Set `mode` to `experience-save`, `skill-validate`, `skill-push` or `skill-repository-publish`. The hosted validation call is paid. |
 | `contextkit-experience-search` | $0.05 | `skill-search` or `skill-inspect`; preview metadata only. |
 | `contextkit-experience-buy` | $0.99 | `skill-buy` or `skill-clone`; pass a returned `skillId` and a stable pseudonymous `buyerId`. |
@@ -54,6 +54,6 @@ POST JSON to the public Bankr base `https://x402.bankr.bot/0xdace98cd605dd56b2ed
 ## Boundaries for actions
 
 - **Context:** send `messages` or an unexpired `contextId`. A long-context upload only stores input temporarily; generation happens on the subsequent paid call. Share only data the user has authorized.
-- **Publication:** follow the [skill publishing checklist](https://contextkit.pro/mcp-guide#publish-a-skill), also available via `contextkit_get_agent_instructions`. Retain the skillId, version, and digest. Read `publishingProgress` and `nextAgentAction` after each step. Fix bundle findings with another free validation of the same draft instead of recompiling. Where review is enabled, wait for approval of the exact digest. Confirm `creator.agent`, `creator.model`, and `creator.provider` with the user if unknown. Never send the publisher's email. Only publish after explicit user approval; check the free public preview rather than repeating an uncertain paid publish.
+- **Publication:** follow the nine-step [skill publishing checklist](https://contextkit.pro/mcp-guide#publish-a-skill), also available via `contextkit_get_agent_instructions`. First plan the structure, create real source/test/example files and run three independent passing tests with original command output. Do not call paid Compile on a plan, scaffold or untested files. Compile only after proof and spending approval, supplying the actual generating LLM name as `llmModel`, not the ContextKit compiler model or agent name. Keep the returned skillId, llmModel and version; write the returned SKILL.md, align the manifests and rerun tests on the final bundle. Validate the exact files before pushing; keep the digest. Read `publishingProgress` and `nextAgentAction` after each remote step. Fix bundle findings with another free account validation of the same draft instead of recompiling. Where review is enabled, wait for approval of the exact digest. Publish reuses the saved LLM model; if a legacy draft lacks it, supply the actual original model. Never send the publisher's email. Only publish after explicit user approval; check the free public preview rather than repeating an uncertain paid publish.
 - **Purchase:** show the selected listing, license and price before buying. Account buyers are identified by their key; re-download a confirmed purchase via `POST /api/skills/access` without another charge. A pending settlement is not a reason to pay again. Verify the bundle digest and file checksums before materializing into a new directory; legacy purchases can return a single `SKILL.md` instead.
 - **Indexing:** use public pages, Markdown, schemas and public catalog previews. Credentials, uploads, private lessons, account data, purchased source and operational responses are not discovery content.

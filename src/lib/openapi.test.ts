@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { agentDiscoveryManifest, agentDiscoveryPath } from "@/lib/agent-discovery";
 import { createOpenApiDocument } from "@/lib/openapi";
+import { skillPreCompileGate, skillPublishingSteps } from "@/content/skill-publishing";
 
 test("publishes pre-token hardening contracts without claiming a token launch", () => {
   const document = createOpenApiDocument() as unknown as {
@@ -87,6 +88,10 @@ test("agent top-up creation is idempotent and its owner-only status does not exp
 
 test("documents free validation and included review of the exact digest", () => {
   const { paths } = createOpenApiDocument();
+  const compile = paths?.["/api/skills/compile"]?.post;
+  assert.ok(compile?.description?.includes(skillPreCompileGate));
+  const report = JSON.stringify(compile?.responses?.["200"]);
+  assert.ok(report.includes(JSON.stringify(skillPublishingSteps.map(step => step.id))), "progress must use the same stages as the guide");
   const validation = paths?.["/api/skills/validate"]?.post;
   assert.deepEqual(validation?.security, [{ ApiKeyAuth: [] }]);
   assert.equal(validation?.responses?.["402"], undefined);
@@ -117,16 +122,19 @@ const searchPath = new URL(marketplace.search.url).pathname;
 const previewPath = decodeURIComponent(new URL(marketplace.preview.urlTemplate).pathname);
 const reviewsPath = previewPath + "/reviews";
 
-test("publishing requires creator attribution while legacy public previews allow it to be absent", () => {
+test("compilation records the generating LLM model, publication reuses it, and legacy previews may omit it", () => {
   const { paths } = createOpenApiDocument();
-  const request = paths?.["/api/skills/publish"]?.post?.requestBody;
-  assert.ok(request && "content" in request);
-  const schema = request.content["application/json"]?.schema;
-  assert.ok(schema && "required" in schema);
-  assert.ok(schema.required?.includes("creator"));
-  const creator = schema.properties?.creator;
-  assert.ok(creator && "required" in creator);
-  assert.deepEqual(creator.required, ["agent", "model", "provider"]);
+  for (const path of ["/api/skills/compile", "/api/skills/publish"]) {
+    const op = paths?.[path]?.post;
+    const request = op?.requestBody;
+    assert.ok(request && "content" in request);
+    const schema = request.content["application/json"]?.schema;
+    assert.ok(schema && "properties" in schema);
+    const model = schema.properties?.llmModel;
+    assert.ok(model && "type" in model && model.type === "string");
+    assert.match(op?.description ?? "", /newly compiled saved skill must include llmModel/);
+    if (path.endsWith("publish")) assert.ok(!schema.required?.includes("llmModel"));
+  }
 
   const response = paths?.[previewPath]?.get?.responses?.["200"];
   assert.ok(response && "content" in response);
@@ -134,8 +142,8 @@ test("publishing requires creator attribution while legacy public previews allow
   assert.ok(body && "properties" in body);
   const listing = body.properties?.listing;
   assert.ok(listing && "properties" in listing);
-  assert.ok(listing.properties?.creator);
-  assert.ok(!listing.required?.includes("creator"));
+  assert.ok(listing.properties?.llmModel);
+  assert.ok(!listing.required?.includes("llmModel"));
   assert.doesNotMatch(JSON.stringify(listing), /publicEmail/);
 });
 

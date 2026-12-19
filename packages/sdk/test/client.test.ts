@@ -4,6 +4,23 @@ import { ContextKit, ContextKitError } from "../src/client";
 
 const request = { messages: [{ role: "user" as const, content: "test task" }] };
 
+test("records only the actual LLM model at compile and reuses it at publish", async () => {
+  const llmModel = "Fixture Generation Model";
+  const skillId = "exp_fixture";
+  const calls: Array<{ path: string; body: unknown }> = [];
+  const client = new ContextKit({ apiKey: "test", fetch: async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    calls.push({ path, body: JSON.parse(String(init?.body)) });
+    return Response.json(path.endsWith("compile") ? { shouldSave: true, experience: { id: skillId, llmModel } } : { marketplace: { listed: true }, experience: { id: skillId, llmModel } });
+  } });
+  assert.equal((await client.compileSkill({ ...request, llmModel, autoSave: true })).experience?.llmModel, llmModel);
+  assert.equal((await client.publishSkillVersion({ skillId })).marketplace.listed, true);
+  assert.deepEqual(calls, [
+    { path: "/api/skills/compile", body: { ...request, llmModel, autoSave: true } },
+    { path: "/api/skills/publish", body: { skillId, mode: "skill-repository-publish", userApproved: true, priceUsd: 0.99 } }
+  ]);
+});
+
 test("sends creator attribution with an explicitly requested publish", async () => {
   const creator = { agent: "Fixture Agent", model: "Fixture Model", provider: "Fixture Provider" };
   const input = { skillId: "exp_draft", creator };

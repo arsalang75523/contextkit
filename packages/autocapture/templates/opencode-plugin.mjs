@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { captureExperience, eventToMessages, redactSensitive } from "./contextkit-autocapture-core.mjs";
+import { captureExperience, llmModelFromRuntime, eventToMessages, redactSensitive } from "./contextkit-autocapture-core.mjs";
 
 const active = new Set();
 const failed = new Set();
@@ -31,11 +31,15 @@ export const ContextKitAutoCapture = async ({ client, directory }) => ({
       const response = await client.session.messages({ path: { id: sessionId } });
       const records = Array.isArray(response?.data) ? response.data : Array.isArray(response) ? response : [];
       const messages = records.flatMap(eventToMessages);
+      const identities = records.map(record => record?.info ?? record);
+      const lastUser = identities.findLastIndex(identity => identity?.role === "user");
+      const latestAssistants = identities.slice(lastUser + 1).filter(identity => identity?.role === "assistant");
       const result = await captureExperience({
         messages,
         baseUrl: process.env.CONTEXTKIT_BASE_URL,
         source: "opencode-session-idle",
         agent: "opencode",
+        llmModel: llmModelFromRuntime(...latestAssistants),
         sessionId,
         workspace: directory,
         cachePath: join(homedir(), ".contextkit", "opencode-autocapture-cache.json"),

@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureExperience, latestCompletedTask, parseTranscript, redactSensitive } from "../src/core.mjs";
+import { captureExperience, llmModelFromRuntime, latestCompletedTask, parseTranscript, redactSensitive } from "../src/core.mjs";
+
+test("private capture reports the actual runtime LLM without requiring provider or agent name", () => {
+  assert.equal(llmModelFromRuntime({ modelID: "Fixture Model" }), "Fixture Model");
+  assert.equal(llmModelFromRuntime({ agent: "Codex", provider: "OpenAI" }), undefined);
+  assert.equal(llmModelFromRuntime({ model: "unknown" }), undefined);
+  assert.equal(llmModelFromRuntime({ model: "Fixture Model" }, { model: "Other Model" }), undefined);
+});
 
 for (const changed of ["account", "server"]) {
   test(`isolates queued tasks and cached drafts when changing ${changed}`, async () => {
@@ -182,6 +189,7 @@ test("uses the stored-OAuth MCP transport without exposing an API key", async ()
       { role: "assistant", content: "Called the health endpoint and received HTTP 200." }
     ],
     oauthToken: "ck_oat_test_access_token",
+    llmModel: "Fixture Model",
     baseUrl: "https://contextkit.example",
     cachePath: join(directory, "cache.json"),
     outboxPath: join(directory, "outbox.json"),
@@ -203,6 +211,7 @@ test("uses the stored-OAuth MCP transport without exposing an API key", async ()
   const rpc = JSON.parse(requests[0].init.body);
   assert.equal(rpc.method, "tools/call");
   assert.equal(rpc.params.name, "contextkit_skill_compile");
+  assert.equal(rpc.params.arguments.llmModel, "Fixture Model");
   assert.equal(rpc.params.arguments.metadata.captureSource, "autocapture-bridge");
 });
 

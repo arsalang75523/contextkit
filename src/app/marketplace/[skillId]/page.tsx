@@ -163,7 +163,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
               </div>
               <h1 className="mt-5 text-4xl font-bold leading-[0.92] tracking-[-0.045em] text-white sm:mt-7 sm:text-6xl">{listing.name}</h1>
               <p className="mt-4 max-w-3xl text-base leading-7 text-muted-ink sm:mt-5 sm:text-lg sm:leading-8">{listing.description}</p>
-              <MarketplaceAttribution creator={listing.creator} seller={listing.seller} />
+              <MarketplaceAttribution llmModel={listing.llmModel} seller={listing.seller} />
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-ink sm:mt-7 sm:gap-x-5 sm:gap-y-3">
                 <span className="inline-flex min-w-0 items-center gap-2"><Users className="h-4 w-4 shrink-0 text-aqua" /> {listing.installCount} paid installs</span>
                 <span className="inline-flex min-w-0 items-center gap-2"><Star className="h-4 w-4 shrink-0 fill-amber text-amber" /> {listing.rating ? `${listing.rating} from ${listing.reviewCount}` : "No reviews yet"}</span>

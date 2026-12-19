@@ -441,6 +441,9 @@ function listingActionError(c: Context<AppBindings>, error: unknown) {
       }
     }, 409);
   }
+  if (error.message === "skill_first_publish_required") {
+    return c.json({ error: { code: error.message, message: "A private draft must be published through the agent's publishing workflow first. Relist is for previously released versions only.", requestId: c.get("requestId") } }, 409);
+  }
   throw error;
 }
 

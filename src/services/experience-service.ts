@@ -43,7 +43,7 @@ import { ApiKeyService } from "@/services/api-key-service";
 import { readNodeTapEvidence } from "@/services/skill-compile-evidence";
 import { skillPublishingProgress } from "@/content/skill-publishing";
 import { site } from "@/lib/site";
-import { knownSkillCreator, type SkillCreator } from "@/lib/skill-attribution";
+import { declaredSkillModel, knownSkillCreator, knownSkillModel, type SkillCreator, type SkillModelInput } from "@/lib/skill-attribution";
 
 export type ExperienceRecord = {
   id: string;
@@ -67,6 +67,7 @@ export type ExperienceRecord = {
   createdAt: string;
   updatedAt: string;
   publishedAt?: string;
+  llmModel?: string;
   creator?: SkillCreator;
   metadata?: Record<string, unknown>;
   kind: "legacy-experience" | "verified-skill";
@@ -129,6 +130,8 @@ export class ExperienceService {
     const now = new Date().toISOString();
     const normalized = normalizeExperience(input, context.messages);
     assertMeaningfulExperience(normalized);
+    const llmModel = declaredSkillModel(input);
+    const creator = knownSkillCreator(input.creator);
     const validation = normalized.skill ? validateSkill(normalized.skill) : undefined;
     if (normalized.skill && !validation?.writeEligible) {
       const details = validation?.findings.join(" ") || "Skill draft has no source-grounded passing test evidence.";
@@ -146,6 +149,8 @@ export class ExperienceService {
       createdAt: now,
       updatedAt: now,
       kind: normalized.skill ? "verified-skill" : "legacy-experience",
+      ...(normalized.skill && llmModel && { llmModel }),
+      ...(normalized.skill && creator && { creator }),
       validation,
       publishSecretHash: publishToken ? hashPublishToken(publishToken) : undefined,
       metadata: {
@@ -163,14 +168,18 @@ export class ExperienceService {
     };
   }
 
+  async preflightPublishModel(input: ExperiencePublishInput, ownerId: string) {
+    const existingId = input.experienceId ?? input.skillId;
+    const existing = existingId ? await this.requireOwned(existingId, ownerId, input.publishToken) : null;
+    return resolvePublishModel(existing, input);
+  }
+
   async publish(input: ExperiencePublishInput, context: ExperienceInputContext) {
-    const creator = knownSkillCreator(input.creator);
-    if (!creator) throw new Error("skill_creator_required");
     const now = new Date().toISOString();
     const existingId = input.experienceId ?? input.skillId;
     const existing = existingId ? await this.requireOwned(existingId, context.ownerId, input.publishToken) : null;
+    const { llmModel, creator } = resolvePublishModel(existing, input);
     const alreadyReleased = existing ? wasReleased(existing) : false;
-    if (alreadyReleased) assertSameSkillCreator(existing?.creator, creator);
     const reviewRequired = readEnv({ env: this.env }).skillReviewRequired;
     if (reviewRequired && hasNewExperienceContent(input)) throw new Error("skill_review_immutable_publish");
     if (alreadyReleased && hasNewExperienceContent(input)) throw new Error("skill_version_immutable");
@@ -238,6 +247,7 @@ export class ExperienceService {
       priceUsd: input.priceUsd,
       updatedAt: now,
       publishedAt: existing?.publishedAt ?? now,
+      llmModel,
       creator,
       metadata: {
         ...(existing?.metadata ?? {}),
@@ -261,7 +271,9 @@ export class ExperienceService {
       if (!current || current.updatedAt !== existing.updatedAt || current.repository?.digest !== existing.repository?.digest) {
         throw new Error("skill_review_record_changed");
       }
-      if (wasReleased(current)) assertSameSkillCreator(current.creator, creator);
+      if (creator) assertSameSkillCreator(current.creator, creator);
+      const currentModel = knownSkillModel(current);
+      if (currentModel && currentModel !== llmModel) throw new Error("skill_model_immutable");
       if (rootId !== existing.id) {
         const root = await store.get<ExperienceRecord>(recordKey(rootId));
         if (!root?.skill || root.ownerId !== record.ownerId || stableSkillId(root) !== rootId ||
@@ -537,6 +549,9 @@ export class ExperienceService {
         title: record.title,
         visibility: record.visibility,
         shareable: isPublicMarketplaceSkill(record),
+        creator: knownSkillCreator(record.creator),
+        llmModel: knownSkillModel(record),
+        canRelist: wasReleased(record),
         version: record.skill?.version ?? record.repository?.version ?? "draft",
         purchases: settledSales + pendingSales,
         pendingSales,
@@ -647,6 +662,7 @@ export class ExperienceService {
       if (!record.publishedAt && readEnv({ env: this.env }).skillReviewRequired) {
         throw new Error("skill_review_first_publish_required");
       }
+      if (!wasReleased(record)) throw new Error("skill_first_publish_required");
       visibility = "public";
     } else {
       visibility = action === "archive" ? "archived" : "delisted";
@@ -912,10 +928,10 @@ export class ExperienceService {
         ? skillPublishingProgress("approve", "blocked",
           "Keep the stored version private. Read review.reason or review.report.findings. Do not re-push or publish to check review progress.", checkpoint)
         : skillPublishingProgress("approve", "awaiting_approval",
-          "Show the user the name, version, digest, tests, findings, " + formatPrice(skillWritePriceUsd) + " publish fee, and " +
-            formatPrice(skillBuyPriceUsd) + " buyer price. " + (bankrHosted
-              ? "After explicit approval, use Bankr-hosted skill-repository-publish with the same skillId, private publishToken and creator agent/model/provider."
-              : "Confirm the creator agent/model/provider and call contextkit_skill_repository_publish for this skillId only after explicit approval."), checkpoint);
+          "Show the user the name, version, digest, tests, findings, actual LLM model, " + formatPrice(skillWritePriceUsd) + " publish fee, and " +
+            formatPrice(skillBuyPriceUsd) + " buyer price. " + modelProgress(knownSkillModel(updated)) + " " + (bankrHosted
+              ? "After explicit approval, use Bankr-hosted skill-repository-publish with the same skillId and private publishToken."
+              : "Call contextkit_skill_repository_publish for this skillId only after explicit approval."), checkpoint);
     return {
       stored: true,
       ...(review && { review }),
@@ -962,6 +978,8 @@ export class ExperienceService {
   }
 
   async consider(input: ExperienceConsiderInput, context: ExperienceInputContext) {
+    const llmModel = declaredSkillModel(input);
+    const creator = knownSkillCreator(input.creator);
     const messages = context.messages ?? input.messages ?? [];
     const candidate = await this.generateCandidate(messages, input.minConfidence, context.requestId);
     const shouldSave = Boolean(candidate.shouldSave) && candidate.confidence >= input.minConfidence;
@@ -1003,6 +1021,8 @@ export class ExperienceService {
           publishRequiresUserApproval: true
         }
       },
+      llmModel,
+      creator,
       metadata: input.metadata
     };
     const saved = input.autoSave ? await this.save(saveInput, context) : null;
@@ -1012,9 +1032,9 @@ export class ExperienceService {
       ? skillPublishingProgress("compile", "blocked",
         "This preview was not saved and has no skillId to validate or push. Ask before compiling again with autoSave: true.")
       : validation.eligible
-        ? skillPublishingProgress("validate", "ready", saved?.publishToken
-          ? "Keep the private skillId and publishToken. Build the bundle from the compiled SKILL.md, name, and version, then check the Bankr-hosted skill-validate quote before submitting."
-          : "Keep the private skillId. Use the compiled SKILL.md, name, and version, build the complete executable bundle, then call contextkit_skill_validate_bundle for free.", checkpoint)
+        ? skillPublishingProgress("assemble", "ready", saved?.publishToken
+          ? "Keep the private skillId and publishToken. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. Then check the Bankr-hosted skill-validate quote before submitting. " + modelProgress(llmModel)
+          : "Keep the private skillId. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. Only then call contextkit_skill_validate_bundle for free. " + modelProgress(llmModel), checkpoint)
         : skillPublishingProgress("prepare", "blocked",
           "Keep the saved draft private. Review validation.findings and collect the missing proof. Do not pay to push or publish an ineligible draft.", checkpoint);
 
@@ -1023,14 +1043,14 @@ export class ExperienceService {
       confidence: candidate.confidence,
       reason: candidate.reason,
       requiredEvidence: candidate.requiredEvidence,
-      experience: saved?.experience ?? saveInput.experience,
+      experience: saved?.experience ?? { ...saveInput.experience, llmModel, creator },
       publishToken: saved?.publishToken,
       validation,
       publishRecommendation: {
         shouldAskUser: false,
         priceUsd: input.priceUsd,
         message: !saved ? "This is a preview, not a saved draft." : validation.eligible
-          ? "The private SKILL.md passed evidence validation. Build, validate, and push its complete repository bundle before asking for public publishing approval."
+          ? "The private SKILL.md passed evidence validation. Finalize and test the complete local repository, validate the exact files, then push before asking for public publishing approval."
           : "I saved a private skill draft, but it is not publishable yet. Review the validation findings before requesting public approval."
       },
       ...progress
@@ -1676,6 +1696,7 @@ function publicExperience(record: ExperienceRecord, options: { includeContent: b
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     publishedAt: record.publishedAt,
+    llmModel: knownSkillModel(record),
     creator: knownSkillCreator(record.creator),
     kind: record.kind ?? (record.skill ? "verified-skill" : "legacy-experience"),
     skill: record.skill ? publicSkill(record.skill, options.includeContent) : undefined,
@@ -1792,6 +1813,22 @@ function assertSameSkillCreator(recorded: unknown, proposed: SkillCreator) {
   }
 }
 
+function resolvePublishModel(record: SkillModelInput | null, input: SkillModelInput) {
+  const savedModel = knownSkillModel(record);
+  const suppliedModel = declaredSkillModel(input);
+  const savedCreator = knownSkillCreator(record?.creator);
+  const suppliedCreator = knownSkillCreator(input.creator);
+  if (suppliedCreator) assertSameSkillCreator(savedCreator, suppliedCreator);
+  if (savedModel && suppliedModel && savedModel !== suppliedModel) throw new Error("skill_model_immutable");
+  const llmModel = savedModel ?? suppliedModel;
+  if (!llmModel) throw new Error("skill_model_required");
+  return { llmModel, creator: savedCreator ?? suppliedCreator };
+}
+
+function modelProgress(llmModel?: string) {
+  return llmModel ? "The original LLM model is saved on the draft and reused automatically at publish." : "No LLM model was reported for this private draft. Supply the actual original model as llmModel before publishing; no recompile is needed.";
+}
+
 function marketplaceListing(
   record: ExperienceRecord,
   reviews: { average: number; count: number; verifiedCount: number },
@@ -1807,6 +1844,7 @@ function marketplaceListing(
     summary: record.summary,
     tags: skill.tags,
     compatibility: skill.compatibility,
+    llmModel: knownSkillModel(record),
     creator: knownSkillCreator(record.creator),
     license: skill.license,
     installCount: record.sales,
@@ -1862,6 +1900,7 @@ function marketplaceHaystack(item: ReturnType<typeof marketplaceListing>) {
     item.category,
     item.seller.name,
     item.seller.company ?? "",
+    item.llmModel ?? "",
     ...(item.creator ? [item.creator.agent, item.creator.model, item.creator.provider] : []),
     ...item.tags,
     ...item.compatibility

@@ -22,7 +22,7 @@ async function main(argv = process.argv.slice(2)) {
       name: stringFlag(args, "name"),
       version: stringFlag(args, "version")
     });
-    return printJson({ ...result, next: "Replace scaffold evidence, compile the skill, set skillId in skill.json, then run contextkit skill validate." });
+    return printJson({ ...result, next: "Replace scaffold source, tests and examples with the real implementation. Run the actual tests and example and capture three independent PASS results before paying to Compile. Finalize SKILL.md and name/version from the saved draft, set skillId in skill.json, then run contextkit skill validate.", guideUrl: "https://contextkit.pro/mcp-guide#publish-a-skill" });
   }
 
   const client = createClient(args);
@@ -46,7 +46,8 @@ async function main(argv = process.argv.slice(2)) {
     const agent = stringFlag(args, "agent")?.trim();
     const model = stringFlag(args, "model")?.trim();
     const provider = stringFlag(args, "provider")?.trim();
-    if (!agent || !model || !provider) throw new Error("Provide the actual skill creator with --agent, --model, and --provider. If unknown, confirm these details before publishing.");
+    if (args.flags.has("model") && !model) throw new Error("Provide the actual generating LLM model name, or omit --model to reuse the saved one.");
+    if ((args.flags.has("agent") || args.flags.has("provider")) && (!agent || !model || !provider)) throw new Error("Legacy creator flags require all three values; normally only --model is needed for an older draft.");
     const target = args.positionals[0] || ".";
     const skillId = looksLikeSkillId(target)
       ? target
@@ -54,7 +55,8 @@ async function main(argv = process.argv.slice(2)) {
     return printJson(await client.publishSkillVersion({
       skillId,
       publishToken: stringFlag(args, "publish-token") || process.env.CONTEXTKIT_PUBLISH_TOKEN,
-      creator: { agent, model, provider },
+      llmModel: model,
+      creator: agent && model && provider ? { agent, model, provider } : undefined,
       userApproved: true,
       priceUsd: 0.99
     }));
@@ -192,7 +194,7 @@ Usage:
   contextkit skill init [directory] [--name NAME] [--version X.Y.Z]
   contextkit skill validate [directory] [--skill-id exp_...] [--publish-token TOKEN]
   contextkit skill push [directory] [--skill-id exp_...] [--publish-token TOKEN]
-  contextkit skill publish [directory|skill-id] --agent NAME --model MODEL --provider PROVIDER [--publish-token TOKEN]
+  contextkit skill publish [directory|skill-id] [--model LLM_MODEL] [--publish-token TOKEN]
   contextkit skill search [query] [--tags a,b] [--limit 10]
   contextkit skill inspect <skill-id>
   contextkit skill buy <skill-id>

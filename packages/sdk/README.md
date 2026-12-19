@@ -52,13 +52,14 @@ const client = new ContextKit({
 
 ## Publish a skill
 
-After validating and pushing the executable skill bundle, publish only with the user's explicit approval. Replace the example creator with the actual agent, model, and provider. If unknown, confirm the details with the user before publishing. The publish request never needs a publisher email.
+Follow the [publishing checklist](https://contextkit.pro/mcp-guide#publish-a-skill). For a public skill, create the real source/test/example files first and run three independent tests; include their actual passing output in `messages` before requesting paid Compile. Report the actual LLM model name that generated the skill, not a guess. Finalize and test the bundle with the returned SKILL.md before validation and push. Publish only with the user's explicit approval. The saved `llmModel` is reused automatically.
 
 ```ts
-await client.publishSkillVersion({
-  skillId: "exp_REPLACE_ME",
-  creator: { agent: "Codex", model: "GPT-5", provider: "OpenAI" }
+const draft = await client.compileSkill({ messages, autoSave: true,
+  llmModel: "GPT-5"
 });
+// After validation, push and explicit user approval:
+await client.publishSkillVersion({ skillId: "exp_REPLACE_ME" });
 ```
 
 ## Summarize

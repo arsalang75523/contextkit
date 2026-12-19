@@ -228,7 +228,7 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
             ) : null}
           </div>
           <p className="mt-1.5 line-clamp-3 max-w-2xl text-sm leading-5 text-muted-ink lg:line-clamp-2">{skill.description}</p>
-          <MarketplaceAttribution creator={skill.creator} seller={skill.seller} version={skill.version} />
+          <MarketplaceAttribution llmModel={skill.llmModel} seller={skill.seller} version={skill.version} />
         </div>
       </div>
 

@@ -154,10 +154,18 @@ test("compile with the same model keeps the whole budget and reports the termina
     throw new Error("cancelled");
   });
   const token = "compile-timeout-internal-fixture";
+  const env = { ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: token, BANKR_LLM_MODEL: "one", BANKR_SKILL_LLM_MODEL: "one" };
+  const input = { messages: [...messages, { role: "assistant", content: "No actions taken." }] };
+  const missingModel = await app.request("/api/internal/experience/consider", {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(input)
+  }, env);
+  assert.equal(missingModel.status, 400);
+  assert.equal(fetcher.mock.callCount(), 0);
   const result = await app.request("/api/internal/experience/consider", {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messages: [...messages, { role: "assistant", content: "No actions taken." }] })
-  }, { ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: token, BANKR_LLM_MODEL: "one", BANKR_SKILL_LLM_MODEL: "one" });
+    body: JSON.stringify({ ...input, llmModel: "Fixture Model" })
+  }, env);
   assert.equal(result.status, 504);
   assert.equal((await result.json() as { error: { code: string } }).error.code, "llm_timeout");
   assert.equal(fetcher.mock.callCount(), 1);

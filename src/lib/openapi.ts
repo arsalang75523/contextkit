@@ -29,12 +29,12 @@ import {
 } from "@/types/api";
 import { endpointPricing, usdcQuantum } from "@/lib/pricing";
 import { bankrOutputIssues } from "@/lib/bankr-response";
-import { skillCreatorSchema } from "@/lib/skill-attribution";
+import { skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
 import {
   agentTopUpCreateResponseSchema, agentTopUpCreateSchema, agentTopUpIdempotencyKeySchema,
   agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema
 } from "@/lib/agent-credit-topup";
-import { skillPublishingGuideUrl } from "@/content/skill-publishing";
+import { skillPreCompileGate, skillPublishingGuideUrl, skillPublishingSteps } from "@/content/skill-publishing";
 
 extendZodWithOpenApi(z);
 
@@ -381,7 +381,8 @@ const publicListing = z.object({
   description: z.string(),
   category: z.string(),
   version: z.string(),
-  creator: skillCreatorSchema.optional().describe("Self-reported creator attribution. Absent on older listings with no declaration."),
+  llmModel: skillLlmModelSchema.optional().describe("Agent-reported generating LLM model. Absent if not recorded."),
+  creator: skillCreatorSchema.optional().describe("Legacy attribution metadata when supplied by older clients. Prefer llmModel."),
   priceUsd: z.number().nonnegative()
 }).passthrough();
 
@@ -548,7 +549,7 @@ routes.forEach(([path, summary, responseSchema, price]) => {
 const publishingFields = {
   nextAgentAction: z.string(),
   publishingProgress: z.object({
-    stage: z.enum(["prepare", "compile", "validate", "push", "approve", "publish"]),
+    stage: z.enum([skillPublishingSteps[0].id, ...skillPublishingSteps.slice(1).map(step => step.id)]),
     step: z.number().int().positive(),
     totalSteps: z.number().int().positive(),
     status: z.enum(["ready", "blocked", "awaiting_review", "awaiting_approval", "published"]),
@@ -588,7 +589,7 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
     method: "post",
     path,
     summary,
-    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, creator agent/model/provider, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle.`,
+    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. A newly compiled saved skill must include llmModel, the actual generating LLM model name; an unsaved preview or legacy private background capture may omit it. ${path === "/api/skills/compile" ? "For marketplace publishing: " + skillPreCompileGate + " " : ""}Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle. Publish reuses llmModel saved during compile; provide it only if the legacy draft has no recorded model. Existing creator objects remain accepted as a legacy format.`,
     tags: ["Verified Skills"],
     ...(publishing && { externalDocs: { description: "Skill publishing checklist", url: skillPublishingGuideUrl } }),
     security: price ? [{ ApiKeyAuth: [], X402Payment: [] }] : [{ ApiKeyAuth: [] }],
@@ -606,9 +607,11 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
           ? response("Private draft, explicit preview, or rejection (shouldSave=false). Account credits are refunded on rejection or if the requested draft was not saved. Check X-ContextKit-Credit-Charged.", publishingResponse)
           : response("Successful verified-skill operation.", z.record(z.unknown())),
       201: response(path === "/api/skills/push" ? "Bundle stored. When review is enabled, check review.publishApproved before publishing, or inspect review.reason / review.report.findings." : "Skill draft or public listing created.", publishing ? publishingResponse : z.record(z.unknown())),
+      ...((path === "/api/skills/compile" || path === "/api/skills/publish") ? { 400: response("Invalid or missing LLM model for a saved skill; no account credit was charged.", errorSchema) } : {}),
       401: response("Invalid API key.", errorSchema),
       ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),
+      ...(path === "/api/skills/publish" ? { 409: response("The supplied model conflicts with the model already recorded on the draft or version.", errorSchema) } : {}),
       422: path === "/api/skills/validate"
         ? response("A rejected bundle returns skill_bundle_invalid and validation.writeEligible=false. Draft precondition errors have no bundle report.", z.union([errorSchema.merge(bundleDryRunReport), errorSchema]))
         : response("Validation or skill eligibility failed.", errorSchema),
@@ -749,7 +752,7 @@ registry.registerPath({
   method: "post",
   path: "/api/dashboard/skills/{skillId}/lifecycle",
   summary: "Delist, relist, or archive a seller-owned skill",
-  description: "Delist hides a listing and is reversible. Relist requires current repository validation and is blocked while suspended. Archive is irreversible; publish a new semantic version instead. Every action preserves existing buyer access.",
+  description: "Delist hides a listing and is reversible. Relist is only for previously released versions, requires current repository validation and is blocked while suspended. Archive is irreversible; publish a new semantic version instead. Every action preserves existing buyer access.",
   tags: ["Marketplace"],
   security: [{ DashboardSession: [] }],
   request: {

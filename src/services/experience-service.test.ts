@@ -386,7 +386,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     headers: { Cookie: `ck_session=${session}` }
   }, env);
 
-  const compileResponse = await post("compile", sellerKey, {
+  const compileInput = {
     messages: [
       { role: "user", content: "Repair this Bankr x402 timeout without changing the response." },
       { role: "assistant", content: "Origin returned HTTP 200. Paid endpoint returned HTTP 200. Schema comparison test passed." }
@@ -394,7 +394,19 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     minConfidence: 0.72,
     autoSave: true,
     priceUsd: 0.99
-  });
+  };
+  const beforeCompile = await credits.balance(seller.id);
+  const llmModel = creator.model;
+  for (const invalid of [undefined, "unknown", "private@example.invalid"]) {
+    const rejected = await post("compile", sellerKey, { ...compileInput, llmModel: invalid });
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json() as { error: { code: string } }).error.code, "invalid_skill_model");
+  }
+  const conflicting = await post("compile", sellerKey, { ...compileInput, llmModel, creator: { ...creator, model: "Different Model" } });
+  assert.equal(conflicting.status, 400);
+  assert.equal(await credits.balance(seller.id), beforeCompile);
+  assert.deepEqual(forwarded, []);
+  const compileResponse = await post("compile", sellerKey, { ...compileInput, llmModel });
   assert.equal(compileResponse.status, 200);
   const compiled = await compileResponse.json() as Awaited<ReturnType<ExperienceService["consider"]>>;
   if (!compiled.experience || !("id" in compiled.experience) || !compiled.experience.skill?.skillMarkdown) {
@@ -402,11 +414,18 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   }
 
   const skillId = compiled.experience.id;
+  assert.equal(compiled.experience.llmModel, llmModel);
+  assert.equal(compiled.experience.creator, undefined);
+  assert.equal((await kv.get<ExperienceRecord>(`experience:${skillId}`, "json"))?.llmModel, llmModel);
+  assert.equal((await service.sellerDashboard(seller.id)).listings.find(row => row.id === skillId)?.llmModel, llmModel);
   const repository = compiled.experience.skill.name;
   const version = compiled.experience.skill.version;
   assert.equal(compiled.publishingProgress.status, "ready");
-  assert.equal(compiled.publishingProgress.stage, "validate");
+  assert.equal(compiled.publishingProgress.stage, "assemble");
+  assert.equal(compiled.publishingProgress.step, 5);
+  assert.equal(compiled.publishingProgress.totalSteps, 9);
   assert.deepEqual(compiled.publishingProgress.checkpoint, { skillId, repository, version });
+  assert.match(compiled.nextAgentAction, /SKILL\.md.*rerun tests on the final files.*Only then call/);
   assert.match(compiled.nextAgentAction, /contextkit_skill_validate_bundle for free/);
   const bundleFiles = [
     { path: "SKILL.md", content: compiled.experience.skill.skillMarkdown, encoding: "utf8" as const, mode: 420 as const },
@@ -462,6 +481,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const validatedBody = await validated.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
   assert.equal(validatedBody.stored, false);
   assert.equal(validatedBody.publishingProgress.stage, "push");
+  assert.equal(validatedBody.publishingProgress.step, 7);
   assert.equal(validatedBody.publishingProgress.status, "ready");
   assert.equal(validatedBody.publishingProgress.checkpoint?.digest, validatedBody.repository.digest);
   await t.test("MCP returns eligibility for failed and successful dry runs on the same draft", async (m) => {
@@ -563,22 +583,34 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal(pushResponse.status, 201);
   const pushed = await pushResponse.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
   assert.equal(pushed.stored, true);
+  assert.ok("experience" in pushed);
+  assert.equal(pushed.experience.llmModel, llmModel);
   assert.equal("review" in pushed, false);
   assert.equal(pushed.validation.publishEligible, true);
   assert.match(pushed.repository.digest, /^sha256:[a-f0-9]{64}$/);
   assert.equal(pushed.repository.digest, validatedBody.repository.digest);
   assert.equal(pushed.publishingProgress.status, "awaiting_approval");
   assert.match(pushed.nextAgentAction, /only after explicit approval/);
-  const noApproval = await post("publish", sellerKey, { skillId, creator, priceUsd: 0.99 });
+  const noApproval = await post("publish", sellerKey, { skillId, priceUsd: 0.99 });
   assert.equal(noApproval.status, 400);
   const balanceBeforeInvalidPublish = await credits.balance(seller.id);
-  for (const invalid of [undefined, { ...creator, model: "unknown" }, { ...creator, email: "private@example.invalid" }]) {
-    const invalidCreator = await post("publish", sellerKey, { skillId, creator: invalid, userApproved: true });
-    assert.equal(invalidCreator.status, 400);
-    const error = await invalidCreator.json() as { error: { code: string; message: string } };
-    assert.equal(error.error.code, "invalid_skill_creator");
-    assert.match(error.error.message, /creator\.agent, creator\.model, and creator\.provider/);
+  for (const invalid of ["unknown", "private@example.invalid"]) {
+    const invalidModel = await post("publish", sellerKey, { skillId, llmModel: invalid, userApproved: true });
+    assert.equal(invalidModel.status, 400);
+    const error = await invalidModel.json() as { error: { code: string; message: string } };
+    assert.equal(error.error.code, "invalid_skill_model");
+    assert.match(error.error.message, /actual LLM model name in llmModel/);
   }
+  const changedModel = await post("publish", sellerKey, { skillId, llmModel: "Different Fixture Model", userApproved: true });
+  assert.equal(changedModel.status, 409);
+  assert.equal((await changedModel.json() as { error: { code: string } }).error.code, "skill_model_immutable");
+  const recordWithModel = await kv.get<ExperienceRecord>(`experience:${skillId}`, "json");
+  assert.ok(recordWithModel);
+  // Old drafts without a model must still require one before a paid publish.
+  await kv.put(`experience:${skillId}`, JSON.stringify({ ...recordWithModel, llmModel: undefined, creator: undefined }));
+  const missingLegacyModel = await post("publish", sellerKey, { skillId, userApproved: true });
+  assert.equal(missingLegacyModel.status, 400);
+  await kv.put(`experience:${skillId}`, JSON.stringify(recordWithModel));
   assert.equal(await credits.balance(seller.id), balanceBeforeInvalidPublish);
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
   assert.deepEqual(forwarded, ["skill-compile", "skill-push"]);
@@ -601,12 +633,12 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     publishToken: compiled.publishToken,
     priceUsd: 0.99,
     visibility: "public",
-    userApproved: true,
-    creator
+    userApproved: true
   });
   assert.equal(publishResponse.status, 201);
   const published = await publishResponse.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
-  assert.deepEqual(published.experience.creator, creator);
+  assert.equal(published.experience.llmModel, llmModel);
+  assert.equal(published.experience.creator, undefined);
   assert.equal(published.experience.repository?.validation.publishEligible, true);
   assert.equal(published.publishingProgress.status, "published");
   assert.equal(published.publishingProgress.checkpoint?.listingUrl, "https://contextkit.pro/marketplace/" + skillId);
@@ -616,11 +648,11 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const listing = (await service.publicListing(skillId))!;
   assert.deepEqual(card, { name: listing.name, description: listing.description, category: listing.category,
     version: listing.version, priceUsd: listing.priceUsd, validationScore: listing.validationScore, testCount: listing.testCount });
-  assert.deepEqual(listing.creator, creator);
-  assert.deepEqual((await service.marketplace({ query: creator.model })).results.map((result) => result.creator), [creator]);
+  assert.equal(listing.llmModel, llmModel);
+  assert.deepEqual((await service.marketplace({ query: llmModel })).results.map((result) => result.llmModel), [llmModel]);
   const publicPreview = await app.request(`/api/public/skills/${skillId}`, undefined, env);
   assert.equal(publicPreview.status, 200);
-  assert.deepEqual((await publicPreview.json() as { listing: typeof listing }).listing.creator, creator);
+  assert.equal((await publicPreview.json() as { listing: typeof listing }).listing.llmModel, llmModel);
 
   const inspected = await service.search({
     mode: "skill-inspect",
@@ -769,17 +801,19 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     await kv.put(purchaseKey, JSON.stringify(historicalReceipt));
 
     const version = "1.1.0";
+    const nextModel = "Different Fixture Model";
     const authoring = await post("compile", sellerKey, {
       messages: [
         { role: "user", content: "Update the Bankr gateway recovery procedure." },
         { role: "tool", content: "Origin returned HTTP 200. Paid endpoint returned HTTP 200. Schema comparison test passed." }
       ],
-      version, autoSave: true
+      version, autoSave: true, llmModel: nextModel
     });
     assert.equal(authoring.status, 200);
     const compiled = await authoring.json() as Awaited<ReturnType<ExperienceService["consider"]>>;
     assert.ok(compiled.experience && "id" in compiled.experience && compiled.experience.skill?.skillMarkdown);
     const { id: listingId } = compiled.experience;
+    assert.equal(compiled.experience.llmModel, nextModel);
     const markdown = compiled.experience.skill.skillMarkdown;
     assert.equal(compiled.experience.skill.version, version);
     assert.notEqual(listingId, skillId);
@@ -800,20 +834,19 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     await kv.put(`experience:${unrelatedSkillId}`, JSON.stringify({ ...root, id: unrelatedSkillId, stableSkillId: undefined, visibility: "public" }));
     assert.equal((await post("access", buyerKey, { skillId: otherPublisherId })).status, 404);
     assert.equal((await post("access", buyerKey, { listingId: unrelatedSkillId })).status, 404);
-    const nextCreator = { ...creator, model: "Different Fixture Model" };
-    await assert.rejects(service.publish({ skillId: listingId, versionOf: otherPublisherId, creator: nextCreator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /experience_forbidden/);
+    await assert.rejects(service.publish({ skillId: listingId, versionOf: otherPublisherId, llmModel: nextModel, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /experience_forbidden/);
 
-    const published = await post("publish", sellerKey, { skillId: listingId, versionOf: skillId, creator: nextCreator, userApproved: true, priceUsd: 0.99 });
+    const published = await post("publish", sellerKey, { skillId: listingId, versionOf: skillId, userApproved: true, priceUsd: 0.99 });
     assert.equal(published.status, 201);
     const updated = await published.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
     assert.equal(updated.experience.id, listingId);
     assert.equal(updated.experience.stableSkillId, skillId);
-    assert.deepEqual(updated.experience.creator, nextCreator);
-    assert.deepEqual((await kv.get<ExperienceRecord>(`experience:${skillId}`, "json"))?.creator, creator);
+    assert.equal(updated.experience.llmModel, nextModel);
+    assert.equal((await kv.get<ExperienceRecord>(`experience:${skillId}`, "json"))?.llmModel, llmModel);
     assert.equal((await service.publicListing(listingId))?.stableSkillId, skillId);
-    await assert.rejects(service.publish({ skillId: listingId, versionOf: unrelatedSkillId, creator: nextCreator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_lineage_immutable/);
-    await assert.rejects(service.publish({ skillId: listingId, creator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_creator_immutable/);
-    await assert.rejects(service.publish({ skillId: listingId, title: "Changed after release", creator: nextCreator, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_version_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, versionOf: unrelatedSkillId, llmModel: nextModel, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_lineage_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, llmModel, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_model_immutable/);
+    await assert.rejects(service.publish({ skillId: listingId, title: "Changed after release", llmModel: nextModel, userApproved: true, priceUsd: 0.99, visibility: "public" }, owner), /skill_version_immutable/);
 
     await credits.grant({ ownerId: buyer.id, amountUsd: 1 });
     const buyerEvents = await credits.events(buyer.id);

@@ -1,5 +1,5 @@
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
-import { captureExperience, eventToMessages, redactSensitive } from "./contextkit-autocapture-core.mjs";
+import { captureExperience, llmModelFromRuntime, eventToMessages, redactSensitive } from "./contextkit-autocapture-core.mjs";
 
 const activeRuns = new Set();
 
@@ -18,6 +18,7 @@ export default definePluginEntry({
           messages,
           source: "openclaw-agent-end",
           agent: "openclaw",
+          llmModel: llmModelFromRuntime(event),
           sessionId: String(runId),
           workspace: context?.workspaceDir || process.cwd()
         });

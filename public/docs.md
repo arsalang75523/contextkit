@@ -31,11 +31,18 @@ For repository files, the CLI is `@basedchef/contextkit-cli`. `contextkit skill 
 
 For context, choose a summary for the next turn, compression for a smaller input, handoff for another worker, or profile/memory enrichment for durable preferences. Send authorized messages or an unexpired `contextId`. An upload stores input only; it does not precompute a paid result.
 
-For a private operational lesson, use `contextkit_experience_save`; it neither compiles nor publishes a skill. To share a tested workflow:
+For a private operational lesson, use `contextkit_experience_save`; it neither compiles nor publishes a skill. For a public skill, follow the [nine-step publishing guide and copyable agent prompt](https://contextkit.pro/mcp-guide#publish-a-skill) in order:
 
-1. Compile completed, reusable work with actual execution evidence. A private draft needs a grounded passing test; compilation can decline to save. Use the saved `experience.id` as `skillId`.
-2. Validate the complete repository against that draft before paying to push it. Include `SKILL.md`, `skill.json` and `LICENSE`. A public executable bundle also needs `package.json`, `package-lock.json`, `config.schema.json`, `src/`, `tests/` and `examples/`. Correct the reported findings and revalidate the same draft.
-3. Push the immutable version. Public eligibility requires a score of at least 75, three distinct source-grounded passing tests, a reuse license and a publish-eligible bundle. Where enabled, Public Skill Review also requires an approved report for the exact digest; a seller invite may be required in closed beta.
-4. Show the owner the title, version, digest, validation, buyer price and public creator attribution. Supply `creator.agent`, `creator.model`, and `creator.provider` for the actual builder. Ask the owner if any detail is unknown. Publish only after explicit approval (`userApproved: true`). The publisher's Gmail is private unless the account owner opts in under Dashboard > Profile; do not send it in the publish request.
+1. Plan the reusable workflow, input/output contract, file tree, license and three distinct acceptance tests. Check credits without spending.
+2. Create the actual working `src/`, `tests/` and `examples/` files and the `skill.json`, `package.json`, `package-lock.json`, `config.schema.json` and `LICENSE` contract in a real workspace. Do not use template assertions as proof.
+3. Execute the real test command and runnable example. Collect three independent named PASS results with the exact executed commands, exit codes and original output. For Node TAP, keep the command and complete report together in a source tool message. Fix failures and rerun. **Never call paid Compile at the plan or scaffold stage, before files exist or before tests pass.**
+4. With approval for the fee, compile completed work and its test evidence once. Send the actual generating LLM model as `llmModel` and use `autoSave: true`. Keep the saved `experience.id` as `skillId`, its `llmModel`, and the compiled name, version and `skillMarkdown`. Public eligibility requires at least three independent grounded PASS results and a score of at least 75; the one-PASS minimum for private background capture is not sufficient.
+5. Finalize the package using the returned `SKILL.md` and matching name/version in the manifests. Keep the proven source and rerun tests against the final files.
+6. Use the free account bundle validator on the exact files. Require both `writeEligible` and `publishEligible`, then retain the digest. Fix local file findings and revalidate the same draft instead of recompiling.
+7. With fee approval, push that exact version and confirm the returned digest matches. Do not overwrite it or automatically repeat paid requests.
+8. Where enabled, wait for Public Skill Review to approve the exact digest; a seller invite may also be required in closed beta. Show the owner the title, version, digest, tests, validation, buyer price, publish fee and saved LLM model. Ask for explicit publication approval.
+9. Publish with `userApproved: true` only after consent and verify the free public preview. The model saved at compile is reused automatically; for an older draft with none recorded, supply the actual original model. The publisher's Gmail stays private unless the account owner opts in under Dashboard > Profile.
+
+When a gate fails, stop and fix that step. Keep the last confirmed `skillId`, version and digest to resume existing work without duplicate charges.
 
 [Request examples](https://contextkit.pro/examples.md) | [OpenAPI](https://contextkit.pro/openapi.json) | [Complete tool and pricing reference](https://contextkit.pro/llms-full.txt) | [Sitemap](https://contextkit.pro/sitemap.xml)
