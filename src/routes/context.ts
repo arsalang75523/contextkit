@@ -35,6 +35,7 @@ import { createId } from "@/utils/id";
 import { endpointPricing, usdcMicros } from "@/lib/pricing";
 import { callBankrForCreditRequest, type BankrProxyMode } from "@/lib/bankr-credit-proxy";
 import { log } from "@/lib/logger";
+import { declaredSkillModel, isPrivateAutoCapture, skillModelInputHint, type SkillModelInput } from "@/lib/skill-attribution";
 import { hasDatabaseUrl } from "@/db/client";
 import type { AppBindings } from "@/types/bindings";
 import type {
@@ -56,13 +57,51 @@ import type {
 
 export const contextRoutes = new Hono<AppBindings>();
 
-const validateExperiencePublish = zValidator("json", experiencePublishSchema, (result, c: Context<AppBindings>) => {
-  if (!result.success && result.error.issues.some(({ path }) => path[0] === "creator")) {
-    return c.json({ error: {
-      code: "invalid_skill_creator",
-      message: "Provide the actual creator.agent, creator.model, and creator.provider. Ask the publisher if a detail is unknown; do not guess or include an email address.",
-      requestId: c.get("requestId")
-    } }, 400);
+function invalidModel(c: Context<AppBindings>, message = skillModelInputHint) {
+  return c.json({ error: { code: "invalid_skill_model", message, requestId: c.get("requestId") } }, 400);
+}
+
+function modelInput(input: SkillModelInput) {
+  try { return { model: declaredSkillModel(input), invalid: false }; }
+  catch { return { model: undefined, invalid: true }; }
+}
+
+const validateSkillCompile = zValidator("json", experienceConsiderSchema, (result, c: Context<AppBindings>) => {
+  if (!result.success && result.error.issues.some(({ path }) => ["llmModel", "creator"].includes(String(path[0])))) return invalidModel(c);
+  if (result.success) {
+    const { model, invalid } = modelInput(result.data);
+    if (invalid || (result.data.autoSave && !model && !isPrivateAutoCapture(result.data.metadata))) {
+      return invalidModel(c, skillModelInputHint + " Include llmModel when compiling a new skill; no credits have been charged.");
+    }
+  }
+});
+
+const validateHostedSkillCompile = zValidator("json", experienceConsiderSchema, async (result, c: Context<AppBindings>) => {
+  if (!result.success && result.error.issues.some(({ path }) => ["llmModel", "creator"].includes(String(path[0])))) return invalidModel(c);
+  if (result.success) {
+    const { model, invalid } = modelInput(result.data);
+    if (invalid) return invalidModel(c);
+    if (!result.data.autoSave || model || isPrivateAutoCapture(result.data.metadata)) return;
+    // Existing account auto-capture via /experience/consider uses this same hosted callback.
+    const legacyAccountCapture = c.get("delegatedOwnerId") && (await c.req.json<{ mode?: string }>()).mode === "experience-consider";
+    if (!legacyAccountCapture) return invalidModel(c, skillModelInputHint + " Include llmModel when compiling a new skill.");
+  }
+});
+
+const validateExperiencePublish = zValidator("json", experiencePublishSchema, async (result, c: Context<AppBindings>) => {
+  if (!result.success && result.error.issues.some(({ path }) => ["llmModel", "creator"].includes(String(path[0])))) {
+    return invalidModel(c);
+  }
+  if (result.success) {
+    try {
+      await new ExperienceService(c.env ?? {}).preflightPublishModel(result.data, accountOwnerId(c) ?? "bankr-hosted");
+    } catch (error) {
+      if (error instanceof Error && ["skill_model_required", "skill_creator_required", "skill_model_conflict"].includes(error.message)) return invalidModel(c, "Use the actual LLM model for this draft. " + skillModelInputHint);
+      if (error instanceof Error && ["skill_model_immutable", "skill_creator_immutable"].includes(error.message)) {
+        return c.json({ error: { code: error.message, message: "The LLM model is already recorded on this draft or version; reuse it unchanged.", requestId: c.get("requestId") } }, 409);
+      }
+      await runExperienceWrite(async () => { throw error; });
+    }
   }
 });
 
@@ -274,7 +313,7 @@ contextRoutes.post(
   "/skills/compile",
   requireApiKey("context:write"),
   apiKeyRateLimit(),
-  zValidator("json", experienceConsiderSchema),
+  validateSkillCompile,
   apiCreditOrX402PaymentRequired("skill-compile", "skill-compile"),
   async (c) => {
     const body = c.req.valid("json");
@@ -586,7 +625,7 @@ contextRoutes.post("/internal/experience/save", requireInternalToken(), acceptHo
   return c.json(result, 201);
 });
 
-contextRoutes.post("/internal/experience/consider", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experienceConsiderSchema), async (c) => {
+contextRoutes.post("/internal/experience/consider", requireInternalToken(), acceptHostedDelegation(), validateHostedSkillCompile, async (c) => {
   const body = c.req.valid("json");
   await markHostedPayment(c, "skill-compile", "/internal/experience/consider");
   const context = await resolveExperienceConsiderContext(c, body);
@@ -799,11 +838,11 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
     if (error instanceof Error && error.message === "skill_required_for_publish") {
       throw new HTTPException(422, { message: "Public listings must contain a compiled ContextKit Verified Skill. Run experience-consider or contextkit_skill_compile first." });
     }
-    if (error instanceof Error && error.message === "skill_creator_required") {
-      throw new HTTPException(422, { message: "Provide the actual creator.agent, creator.model, and creator.provider before publishing." });
+    if (error instanceof Error && ["skill_model_required", "skill_creator_required", "skill_model_conflict"].includes(error.message)) {
+      throw new HTTPException(422, { message: skillModelInputHint });
     }
-    if (error instanceof Error && error.message === "skill_creator_immutable") {
-      throw new HTTPException(409, { message: "Creator attribution is already set for this published version. Use it unchanged or publish a new version." });
+    if (error instanceof Error && ["skill_model_immutable", "skill_creator_immutable"].includes(error.message)) {
+      throw new HTTPException(409, { message: "The LLM model is already recorded on this draft or version. Reuse it unchanged." });
     }
     if (error instanceof Error && error.message === "skill_required_for_bundle") {
       throw new HTTPException(422, { message: "Compile a verified private skill before validating or pushing repository files." });

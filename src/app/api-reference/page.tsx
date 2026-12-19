@@ -7,7 +7,7 @@ import { ArrowRight, CircleDollarSign, KeyRound, ShieldCheck, Terminal, Webhook 
 import { CodeBlock } from "@/components/code-block";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { bankrEndpoints, endpoints } from "@/content/docs";
-import { skillCreatorExample } from "@/content/skill-publishing";
+import { skillModelExample } from "@/content/skill-publishing";
 import { bankrHostedUrl, bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -35,10 +35,10 @@ const repositoryFiles = [
 ];
 
 const repositoryLifecycle = [
-  { label: "01 / compile", route: "/api/skills/compile", command: bankrX402Command("skill-compile", { mode: "skill-compile", messages: [{ role: "user", content: "Repair and verify the Bankr x402 timeout path." }, { role: "assistant", content: "Implemented bounded forwarding and observed HTTP/2 200 in the paid-path test." }] }) },
+  { label: "01 / compile", route: "/api/skills/compile", command: bankrX402Command("skill-compile", { mode: "skill-compile", llmModel: skillModelExample, messages: [{ role: "user", content: "Repair and verify the Bankr x402 timeout path." }, { role: "assistant", content: "Implemented bounded forwarding and observed HTTP/2 200 in the paid-path test." }] }) },
   { label: "02 / validate", route: "/api/skills/validate", command: bankrX402Command("skill-validate", { mode: "skill-validate", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles }) },
   { label: "03 / push", route: "/api/skills/push", command: bankrX402Command("skill-push", { mode: "skill-push", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", repository: "bankr-x402-timeout-recovery", version: "1.0.0", files: repositoryFiles }) },
-  { label: "04 / publish", route: "/api/skills/publish", command: bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", creator: skillCreatorExample, userApproved: true, priceUsd: skillBuyPriceUsd }) },
+  { label: "04 / publish", route: "/api/skills/publish", command: bankrX402Command("skill-repository-publish", { mode: "skill-repository-publish", skillId: "exp_REPLACE_ME", publishToken: "pub_REPLACE_ME", userApproved: true, priceUsd: skillBuyPriceUsd }) },
   { label: "05 / inspect", route: "/api/skills/inspect", command: bankrX402Command("skill-inspect", { mode: "skill-inspect", skillId: "exp_REPLACE_ME" }) },
   { label: "06 / clone", route: "/api/skills/clone", command: bankrX402Command("skill-clone", { mode: "skill-clone", skillId: "exp_REPLACE_ME" }) }
 ] as const;
@@ -115,7 +115,7 @@ export default function ApiReferencePage() {
           ))}
         </div>
         <section id="repository-lifecycle" tabIndex={-1} className="ck-surface mb-12 scroll-mt-4 overflow-hidden">
-          <ReferenceHeading label="03 / Versioned skill repository / V1" title="From proven transcript to a complete paid clone.">The contract is ordered and explicit: compile, validate without storing, push one immutable semantic version, publish after user approval, search or inspect metadata, then pay to clone every file. Public repository contents are never exposed by search or inspect.</ReferenceHeading>
+          <ReferenceHeading label="03 / Versioned skill repository / V1" title="From proven transcript to a complete paid clone.">For a public skill, plan, create real source/tests/examples and run three independent passing tests locally before paid Compile. Then compile proven work, finalize the bundle, validate without storing, push one immutable semantic version, and publish after explicit approval. Search or inspect exposes preview metadata; clone returns the paid files.</ReferenceHeading>
           <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
             {repositoryLifecycle.map((step) => (
               <article key={step.label} className="min-w-0 bg-carbon/95 p-3 sm:p-5">

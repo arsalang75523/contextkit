@@ -16,18 +16,17 @@ Use `CONTEXTKIT_BASE_URL` only when targeting a self-hosted ContextKit deploymen
 ```bash
 contextkit skill init ./my-skill --name my-skill --version 1.0.0
 cd my-skill
-npm test
 ```
 
-Replace the scaffold with real source, tests, examples, and evidence. Compile the skill through ContextKit, then either put the returned `exp_...` ID in the `skillId` field of `skill.json` or pass it explicitly:
+Follow the [publishing guide](https://contextkit.pro/mcp-guide#publish-a-skill). First replace the scaffold with the actual source, three distinct executable test cases, a runnable example, and the correct runtime/configuration. The scaffold's example test is not evidence of a finished skill. Run your real test command and example and capture the original commands and three independent PASS outputs. Only then, with fee approval, compile the skill through ContextKit. Write the returned `skillMarkdown` to `SKILL.md`, align the compiled name/version in the manifests and rerun tests. Put the returned `exp_...` ID in the `skillId` field of `skill.json` or pass it explicitly:
 
 ```bash
 contextkit skill validate . --skill-id exp_REPLACE_ME
 contextkit skill push . --skill-id exp_REPLACE_ME --publish-token TOKEN
-contextkit skill publish . --skill-id exp_REPLACE_ME --publish-token TOKEN --agent Codex --model GPT-5 --provider OpenAI
+contextkit skill publish . --skill-id exp_REPLACE_ME --publish-token TOKEN
 ```
 
-`validate` does not store files. `push` stores an immutable SHA-256 version. `publish` lists only an eligible executable bundle after explicit approval.
+`validate` does not store files. `push` stores an immutable SHA-256 version. `publish` lists only an eligible executable bundle after explicit approval and reuses the actual LLM model saved at compile time. For an older draft missing its model, the agent may supply `--model` with the real generating LLM name.
 
 ## Discovery and installation
 

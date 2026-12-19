@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, CheckCircle2, KeyRound, Laptop, LockKeyhole, Network, ShieldCheck, Sparkles, Workflow, Wrench } from "lucide-react";
+import { ArrowRight, CheckCircle2, Files, FlaskConical, KeyRound, Laptop, LockKeyhole, Network, PackageCheck, ShieldCheck, Sparkles, Workflow, Wrench } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { CopyMcpButton } from "@/components/copy-mcp-button";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
@@ -78,7 +78,10 @@ contextkit-autocapture doctor`;
 
 const publishingPresentation = {
   prepare: { icon: Wrench, tone: "aqua" },
+  build: { icon: Files, tone: "aqua" },
+  test: { icon: FlaskConical, tone: "aqua" },
   compile: { icon: Sparkles, tone: "mint" },
+  assemble: { icon: PackageCheck, tone: "aqua" },
   validate: { icon: Workflow, tone: "aqua" },
   push: { icon: ShieldCheck, tone: "mint" },
   approve: { icon: LockKeyhole, tone: "amber" },
@@ -339,7 +342,7 @@ export default function McpGuidePage() {
               <FlowStep index="01" icon={<Wrench className="h-4 w-4" />} title="Add remote server" text="Choose Streamable HTTP, never STDIO." />
               <FlowStep index="02" icon={<LockKeyhole className="h-4 w-4" />} title="Sign in with OAuth" text="ContextKit registers the client and uses PKCE." />
               <FlowStep index="03" icon={<CheckCircle2 className="h-4 w-4" />} title="Approve access" text="Tools now spend the same scoped account credits." />
-              <FlowStep index="04" icon={<Sparkles className="h-4 w-4" />} title="Versioned repository" text="Compile, validate, push, approve, inspect, then clone." />
+              <FlowStep index="04" icon={<Sparkles className="h-4 w-4" />} title="Versioned repository" text="Build and test locally, then compile, validate, push, approve and publish." />
             </ol>
 
         <section id="bankr" aria-labelledby="bankr-title" tabIndex={-1} className="ck-surface mt-8 min-w-0 scroll-mt-24 p-4 sm:p-6">
@@ -404,15 +407,25 @@ export default function McpGuidePage() {
                 </div>
               </div>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-ink">Already have a draft or pushed bundle? Resume from the last confirmed <code>skillId</code>, version, and digest. The agent can get this checklist for free with <code>contextkit_get_agent_instructions</code> and follow <code>publishingProgress</code> in its results.</p>
+              <div className="mt-4 rounded-lg border border-amber/25 bg-amber/[0.07] p-3 text-sm leading-6 text-muted-ink sm:p-4">
+                <p className="font-semibold text-white">Complete steps 01-03 before spending on Compile.</p>
+                <p className="mt-1">{skillPublishingGuide.preCompileGate}</p>
+              </div>
               <ol aria-label="Skill publishing checkpoints" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {skillPublishingSteps.map((step, index) => {
                   const { icon: Icon, tone } = publishingPresentation[step.id];
                   return <SellerJourneyStep key={step.id} index={String(index + 1).padStart(2, "0")} step={step} icon={<Icon className="h-4 w-4" />} tone={tone} />;
                 })}
               </ol>
-              <div className="mt-4 rounded-lg border border-line p-3 text-sm leading-6 text-muted-ink sm:p-4">
-                <p><strong className="text-white">Bundle checklist:</strong> {skillPublishingGuide.bundleChecklist}</p>
-                <p className="mt-2">{skillPublishingGuide.billing} The buyer price is {formatPrice(skillPublishingGuide.buyerPriceUsd)}, separate from the seller fee.</p>
+              <div className="mt-4 grid min-w-0 gap-3 lg:grid-cols-2">
+                <div className="min-w-0 overflow-hidden rounded-lg border border-line bg-carbon/82">
+                  <p className="border-b border-line px-4 py-3 text-sm font-semibold text-white">Example workspace structure</p>
+                  <pre className="code-block text-xs" aria-label="Skill workspace structure">{skillPublishingGuide.workspaceLayout}</pre>
+                </div>
+                <div className="min-w-0 rounded-lg border border-line p-3 text-sm leading-6 text-muted-ink sm:p-4">
+                  <p><strong className="text-white">Bundle checklist:</strong> {skillPublishingGuide.bundleChecklist}</p>
+                  <p className="mt-2">{skillPublishingGuide.billing} The buyer price is {formatPrice(skillPublishingGuide.buyerPriceUsd)}, separate from the seller fee.</p>
+                </div>
               </div>
             </section>
 
@@ -420,7 +433,7 @@ export default function McpGuidePage() {
               <article id="skill-agent-prompt" tabIndex={-1} className="min-w-0 scroll-mt-24 bg-carbon/90">
                 <div className="flex flex-col gap-3 border-b border-aqua/15 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <div>
-                    <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-aqua">After a successful task</p>
+                    <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-aqua">From plan to publication</p>
                     <h3 className="mt-1.5 text-lg font-semibold text-white">Paste this prompt into your agent.</h3>
                   </div>
                   <span className="w-fit rounded-full border border-aqua/20 bg-aqua/[0.06] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.13em] text-aqua">Stops before publish</span>
@@ -484,9 +497,9 @@ export default function McpGuidePage() {
         </section>
 
         <section id="repository-lifecycle" tabIndex={-1} className="mt-12 scroll-mt-4 sm:mt-16">
-          <SectionHeading number="05" eyebrow="Repository lifecycle" title="MCP can move a tested skill from transcript to full source clone." text="The agent reads files from its current workspace, but ContextKit enforces the repository contract server-side. No tool can skip validation or publish without approval." />
+          <SectionHeading number="05" eyebrow="Repository lifecycle" title="MCP can move a tested skill from transcript to full source clone." text="These remote calls start only after the agent creates the actual local implementation, tests and example and captures three independent PASS results. ContextKit enforces the repository contract server-side. No tool can publish without approval." />
           <div className="mt-8 grid gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line md:grid-cols-2 xl:grid-cols-3">
-            <McpRepositoryStep index="01" tool="contextkit_skill_compile" title="Prove the method" text="Create a private evidence-backed draft from completed work." />
+            <McpRepositoryStep index="01" tool="contextkit_skill_compile" title="Compile the proven method" text="After local build and tests pass and the fee is approved, create a private draft with original execution evidence and the actual generating LLM model. Finalize the bundle with the returned SKILL.md." />
             <McpRepositoryStep index="02" tool="contextkit_skill_validate_bundle" title="Validate files" text="Dry-run safe paths, secrets, identity, file contract, and 320KB decoded limit." />
             <McpRepositoryStep index="03" tool="contextkit_skill_push" title="Store one version" text="Persist the SHA-256-addressed bundle. Published semver cannot be overwritten." />
             <McpRepositoryStep index="04" tool="contextkit_skill_repository_publish" title="Approve listing" text="Require executable files, public evidence policy, and explicit userApproved=true." />
@@ -615,7 +628,7 @@ function SellerJourneyStep({ index, step, icon, tone }: {
       <div className={`mt-3 h-px ${colors.line}`} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] ${colors.badge}`}>{step.feeUsd ? formatPrice(step.feeUsd) : "No charge"}</span>
-        <code className={`min-w-0 font-mono text-[10px] ${colors.tool}`}>{step.tool ?? "Manual checkpoint"}</code>
+        <code className={`min-w-0 font-mono text-[10px] ${colors.tool}`}>{step.tool ?? (step.id === "approve" ? "Manual checkpoint" : "Local workspace")}</code>
       </div>
       <h4 className="mt-3 text-base font-semibold leading-5 text-white">{step.title}</h4>
       <p className="mt-1.5 text-sm leading-6 text-muted-ink">{step.action}</p>

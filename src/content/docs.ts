@@ -155,7 +155,7 @@ export const bankrEndpoints = [
     path: "contextkit-skill-compile",
     price: formatPrice(skillCompilePriceUsd),
     modes: ["skill-compile"],
-    description: "Compile completed agent work and source-grounded PASS evidence into a private, reusable Skill draft."
+    description: "Compile completed agent work and source-grounded PASS evidence into a private Skill draft. For marketplace publishing, build the real source and execute three independent tests before paying."
   },
   {
     slug: "contextkit-experience-write" as const,

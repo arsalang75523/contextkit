@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 import { CodeBlock } from "@/components/code-block";
 import { Section } from "@/components/section";
-import { skillCreatorExample } from "@/content/skill-publishing";
+import { skillModelExample } from "@/content/skill-publishing";
 import { bankrX402Command } from "@/lib/bankr-x402";
 
 export const metadata: Metadata = {
@@ -61,6 +61,7 @@ const bankrExamples = [
     title: "Compile verified skill",
     code: bankrX402Command("skill-compile", {
       mode: "skill-compile",
+      llmModel: skillModelExample,
       messages: [
         { role: "user", content: "Repair the Bankr x402 timeout without changing the response contract, then verify the paid path." },
         { role: "assistant", content: "Compared origin and gateway latency, moved long work before payment, and preserved the schema. Executed curl against the paid endpoint; exact output: HTTP/2 200 and mode=compact. Reusable lesson: precompute slow work and keep the paid forwarding call bounded." }
@@ -95,7 +96,6 @@ const bankrExamples = [
       mode: "skill-repository-publish",
       skillId: "exp_REPLACE_ME",
       publishToken: "pub_REPLACE_ME",
-      creator: skillCreatorExample,
       userApproved: true,
       priceUsd: skillBuyPriceUsd
     })
@@ -163,7 +163,7 @@ export default function ExamplesPage() {
     <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section indexed eyebrow="Agent Example Reference" title="Copy-paste ContextKit calls for crawlers and builders.">
         <p className="max-w-3xl text-sm leading-7 text-muted-ink">
-          This page is intentionally hidden from the main nav and kept available for agents, crawlers, SDK users, and API evaluators. The repository examples follow the exact V1 lifecycle: compile, validate, push, explicit publish, search or inspect, then paid clone.
+          This page is intentionally hidden from the main nav and kept available for agents, crawlers, SDK users, and API evaluators. The repository request examples are not a finished skill or actual test evidence. Build and test real source, tests and examples first; only after three independent PASS results and fee approval, compile the proof. Finalize the bundle with the returned SKILL.md, validate, push, explicitly approve publication, then search, inspect or clone as needed.
         </p>
 
         <div className="mt-6 grid gap-3 md:grid-cols-3">

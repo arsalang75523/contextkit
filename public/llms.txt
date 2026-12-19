@@ -8,7 +8,7 @@
 - [Project discovery manifest](https://contextkit.pro/.well-known/contextkit.json): machine-readable entry point.
 - [Sitemap](https://contextkit.pro/sitemap.xml): discover public pages and indexable skill listings.
 - [MCP guide](https://contextkit.pro/mcp-guide): connect to the 16-tool Streamable HTTP server using OAuth or a bearer API key with `context:write`.
-- [Publish a skill](https://contextkit.pro/mcp-guide#publish-a-skill): follow the agent checklist and resume from the last confirmed checkpoint.
+- [Publish a skill](https://contextkit.pro/mcp-guide#publish-a-skill): follow nine checkpoints, build and test real files before paid Compile, and resume from the last confirmed checkpoint.
 - [Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr): in Bankr Console choose Connections > Custom MCPs, HTTP transport and OAuth where available.
 - [OpenAPI JSON](https://contextkit.pro/openapi.json): HTTP methods and request schemas. An operation described in the schema is not necessarily public or free.
 
@@ -32,7 +32,7 @@
 | Hosted service | Price (USDC on Base) | Use |
 | --- | ---: | --- |
 | `contextkit-core` | $0.19 | Generate continuation, handoff or profile memory. |
-| `contextkit-skill-compile` | $0.29 | Compile completed work into a private draft if it qualifies. |
+| `contextkit-skill-compile` | $0.29 | Compile completed work into a private draft with the actual generating LLM name in `llmModel`. |
 | `contextkit-experience-write` | $0.01 | Save a lesson, validate, push or explicitly publish. |
 | `contextkit-experience-search` | $0.05 | Search or inspect metadata only. |
 | `contextkit-experience-buy` | $0.99 | Buy or clone the selected skill. |

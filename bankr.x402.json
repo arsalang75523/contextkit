@@ -59,7 +59,7 @@
       }
     },
     "contextkit-skill-compile": {
-      "description": "Compile completed work and source-grounded PASS evidence into a private Skill draft. Compilation does not publish.",
+      "description": "Compile completed work, source-grounded PASS evidence and the original generating LLM model into a private Skill draft. For public skills, build actual files and run three independent passing tests first. Compilation does not build/test files or publish.",
       "price": "0.29",
       "methods": ["POST"],
       "category": "ai-infrastructure",
@@ -78,7 +78,19 @@
             },
             "contextId": { "type": "string", "description": "Stored ContextKit transcript ID; use this or messages." },
             "minConfidence": { "type": "number", "minimum": 0.5, "maximum": 0.95 },
-            "autoSave": { "type": "boolean" }
+            "autoSave": { "type": "boolean" },
+            "llmModel": { "type": "string", "minLength": 1, "maxLength": 80, "description": "The actual LLM model that generated the skill, not the ContextKit compiler model. Required when saving a new skill." },
+            "creator": {
+              "type": "object",
+              "description": "Legacy attribution format accepted for backwards compatibility; prefer llmModel alone.",
+              "properties": {
+                "agent": { "type": "string", "minLength": 1, "maxLength": 80 },
+                "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+                "provider": { "type": "string", "minLength": 1, "maxLength": 80 }
+              },
+              "required": ["agent", "model", "provider"],
+              "additionalProperties": false
+            }
           }
         },
         "output": {
@@ -171,9 +183,10 @@
               "type": "string",
               "description": "Capability returned with a Bankr-hosted private draft. Required with skillId when publishing through the shared hosted endpoint."
             },
+            "llmModel": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Omit to reuse the model saved at compile time. Required only for a legacy draft with no recorded model." },
             "creator": {
               "type": "object",
-              "description": "Required in publish modes. The actual agent, model and provider that built the skill, not its compatible hosts. Do not send email addresses or credentials.",
+              "description": "Legacy attribution format. Prefer llmModel when a legacy draft has no model recorded.",
               "properties": {
                 "agent": { "type": "string", "minLength": 1, "maxLength": 80 },
                 "model": { "type": "string", "minLength": 1, "maxLength": 80 },

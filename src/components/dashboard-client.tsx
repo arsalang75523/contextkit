@@ -19,6 +19,7 @@ import { WorkspaceCreditHistory, WorkspaceCreditSummary } from "@/components/wor
 import { WalletCreditCheckout, type CreditInvoicePayload, type PrepareCreditInvoice } from "@/components/wallet-credit-checkout";
 import { WalletProvider } from "@/components/wallet-provider";
 import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
+import { knownSkillModel } from "@/lib/skill-attribution";
 
 type View = DashboardViewName;
 type ApiData = DashboardData;
@@ -713,6 +714,7 @@ function ListingControl({
   const visibility = String(listing.visibility ?? "private");
   const archived = visibility === "archived";
   const publicListing = visibility === "public";
+  const llmModel = knownSkillModel({ llmModel: listing.llmModel, creator: listing.creator });
 
   async function updateLifecycle(action: "delist" | "relist" | "archive") {
     const confirmation = action === "archive"
@@ -758,6 +760,7 @@ function ListingControl({
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-ink">v{String(listing.version)} · {String(listing.reviewCount ?? 0)} reviews · validation {String(listing.validationScore ?? 0)}/100</p>
+          {llmModel ? <p className="mt-1 text-xs text-muted-ink">LLM model: <strong className="font-semibold text-mint">{llmModel}</strong> (agent-reported)</p> : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -767,7 +770,7 @@ function ListingControl({
             <span className="font-mono text-mint">${Number(listing.earnedUsd ?? 0).toFixed(3)}</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {!archived ? (
+            {!archived && (publicListing || listing.canRelist === true) ? (
               <button
                 type="button"
                 disabled={pendingAction !== null}

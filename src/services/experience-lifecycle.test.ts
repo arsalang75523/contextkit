@@ -223,6 +223,7 @@ test("Marketplace shows only publisher-approved verified Gmail, never in public 
   }, env);
   const pageOptions = { includePublisherEmail: true };
   assert.equal((await service.publicListing(id, pageOptions))?.creator, undefined, "older listings do not infer creator from compatibility");
+  assert.equal((await service.publicListing(id, pageOptions))?.llmModel, undefined);
   assert.equal((await service.publicListing(id, pageOptions))?.seller.publicEmail, undefined);
   assert.doesNotMatch(JSON.stringify((await service.publicListing(id, pageOptions))?.seller), /@gmail\.com/);
   assert.equal((await updateConsent(true, { origin: "https://example.invalid" })).status, 403);
@@ -249,6 +250,17 @@ test("Marketplace shows only publisher-approved verified Gmail, never in public 
   for (const account of [nonGmail, unverified]) {
     await assert.rejects(accounts.updateProfile(account.id, { showMarketplaceEmail: true }), /marketplace_gmail_not_verified/);
   }
+});
+
+test("an explicitly recorded legacy creator model is retained without inventing one", async () => {
+  const kv = memoryNamespace();
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv });
+  const record = await seedPublishedSkill(kv, { id: "exp_" + "4".repeat(24), ownerId: "fixture-model-owner", name: "legacy-model-fixture" });
+  assert.equal((await service.publicListing(record.id))?.llmModel, undefined);
+  const creator = { agent: "Fixture Agent", model: "Actual Prior LLM", provider: "Fixture Provider" };
+  await kv.put(`experience:${record.id}`, JSON.stringify({ ...record, creator }));
+  assert.equal((await service.publicListing(record.id))?.llmModel, creator.model);
+  assert.equal((await service.marketplace({ query: creator.model })).results[0]?.llmModel, creator.model);
 });
 
 test("blocks self-purchases and duplicate purchases", async () => {
@@ -510,6 +522,18 @@ test("an unreviewed private repository cannot become public through publish or r
   await assert.rejects(service.publish({ ...input, title: record.title }, { ownerId: record.ownerId }), /skill_review_immutable_publish/);
   await assert.rejects(service.updateListing(record.id, record.ownerId, "relist"), /skill_review_first_publish_required/);
   assert.equal(await kv.get(`experience-public:${record.id}`, "json"), null);
+});
+
+test("relist cannot bypass first-publish creator attribution when review is disabled", async () => {
+  const kv = memoryNamespace();
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, CONTEXTKIT_SKILL_REVIEW_REQUIRED: "false" });
+  const record = await seedPublishedSkill(kv, { id: "exp_" + "d".repeat(24), ownerId: "fixture-creator-owner", name: "fixture-private-creator" });
+  await kv.put(`experience:${record.id}`, JSON.stringify({ ...record, visibility: "private", publishedAt: undefined,
+    repository: { name: record.skill?.name, version: "1.0.0", validation: { publishEligible: true } } }));
+  await kv.delete(`experience-public:${record.id}`);
+  assert.equal((await service.sellerDashboard(record.ownerId)).listings[0]?.canRelist, false);
+  await assert.rejects(service.updateListing(record.id, record.ownerId, "relist"), /skill_first_publish_required/);
+  assert.equal(await service.publicListing(record.id), null);
 });
 
 test("delisting removes public discovery while preserving permanent buyer access", async () => {

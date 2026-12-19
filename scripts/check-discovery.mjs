@@ -29,6 +29,11 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   assert.equal(publishing.href, "https://contextkit.pro/mcp-guide#publish-a-skill");
   assert.ok(mcpGuide.includes('id="publish-a-skill"') && mcpGuide.includes('href="#publish-a-skill"'), "Missing skill publishing checklist or navigation");
   assert.ok(mcpGuide.includes('id="skill-agent-prompt"') && mcpGuide.includes('aria-label="Copy prompt"'), "Missing copyable skill publishing prompt");
+  assert.ok(mcpGuide.includes("Do not call Compile before the real source files") && mcpGuide.includes("Example workspace structure"), "Missing local build and test gate");
+  const buildStep = mcpGuide.indexOf("Create the real files");
+  const testStep = mcpGuide.indexOf("Run tests and capture proof");
+  const compileStep = mcpGuide.indexOf("Save a private draft");
+  assert.ok(buildStep >= 0 && buildStep < testStep && testStep < compileStep, "Build and test must precede Compile");
   console.log("PASS skill publishing checklist and copyable prompt");
 
   const policy = await (await get("/robots.txt")).text();
@@ -61,6 +66,9 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
 
   const spec = await (await get("/openapi.json")).json();
   assert.ok(spec.paths?.["/api/public/marketplace"]?.get);
+  const compileModel = spec.paths?.["/api/skills/compile"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties?.llmModel;
+  const publishSchema = spec.paths?.["/api/skills/publish"]?.post?.requestBody?.content?.["application/json"]?.schema;
+  assert.ok(compileModel?.type === "string" && publishSchema?.properties?.llmModel && !publishSchema.required?.includes("llmModel"), "The LLM model is collected at compile and reused at publish");
   const results = await (await get("/api/public/marketplace?q=handoff&limit=1")).json();
   assert.ok(Array.isArray(results.results) && results.count === results.results.length);
   console.log("PASS anonymous marketplace search and OpenAPI contract");

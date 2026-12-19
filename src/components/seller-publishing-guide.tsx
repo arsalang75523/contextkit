@@ -10,7 +10,7 @@ export function SellerPublishingGuide() {
       <div>
         <p className="ck-kicker text-mint">Seller quickstart</p>
         <h2 id="seller-publishing-heading" className="mt-1 text-xl font-semibold text-white">Publish a skill with your agent</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-ink">Copy the prompt and paste it into the agent chat where you ran the task. It works for a new skill or an existing draft.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-ink">Copy the prompt into your workspace agent to start a new skill or resume an existing draft. The agent builds and tests the actual files before paid Compile, then advances only when each checkpoint passes.</p>
         <ol aria-label="Publishing steps" className="mt-4 grid gap-x-3 gap-y-2 text-xs text-muted-ink sm:grid-cols-2">
           {skillPublishingSteps.map(({ id, title }, index) => (
             <li key={id} className="flex items-center gap-2">

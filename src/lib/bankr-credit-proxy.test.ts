@@ -311,9 +311,10 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
     return new Response(null, { status: 402, headers: { "Payment-Required": Buffer.from(JSON.stringify(quote)).toString("base64") } });
   });
 
+  const llmModel = "Actual Builder Model";
   const post = () => app.request("/api/skills/compile", {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ autoSave: true, messages: [
+    body: JSON.stringify({ autoSave: true, llmModel, messages: [
       { role: "user", content: "Plan the next task." }, { role: "assistant", content: "No work has been executed." }
     ] })
   }, env);
@@ -345,19 +346,20 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   const transportRequestId = "req_0000000000000000000000aa";
   const handle = app.fetch;
   t.mock.method(app, "fetch", (request: Request) => handle(request, env));
-  const evidenceInput = { autoSave: true, messages: [
+  const evidenceInput = { autoSave: true, llmModel, messages: [
     { role: "user", content: "Normalize export headers without changing the original CSV data." },
     { role: "assistant", content: "I normalized column names in a copy and compared row counts to the original." },
     { role: "tool", content: "CSV comparison passed: all 37 input rows matched." }
   ] };
-  const compile = async (requestId: string) => {
+  const compile = async (requestId: string, legacyCapture = false) => {
     const mcp = createContextKitMcpServer({ apiKey: key, transportRequestId: requestId });
     const client = new Client({ name: "offline-compile", version: "1" });
     const [c, s] = InMemoryTransport.createLinkedPair();
     await mcp.connect(s);
     await client.connect(c);
     t.after(async () => { await client.close(); await mcp.close(); });
-    const res = await client.callTool({ name: "contextkit_skill_compile", arguments: evidenceInput });
+    const args = legacyCapture ? { ...evidenceInput, llmModel: undefined, metadata: { captureSource: "codex-stop-hook", fingerprint: "a".repeat(64) } } : evidenceInput;
+    const res = await client.callTool({ name: "contextkit_skill_compile", arguments: args });
     const [part] = res.content as Array<{ type: string; text?: string }>;
     assert.ok(part?.type === "text" && typeof part.text === "string");
     return { isError: res.isError, body: JSON.parse(part.text) };
@@ -402,8 +404,10 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.equal(success.body.shouldSave, true);
   assert.equal(success.body.creditChargedUsd, 0.29);
   assert.equal(success.body.experience.visibility, "private");
-  const saved = await kv.get<{ ownerId: string }>(`experience:${success.body.experience.id}`, "json");
+  assert.equal(success.body.experience.llmModel, llmModel);
+  const saved = await kv.get<{ ownerId: string; llmModel?: string }>(`experience:${success.body.experience.id}`, "json");
   assert.equal(saved?.ownerId, ownerId);
+  assert.equal(saved?.llmModel, llmModel);
   assert.deepEqual([challenges, signedInvocations, callbacks, truncations, answers.length], [4, 4, 4, 0, 0]);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1);
   assert.equal(await credits.balance(ownerId), 0.71);
@@ -432,6 +436,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.ok(!recovered.isError);
   assert.equal(recovered.body.shouldSave, true);
   assert.equal(recovered.body.experience.visibility, "private");
+  assert.equal(recovered.body.experience.llmModel, llmModel, "compiler fallback must not change the generating model");
   assert.notEqual(recovered.body.experience.id, success.body.experience.id);
   assert.deepEqual(stalledPathModels.slice(2), ["compiler", "fallback"]);
   assert.deepEqual([challenges, signedInvocations, callbacks, answers.length], [6, 6, 6, 0]);
@@ -441,7 +446,7 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
 
   stall = "none";
   answers.push('{"save":false,"confidence":0.1,"reason":"No verified work."}');
-  const declined = await compile("req_0000000000000000000000ad");
+  const declined = await compile("req_0000000000000000000000ad", true);
   assert.ok(!declined.isError);
   assert.equal(declined.body.shouldSave, false);
   assert.equal(declined.body.publishingProgress.stage, "prepare");
@@ -455,6 +460,15 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ ...evidenceInput, autoSave })
   }, env);
+  answers.push('{"save":false,"confidence":0.1,"reason":"No verified work."}');
+  const legacy = await app.request("/api/experience/consider", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...evidenceInput, llmModel: undefined })
+  }, env);
+  assert.equal(legacy.status, 200);
+  assert.equal((await legacy.json() as { shouldSave: boolean }).shouldSave, false);
+  assert.equal(legacy.headers.get("X-ContextKit-Credit-Charged"), "0");
+  assert.equal(await credits.balance(ownerId), 0.42);
   replacementCallback = Response.json({ shouldSave: true, experience: { title: "Not persisted" } });
   const unsaved = await postEvidence("/api/experience/consider", true);
   assert.equal(unsaved.status, 200);

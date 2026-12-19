@@ -5,8 +5,8 @@ import { app } from "@/app-api";
 import { createId } from "@/utils/id";
 import { mcpUpstreamFailure } from "@/lib/mcp-upstream-error";
 import { log } from "@/lib/logger";
-import { skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
-import { skillCreatorSchema } from "@/lib/skill-attribution";
+import { skillPreCompileGate, skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
+import { declaredSkillModel, isPrivateAutoCapture, skillModelInputHint, skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
 
 const messageInput = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -51,7 +51,7 @@ const MCP_AGENT_INSTRUCTIONS_URI = "contextkit://instructions";
 const publishingPaths = new Set(["/skills/compile", "/skills/validate", "/skills/push", "/skills/publish"]);
 
 const MCP_AGENT_INSTRUCTIONS = {
-  policyVersion: "mcp-v2.6-guided-skill-publication",
+  policyVersion: "mcp-v2.7-build-before-compile",
   purpose: "Convert completed, reusable work from any legitimate domain into tested skills, attach complete immutable source bundles, and publish only executable verified repository versions with explicit user approval.",
   startup: [
     `Read ${MCP_AGENT_INSTRUCTIONS_URI} or call contextkit_get_agent_instructions when connecting to ContextKit MCP.`,
@@ -66,22 +66,24 @@ const MCP_AGENT_INSTRUCTIONS = {
       "important agent actions and method",
       "final result or outcome",
       "constraints, decisions, errors, and fixes",
-      "reusable lesson for future agents"
+      "reusable lesson for future agents",
+      "llmModel: the actual LLM model that generated the skill; private background captures may omit it when not exposed by their host"
     ],
     savePolicy: "Write a private draft only for non-trivial reusable work with cross-project value, a complete operational workflow, and at least one executed test backed by verbatim hard evidence. Bankr or crypto relevance is optional. Plain claims, placeholders, generic notes, plans, and project diaries are rejected.",
     rejectPolicy: "Reject project diaries, local paths, repo-specific instructions, generic chat, incomplete attempts, unsupported claims, secrets, OTPs, API keys, passwords, bearer tokens, private wallet data, or personal data.",
-    publicEligibility: "Public skills require an explicit reuse license, valid lowercase discovery category, quality score >= 75, three source-grounded passing tests, and a validated executable repository bundle. Bundles require SKILL.md, skill.json, LICENSE, package/lock, config schema, src, tests, and examples; assertions are not evidence."
+    publicEligibility: "Public skills require an explicit reuse license, valid lowercase discovery category, quality score >= 75, three source-grounded passing tests, and a validated executable repository bundle. Bundles require SKILL.md, skill.json, LICENSE, package/lock, config schema, src, tests, and examples; assertions are not evidence. " + skillPreCompileGate
   },
   publish: {
     tool: "contextkit_skill_repository_publish",
     requiresExplicitUserApproval: true,
     defaultVisibility: "private",
-    instruction: "Follow skillPublishingGuide and each result's publishingProgress. Only ask for publication approval after both validations pass and any required review has approved the pushed digest."
+    instruction: "Supply your actual LLM model name as llmModel at compile time and retain experience.llmModel in the draft. It is reused automatically at publish. Ask for publication approval after both validations pass and any required review has approved the pushed digest."
   },
   skillPublishingGuide,
   recommendedAgentBehavior: [
     "Do not ask the user to paste this policy each time.",
-    "Call contextkit_skill_compile proactively after useful completed work in any domain.",
+    "For intentional marketplace publishing, follow skillPublishingGuide in order. Do not automatically compile while structuring files, implementing, or collecting test evidence. Stop at any blocked checkpoint.",
+    "Private background auto-capture is a separate flow for useful completed work in any domain; it is not a substitute for the public build and test checkpoints.",
     "Keep drafts private by default.",
     "Ask before public publishing.",
     "Search verified skills before repeating similar work.",
@@ -143,7 +145,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_get_agent_instructions",
     {
       title: "Get ContextKit agent instructions",
-      description: `Free operating policy and the six-step skill publishing guide. Call this or read ${MCP_AGENT_INSTRUCTIONS_URI} before building or resuming a skill. Follow publishingProgress returned by each step.`
+      description: `Free operating policy and ${skillPublishingGuide.steps.length}-step skill publishing guide. Call this or read ${MCP_AGENT_INSTRUCTIONS_URI} before building or resuming a skill. Complete the local build and tests before Compile, and follow publishingProgress returned by the remote steps.`
     },
     async () => toolResult(MCP_AGENT_INSTRUCTIONS)
   );
@@ -152,19 +154,25 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_compile",
     {
       title: "Compile completed work into a verified skill draft",
-      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Account credits are refunded when an attempted save produces no draft. Include raw successful terminal/test/tool results in messages. For Node TAP, include the command and complete report in the same tool message. Public eligibility needs three distinct grounded PASS results. Before seeking approval to publish, validate and push the complete bundle.`,
-      inputSchema: {
-        ...conversationInput,
-        minConfidence: z.number().min(0.5).max(0.95).default(0.72),
-        autoSave: z.boolean().default(true),
-        version: z.string().max(60).regex(/^\d+\.\d+\.\d+$/).optional(),
-        metadata: captureMetadataInput
-      }
+      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Account credits are refunded when an attempted save produces no draft. For marketplace publishing: ${skillPreCompileGate} Follow the guide and ask before spending. ${skillModelInputHint} The LLM model is stored on the draft and reused at publication. Only legacy private auto-capture or unsaved previews may omit it. Private drafts need at least one grounded PASS; public eligibility needs three distinct grounded PASS results. Include raw successful terminal/test/tool results. For Node TAP, include the command and complete report in the same tool message. After Compile, finalize, validate and push the complete tested bundle before seeking publication approval.`,
+      inputSchema: z3.object({
+        messages: z3.array(z3.object({ role: z3.enum(["system", "user", "assistant", "tool"]), content: z3.string().min(1).max(50_000) })).min(1).max(200).optional(),
+        contextId: z3.string().regex(/^ctx_[a-f0-9]{24}$/).optional(),
+        minConfidence: z3.number().min(0.5).max(0.95).default(0.72),
+        autoSave: z3.boolean().default(true),
+        version: z3.string().max(60).regex(/^\d+\.\d+\.\d+$/).optional(),
+        llmModel: skillLlmModelSchema.optional().describe("The LLM that generated this skill. Required for a new saved skill, except legacy private background capture or an unsaved preview."),
+        creator: skillCreatorSchema.strict().optional().describe("Legacy attribution format. Prefer llmModel alone."),
+        metadata: z3.record(z3.string(), z3.unknown()).optional()
+      })
     },
-    async ({ messages, contextId, minConfidence, autoSave, version, metadata }) => {
+    async ({ messages, contextId, minConfidence, autoSave, version, llmModel, creator, metadata }) => {
       const invalid = validateConversation({ messages, contextId });
       if (invalid) return toolError(invalid);
-      return callContextKit(options, "/skills/compile", { messages, contextId, minConfidence, autoSave, version, metadata });
+      let model: string | undefined;
+      try { model = declaredSkillModel({ llmModel, creator }); } catch { return toolError(skillModelInputHint); }
+      if (autoSave && !model && !isPrivateAutoCapture(metadata)) return toolError(skillModelInputHint + " Include llmModel before saving the skill. No credits were charged.");
+      return callContextKit(options, "/skills/compile", { messages, contextId, minConfidence, autoSave, version, llmModel: model, creator, metadata });
     }
   );
 
@@ -202,16 +210,17 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_repository_publish",
     {
       title: "Publish an executable skill repository",
-      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price and public creator attribution. Supply the actual agent, model, and provider that built the skill. Ask the user if any detail is unknown; do not guess from the client name or send a publisher email. For an update, pass the new draft ID as skillId and the existing stableSkillId as versionOf. Prior buyers get the update at no charge.`,
+      description: `Publish only after repository validation, Public Skill Review where enabled, and explicit approval of the ${formatPrice(skillBuyPriceUsd)} buyer price and public LLM model. The model saved at compile time is reused automatically; provide llmModel only if the legacy draft has none. For an update, pass the new draft ID as skillId and the existing stableSkillId as versionOf. Prior buyers get the update at no charge.`,
       inputSchema: z3.object({
         skillId: z3.string().regex(/^exp_[a-f0-9]{24}$/),
         versionOf: z3.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
         priceUsd: z3.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
-        creator: skillCreatorSchema.strict(),
+        llmModel: skillLlmModelSchema.optional().describe("Omit to reuse the LLM model stored at compilation."),
+        creator: skillCreatorSchema.strict().optional().describe("Legacy attribution format. Prefer llmModel alone."),
         userApproved: z3.literal(true)
       })
     },
-    async ({ skillId, priceUsd, versionOf, creator }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, versionOf, creator, userApproved: true, mode: "skill-repository-publish" })
+    async ({ skillId, priceUsd, versionOf, llmModel, creator }) => callContextKit(options, "/skills/publish", { skillId, priceUsd, versionOf, llmModel, creator, userApproved: true, mode: "skill-repository-publish" })
   );
 
   server.registerTool(

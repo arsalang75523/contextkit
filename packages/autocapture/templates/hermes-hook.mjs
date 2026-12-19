@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { captureExperience, eventToMessages, redactSensitive } from "./contextkit-autocapture-core.mjs";
+import { captureExperience, llmModelFromRuntime, eventToMessages, redactSensitive } from "./contextkit-autocapture-core.mjs";
 
 try {
   const payload = JSON.parse(await readStdin() || "{}");
@@ -14,6 +14,7 @@ try {
     messages,
     source: "hermes-post-llm-call",
     agent: "hermes",
+    llmModel: llmModelFromRuntime(payload, extra),
     sessionId: payload.session_id,
     workspace: payload.cwd
   });

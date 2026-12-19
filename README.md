@@ -48,10 +48,10 @@ It turns long conversations, project notes, and operational history into compact
 
 ContextKit does not sell raw chat history or project-specific notes. MCP V2 compiles completed agent work into portable skills with declared inputs, executable steps, verification, failure handling, rollback, compatibility metadata, source evidence, and evidence-backed tests.
 
-The V1 lifecycle is strict:
+The [nine-step seller guide](https://contextkit.pro/mcp-guide#publish-a-skill) starts before the paid tools. Plan the skill and file layout, create the actual implementation, tests and runnable example, and execute at least three independent tests with original command output. Never call paid Compile on a scaffold or untested skill. After those local gates pass, the V1 remote lifecycle is strict:
 
-1. `contextkit_skill_compile` creates a private draft from completed work.
-2. `contextkit_skill_validate_bundle` dry-runs the repository contract without storing files.
+1. `contextkit_skill_compile` creates a private draft from completed work and passing evidence. The building agent supplies `llmModel`, the actual LLM name that generated the skill. That model is reused automatically at publish. Finalize the real repository with the returned SKILL.md and matching name/version; rerun tests against the final files.
+2. `contextkit_skill_validate_bundle` dry-runs the repository contract without storing files. Keep the successful digest and fix file-only findings locally without recompiling.
 3. `contextkit_skill_push` stores one immutable semantic version with per-file SHA-256 checksums and a deterministic digest.
 4. `contextkit_skill_repository_publish` lists only eligible executable repositories after explicit user approval.
 5. `contextkit_skill_search` and `contextkit_skill_inspect` expose verified previews and manifests without paid file contents.
@@ -133,7 +133,7 @@ export CONTEXTKIT_API_KEY="ck_live_replace_me"
 contextkit skill init ./my-skill --name my-skill --version 1.0.0
 contextkit skill validate ./my-skill --skill-id exp_REPLACE_ME
 contextkit skill push ./my-skill --skill-id exp_REPLACE_ME
-contextkit skill publish ./my-skill --agent Codex --model GPT-5 --provider OpenAI
+contextkit skill publish ./my-skill
 contextkit skill search "x402 timeout"
 contextkit skill clone exp_REPLACE_ME ./installed-skill
 ```
@@ -282,7 +282,7 @@ Compile completed work into a private skill draft:
 ```bash
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-skill-compile \
   -X POST \
-  -d '{"mode":"skill-compile","messages":[{"role":"user","content":"Fix the Bankr x402 timeout without changing the response contract."},{"role":"assistant","content":"Compared origin and gateway latency, precomputed the long request, and verified HTTP 200."}]}'
+  -d '{"mode":"skill-compile","llmModel":"GPT-5","messages":[{"role":"user","content":"Fix the Bankr x402 timeout without changing the response contract."},{"role":"assistant","content":"Compared origin and gateway latency, precomputed the long request, and verified HTTP 200."}]}'
 ```
 
 Build a JSON payload containing the returned `skillId` and `publishToken`, matching `repository`/`version`, and the full `files` array. Validate without storage, then push the immutable version:
@@ -301,7 +301,7 @@ The root files are `SKILL.md`, `skill.json`, and `LICENSE`. Executable public bu
 ```bash
 bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
   -X POST \
-  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","creator":{"agent":"Codex","model":"GPT-5","provider":"OpenAI"},"userApproved":true,"priceUsd":0.99}'
+  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","userApproved":true,"priceUsd":0.99}'
 ```
 
 Search and paid-clone verified repositories. New public skills are available through the same search endpoint without a Bankr redeploy. Bankr reviews the endpoint itself for [public Discovery](https://help.bankr.bot/article/x402-endpoint-not-in-marketplace); ContextKit does not publish a separate Bankr card per skill or control the review. Until listed, share the direct URLs below, or use the [public catalog](https://contextkit.pro/api/public/marketplace) to browse without paying.

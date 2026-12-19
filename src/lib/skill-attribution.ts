@@ -17,3 +17,32 @@ export function knownSkillCreator(value: unknown): SkillCreator | undefined {
   const parsed = skillCreatorSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
+
+export const skillLlmModelSchema = attributionLabel.describe("The actual LLM model that generated the skill, reported by the building agent. Not the ContextKit compiler model.");
+
+export type SkillModelInput = { llmModel?: unknown; creator?: unknown };
+
+export function knownLlmModel(value: unknown): string | undefined {
+  const parsed = skillLlmModelSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function knownSkillModel(input?: SkillModelInput | null) {
+  return knownLlmModel(input?.llmModel) ?? knownSkillCreator(input?.creator)?.model;
+}
+
+export function declaredSkillModel(input: SkillModelInput) {
+  const model = knownLlmModel(input.llmModel);
+  const legacy = knownSkillCreator(input.creator);
+  if (input.llmModel !== undefined && !model) throw new Error("skill_model_required");
+  if (input.creator !== undefined && !legacy) throw new Error("skill_creator_required");
+  if (model && legacy && model !== legacy.model) throw new Error("skill_model_conflict");
+  return model ?? legacy?.model;
+}
+
+export const skillModelInputHint = "Report the actual LLM model name in llmModel from the session that generated the skill. Do not use the ContextKit compiler model, an agent name, or a guessed value.";
+
+export function isPrivateAutoCapture(metadata?: Record<string, unknown>) {
+  return typeof metadata?.captureSource === "string" && !!metadata.captureSource.trim() &&
+    typeof metadata.fingerprint === "string" && /^[a-f0-9]{64}$/.test(metadata.fingerprint);
+}

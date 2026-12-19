@@ -54,6 +54,7 @@ Keep the returned `contextId` private. Use it **instead of** `messages` in a pai
 
 - For [MCP](https://contextkit.pro/mcp-guide), connect with OAuth or a scoped key, initialize, then use `tools/list`. Reading the operating instructions is free; the summarize tool is paid.
 - For [Bankr x402](https://contextkit.pro/x402.md), core generation uses `contextkit-core`; compiling an evidence-backed private draft uses `contextkit-skill-compile`, not the write service.
+- For public skill creation, use the [publishing guide](https://contextkit.pro/mcp-guide#publish-a-skill). Build real files and execute three distinct passing tests before calling paid Compile; no sample request or template result is evidence.
 - For an existing confirmed account purchase, send its `skillId` to `POST /api/skills/access` with the account's bearer key, rather than paying for clone again.
 
 [Agent onboarding](https://contextkit.pro/docs.md) | [HTTP reference](https://contextkit.pro/api-reference.md) | [OpenAPI](https://contextkit.pro/openapi.json)

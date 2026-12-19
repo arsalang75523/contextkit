@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { skillBuyPriceUsd, usdcQuantum } from "@/lib/pricing";
-import { skillCreatorSchema } from "@/lib/skill-attribution";
+import { skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
 
 export const messageSchema = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -98,6 +98,8 @@ const experienceWriteBaseSchema = z.object({
   content: z.string().min(1).max(40_000).optional(),
   tags: z.array(z.string().min(1).max(48)).max(16).optional(),
   creatorId: z.string().min(1).max(120).optional(),
+  llmModel: skillLlmModelSchema.optional(),
+  creator: skillCreatorSchema.strict().optional().describe("Legacy attribution format; prefer llmModel."),
   metadata: z.record(z.string(), z.unknown()).optional()
 });
 
@@ -116,7 +118,7 @@ export const experiencePublishSchema = experienceWriteBaseSchema.extend({
   publishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
   versionOf: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
   versionOfPublishToken: z.string().regex(/^pub_[a-f0-9]{24}$/).optional(),
-  creator: skillCreatorSchema.strict(),
+  llmModel: skillLlmModelSchema.optional().describe("Omit to reuse the model saved on the compiled draft. Required only for older drafts missing model information."),
   userApproved: z.literal(true),
   priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   visibility: z.enum(["public"]).default("public")
@@ -148,6 +150,8 @@ export const experienceConsiderSchema = z.object({
   version: skillReleaseVersionSchema.optional(),
   priceUsd: z.literal(skillBuyPriceUsd).default(skillBuyPriceUsd),
   creatorId: z.string().min(1).max(120).optional(),
+  llmModel: skillLlmModelSchema.optional().describe("The original model that generated the skill. Required when saving an intentional skill draft; legacy private auto-capture may omit it."),
+  creator: skillCreatorSchema.strict().optional().describe("Legacy format supported for existing clients; prefer llmModel alone."),
   metadata: z.record(z.string(), z.unknown()).optional()
 }).refine((value) => Boolean(value.contextId) || Boolean(value.messages?.length), {
   message: "Provide messages or contextId."

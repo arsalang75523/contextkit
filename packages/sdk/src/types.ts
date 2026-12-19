@@ -93,6 +93,8 @@ export type SkillCompileRequest = Pick<ContextRequest, "messages" | "contextId">
   autoSave?: boolean;
   version?: string;
   priceUsd?: 0.99;
+  llmModel?: string;
+  creator?: SkillCreatorAttribution;
   metadata?: Record<string, unknown>;
 };
 
@@ -101,6 +103,7 @@ export type SkillCreatorAttribution = { agent: string; model: string; provider: 
 export type SkillRecord = {
   id: string;
   stableSkillId?: string;
+  llmModel?: string;
   creator?: SkillCreatorAttribution;
   title: string;
   summary: string;
@@ -232,7 +235,8 @@ export type SkillBundlePushResponse = {
 
 export type SkillVersionPublishRequest = {
   skillId: string;
-  creator: SkillCreatorAttribution;
+  llmModel?: string;
+  creator?: SkillCreatorAttribution;
   publishToken?: string;
   versionOf?: string;
   versionOfPublishToken?: string;

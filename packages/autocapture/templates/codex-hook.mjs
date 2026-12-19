@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { captureExperience, eventToMessages, readTranscriptFile, redactSensitive } from "./contextkit-autocapture-core.mjs";
+import { captureExperience, llmModelFromRuntime, eventToMessages, readTranscriptFile, redactSensitive } from "./contextkit-autocapture-core.mjs";
 
 try {
   const payload = JSON.parse(await readStdin() || "{}");
@@ -13,6 +13,7 @@ try {
       messages,
       source: "codex-stop-hook",
       agent: "codex",
+      llmModel: llmModelFromRuntime(payload),
       sessionId: payload.session_id,
       workspace: payload.cwd
     });
