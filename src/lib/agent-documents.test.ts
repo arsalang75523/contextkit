@@ -57,10 +57,12 @@ test("machine-readable onboarding points Bankr agents to the same MCP connector 
 });
 
 test("agent discovery points to the same skill publishing checklist", () => {
-  const guide = agentDiscoveryManifest.discovery.documentation.skillPublishingGuide;
+  const { skillPublishingGuide: guide, skillPublishingMarkdown: markdown } = agentDiscoveryManifest.discovery.documentation;
   assert.equal(guide, site.url + "/mcp-guide#publish-a-skill");
-  for (const file of [...indexes, "api-reference.md"]) {
+  assert.equal(markdown, site.url + "/skill-publishing.md");
+  for (const file of [...indexes, "docs.md", "api-reference.md"]) {
     assert.ok(links(file).some(url => url.href === guide), "Missing skill publishing guide in " + file);
+    assert.ok(links(file).some(url => url.href === markdown), "Missing skill publishing Markdown in " + file);
   }
 });
 

@@ -31,7 +31,7 @@ For repository files, the CLI is `@basedchef/contextkit-cli`. `contextkit skill 
 
 For context, choose a summary for the next turn, compression for a smaller input, handoff for another worker, or profile/memory enrichment for durable preferences. Send authorized messages or an unexpired `contextId`. An upload stores input only; it does not precompute a paid result.
 
-For a private operational lesson, use `contextkit_experience_save`; it neither compiles nor publishes a skill. For a public skill, follow the [nine-step publishing guide and copyable agent prompt](https://contextkit.pro/mcp-guide#publish-a-skill) in order:
+For a private operational lesson, use `contextkit_experience_save`; it neither compiles nor publishes a skill. For a public skill, fetch the [complete agent instructions (Markdown)](https://contextkit.pro/skill-publishing.md), also linked from the [nine-step publishing guide and copyable agent prompt](https://contextkit.pro/mcp-guide#publish-a-skill). Follow the checkpoints in order:
 
 1. Plan the reusable workflow, input/output contract, file tree, license and three distinct acceptance tests. Check credits without spending.
 2. Create the actual working `src/`, `tests/` and `examples/` files and the `skill.json`, `package.json`, `package-lock.json`, `config.schema.json` and `LICENSE` contract in a real workspace. Do not use template assertions as proof.

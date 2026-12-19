@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { skillCompilePriceUsd } from "@/lib/pricing";
 import {
-  skillPreCompileGate, skillPublishingGuide, skillPublishingProgress, skillPublishingPrompt, skillPublishingSteps
+  skillPreCompileGate, skillPublishingFileUrl, skillPublishingGuide, skillPublishingGuideMarkdown,
+  skillPublishingProgress, skillPublishingPrompt, skillPublishingSteps
 } from "./skill-publishing";
 
 test("a new public skill must complete all local checkpoints before the first paid call", () => {
@@ -20,21 +21,35 @@ test("a new public skill must complete all local checkpoints before the first pa
   assert.match(steps[7].pass, /user explicitly approved/);
 });
 
-test("the copy prompt includes the complete guide and ordered pass/failure gates", () => {
-  assert.ok(skillPublishingPrompt.includes(skillPreCompileGate));
-  assert.ok(skillPublishingPrompt.includes(skillPublishingGuide.workspaceLayout));
-  assert.ok(skillPublishingPrompt.includes(skillPublishingGuide.bundleChecklist));
+test("the Markdown file includes the complete guide and ordered pass/failure gates", () => {
+  const markdown = skillPublishingGuideMarkdown;
+  assert.ok(markdown.includes(skillPreCompileGate));
+  for (const section of ["connection", "execution", "order", "publicEligibility", "workspaceLayout", "bundleChecklist", "resume", "billing", "identityAndPrivacy", "approval"] as const) {
+    assert.ok(markdown.includes(skillPublishingGuide[section]), `missing guide content: ${section}`);
+  }
   let previous = -1;
   skillPublishingSteps.forEach((step, index) => {
-    const next = skillPublishingPrompt.indexOf(`${index + 1}. ${step.title} (`);
+    const next = markdown.indexOf(`### ${index + 1}. ${step.title} (`);
     assert.ok(next > previous, `out of order: ${step.id}`);
-    assert.ok(skillPublishingPrompt.includes(`Do: ${step.action}`));
-    assert.ok(skillPublishingPrompt.includes(`Continue only when: ${step.pass}`));
-    assert.ok(skillPublishingPrompt.includes(`If blocked: ${step.recover}`));
+    assert.ok(markdown.includes(`**Do:** ${step.action}`));
+    assert.ok(markdown.includes(`**Continue only when:** ${step.pass}`));
+    assert.ok(markdown.includes(`**If blocked:** ${step.recover}`));
     previous = next;
   });
-  assert.match(skillPublishingPrompt, /Never automatically repeat a paid call/);
-  assert.match(skillPublishingPrompt, /If the exact bundle was already pushed, resume at review\/approval/);
+  assert.match(markdown, /Never automatically repeat a paid call/);
+  assert.match(markdown, /If the exact bundle was already pushed, resume at review\/approval/);
+  assert.match(markdown, /Publish only if the user explicitly approves/);
+});
+
+test("the short copy prompt prefers the free MCP guide with a public Markdown fallback", () => {
+  assert.equal(skillPublishingGuide.markdownUrl, skillPublishingFileUrl);
+  assert.ok(skillPublishingPrompt.includes(skillPublishingFileUrl));
+  assert.match(skillPublishingPrompt, /^Call contextkit_get_agent_instructions and follow skillPublishingGuide step by step/);
+  assert.ok(skillPublishingPrompt.includes(`If unavailable, read ${skillPublishingFileUrl}`));
+  assert.match(skillPublishingPrompt, /Stop if neither is available/);
+  assert.ok(skillPublishingPrompt.length < 300, "the prompt must remain short");
+  assert.ok(!skillPublishingPrompt.includes(skillPreCompileGate));
+  for (const step of skillPublishingSteps) assert.ok(!skillPublishingPrompt.includes(step.action));
 });
 
 test("remote progress uses the same checkpoint numbers as the local guide", () => {
