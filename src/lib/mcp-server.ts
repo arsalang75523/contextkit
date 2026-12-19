@@ -71,7 +71,7 @@ const MCP_AGENT_INSTRUCTIONS = {
     ],
     savePolicy: "Write a private draft only for non-trivial reusable work with cross-project value, a complete operational workflow, and at least one executed test backed by verbatim hard evidence. Bankr or crypto relevance is optional. Plain claims, placeholders, generic notes, plans, and project diaries are rejected.",
     rejectPolicy: "Reject project diaries, local paths, repo-specific instructions, generic chat, incomplete attempts, unsupported claims, secrets, OTPs, API keys, passwords, bearer tokens, private wallet data, or personal data.",
-    publicEligibility: "Public skills require an explicit reuse license, valid lowercase discovery category, quality score >= 75, three source-grounded passing tests, and a validated executable repository bundle. Bundles require SKILL.md, skill.json, LICENSE, package/lock, config schema, src, tests, and examples; assertions are not evidence. " + skillPreCompileGate
+    publicEligibility: skillPublishingGuide.publicEligibility + " " + skillPublishingGuide.bundleChecklist + " Assertions are not evidence. " + skillPreCompileGate
   },
   publish: {
     tool: "contextkit_skill_repository_publish",
@@ -145,7 +145,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_get_agent_instructions",
     {
       title: "Get ContextKit agent instructions",
-      description: `Free operating policy and ${skillPublishingGuide.steps.length}-step skill publishing guide. Call this or read ${MCP_AGENT_INSTRUCTIONS_URI} before building or resuming a skill. Complete the local build and tests before Compile, and follow publishingProgress returned by the remote steps.`
+      description: `Free operating policy and ${skillPublishingGuide.steps.length}-step skill publishing guide. Call this, read ${MCP_AGENT_INSTRUCTIONS_URI}, or fetch the public publishing file at ${skillPublishingGuide.markdownUrl} before building or resuming a skill. Complete local build and tests before Compile, and follow publishingProgress returned by the remote steps.`
     },
     async () => toolResult(MCP_AGENT_INSTRUCTIONS)
   );

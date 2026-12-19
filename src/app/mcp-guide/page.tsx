@@ -8,7 +8,7 @@ import { CodeBlock } from "@/components/code-block";
 import { CopyMcpButton } from "@/components/copy-mcp-button";
 import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { mcpToolNames } from "@/content/mcp-tools";
-import { skillPublishingGuide, skillPublishingGuideAnchor, skillPublishingPrompt, skillPublishingSteps } from "@/content/skill-publishing";
+import { skillPublishingFilePath, skillPublishingGuide, skillPublishingGuideAnchor, skillPublishingPrompt, skillPublishingSteps } from "@/content/skill-publishing";
 
 const endpoint = "https://contextkit.pro/mcp";
 
@@ -406,7 +406,7 @@ export default function McpGuidePage() {
                   <a href="#skill-agent-prompt" className="ck-button ck-button--quiet ck-button--compact">Get agent prompt <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" /></a>
                 </div>
               </div>
-              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-ink">Already have a draft or pushed bundle? Resume from the last confirmed <code>skillId</code>, version, and digest. The agent can get this checklist for free with <code>contextkit_get_agent_instructions</code> and follow <code>publishingProgress</code> in its results.</p>
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-ink">Already have a draft or pushed bundle? Resume from the last confirmed <code>skillId</code>, version, and digest. The complete <a href={skillPublishingFilePath} type="text/markdown" className="text-mint underline decoration-mint/30 underline-offset-4">agent instructions (.md)</a> are public and free. The agent can also call <code>contextkit_get_agent_instructions</code> and follow <code>publishingProgress</code> in its results.</p>
               <div className="mt-4 rounded-lg border border-amber/25 bg-amber/[0.07] p-3 text-sm leading-6 text-muted-ink sm:p-4">
                 <p className="font-semibold text-white">Complete steps 01-03 before spending on Compile.</p>
                 <p className="mt-1">{skillPublishingGuide.preCompileGate}</p>
@@ -438,7 +438,10 @@ export default function McpGuidePage() {
                   </div>
                   <span className="w-fit rounded-full border border-aqua/20 bg-aqua/[0.06] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.13em] text-aqua">Stops before publish</span>
                 </div>
-                <div className="p-4"><CodeBlock code={skillPublishingPrompt} variant="prompt" scrollLabel="Copyable skill publishing prompt" /></div>
+                <div className="space-y-3 p-4">
+                  <CodeBlock code={skillPublishingPrompt} variant="prompt" scrollLabel="Copyable skill publishing prompt" />
+                  <p className="text-sm leading-6 text-muted-ink">Your agent reads the full workflow through MCP first, or opens <a href={skillPublishingFilePath} type="text/markdown" className="text-mint underline decoration-mint/30 underline-offset-4">skill-publishing.md</a> if the tool is unavailable.</p>
+                </div>
               </article>
 
               <article className="flex flex-col justify-between bg-amber/[0.025] p-5 sm:p-6">

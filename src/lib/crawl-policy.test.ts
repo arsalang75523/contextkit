@@ -3,6 +3,7 @@ import test from "node:test";
 import { NextRequest } from "next/server";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import { skillPublishingFilePath } from "@/content/skill-publishing";
 import { middleware } from "@/middleware";
 import { ExperienceService } from "@/services/experience-service";
 import { canonicalPagePaths, markdownAlternates, prefersMarkdown } from "./crawl-policy";
@@ -19,7 +20,7 @@ test("all search agents can read public guides and search, but not app operation
   function canCrawl(url: string) {
     return patterns.find(({ path }) => path.endsWith("$") ? url === path.slice(0, -1) : url.startsWith(path))?.allow ?? true;
   }
-  for (const url of [...canonicalPagePaths, ...markdownAlternates.values(), "/.well-known/contextkit.json",
+  for (const url of [...canonicalPagePaths, ...markdownAlternates.values(), skillPublishingFilePath, "/.well-known/contextkit.json",
     "/.well-known/oauth-protected-resource/mcp", "/api/public/marketplace?q=agent", "/api/public/skills/exp_example"]) {
     assert.equal(canCrawl(url), true, url);
   }

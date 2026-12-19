@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { app } from "@/app-api";
 import { mcpToolNames } from "@/content/mcp-tools";
-import { skillPreCompileGate, skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
+import { skillPreCompileGate, skillPublishingFileUrl, skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
 import { createContextKitMcpServer } from "./mcp-server";
 
 test("MCP advertises the supported catalog and does not forward retired calls", async (t) => {
@@ -50,6 +50,8 @@ test("MCP advertises the supported catalog and does not forward retired calls", 
   assert.deepEqual(JSON.parse(entry.text), JSON.parse(message.text));
   const guide = JSON.parse(message.text).skillPublishingGuide;
   assert.deepEqual(guide, skillPublishingGuide);
+  assert.equal(guide.markdownUrl, skillPublishingFileUrl);
+  assert.match(guide.execution, /before any paid call or public release/);
   assert.deepEqual(guide.steps.map((step: { id: string }) => step.id),
     ["prepare", "build", "test", "compile", "assemble", "validate", "push", "approve", "publish"]);
   assert.equal(guide.accountCreditTotalUsd, 0.31);

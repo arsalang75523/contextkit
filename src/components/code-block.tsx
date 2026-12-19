@@ -11,7 +11,7 @@ export function CodeBlock({ code, variant = "snippet", scrollLabel }: {
   const isKey = variant === "api-key";
   const copyLabel = isKey ? "Copy key" : variant === "prompt" ? "Copy prompt" : "Copy code";
   const toolbarLabel = isKey ? "Secret key" : variant === "prompt" ? "Agent prompt" : "Snippet";
-  const scrollHeight = variant === "prompt" ? "h-64" : "h-44";
+  const scrollHeight = variant === "prompt" ? "max-h-64" : "h-44";
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const snippet = useRef<HTMLPreElement>(null);
 

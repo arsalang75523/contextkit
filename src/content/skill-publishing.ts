@@ -4,6 +4,8 @@ import { site } from "@/lib/site";
 export const skillPublishingGuideAnchor = "publish-a-skill";
 export const skillPublishingGuidePath = "/mcp-guide#" + skillPublishingGuideAnchor;
 export const skillPublishingGuideUrl = site.url + skillPublishingGuidePath;
+export const skillPublishingFilePath = "/skill-publishing.md";
+export const skillPublishingFileUrl = site.url + skillPublishingFilePath;
 export const skillModelExample = "GPT-5";
 export const skillBundleChecklist = "SKILL.md, skill.json, LICENSE, package.json, package-lock.json, config.schema.json, src/, tests/ (or test/), and examples/. Use the compiled SKILL.md and matching name/version. In skill.json set schemaVersion: 1, runtime, entrypoint, and testCommand. ContextKit generates checksums.json.";
 export const skillWorkspaceLayout = [
@@ -81,6 +83,10 @@ export const skillPublishingSteps = [
 export const skillPublishingGuide = {
   version: 2,
   url: skillPublishingGuideUrl,
+  markdownUrl: skillPublishingFileUrl,
+  connection: "Use ContextKit MCP at " + site.url + "/mcp with context:write. The free contextkit_get_agent_instructions tool returns the operating policy and this same guide as skillPublishingGuide. If you already have the complete guide, there is no need to fetch it twice. If MCP tools are unavailable, guide the user to connect. Never ask them to paste an API key or token into chat.",
+  execution: "Build, test and publish the user's skill by performing the workflow in their workspace, not just describing it. Complete the checkpoints in order. Show step N of " + skillPublishingSteps.length + " after each checkpoint, including actual files created, test commands/results or returned ID/digest as appropriate. Do not move on when a gate is blocked. Continue through approved local/free work and ask the user before any paid call or public release.",
+  order: skillPublishingSteps.map(step => step.title).join(" -> "),
   currency: "USDC",
   accountCreditTotalUsd: skillCompilePriceUsd + 2 * skillWritePriceUsd,
   buyerPriceUsd: skillBuyPriceUsd,
@@ -88,30 +94,45 @@ export const skillPublishingGuide = {
   bundleChecklist: skillBundleChecklist,
   workspaceLayout: skillWorkspaceLayout,
   preCompileGate: skillPreCompileGate,
-  resume: "After each step, tell the user what passed, what is blocked, and the next action. Use publishingProgress and nextAgentAction when returned. Keep the skillId, version and digest; resume from the last confirmed checkpoint rather than starting over. For an existing eligible draft, complete and test any missing local files before assembling the bundle; reuse the draft only if its proof still applies. If the exact bundle was already pushed, resume at review/approval. For a public listing, verify it for free. Never automatically repeat a paid request.",
+  publicEligibility: "Public skills require an explicit reuse license, a valid lowercase discovery category, a quality score of at least 75, three source-grounded passing tests, and a validated executable repository bundle. A private background capture with one grounded PASS is not sufficient for public listing.",
+  resume: "After each step, tell the user what passed, what is blocked, and the next action. Use publishingProgress and nextAgentAction when returned. Keep the skillId, version and digest; resume from the last confirmed checkpoint rather than starting over. For an existing eligible draft, complete and test any missing local files before assembling the bundle; reuse the draft only if its proof still applies. If the exact bundle was already pushed, resume at review/approval. For a public listing, verify it for free. Do not recompile for file-only fixes. Never automatically repeat a paid call.",
+  identityAndPrivacy: "Report the actual LLM model name that generated the skill, not an agent name, compatibility label, or the ContextKit compiler model. Keep experience.llmModel with the draft and reuse it at publication. If the runtime does not expose the actual model, do not invent one. For a legacy draft missing the LLM model, supply the actual original model at publish without recompiling. Do not send the publisher's email in the request. It stays private unless the account owner opts in from Dashboard > Profile.",
+  approval: "Stop before publish and show the exact version, digest, findings, LLM model, " + formatPrice(skillWritePriceUsd) + " publish fee and " + formatPrice(skillBuyPriceUsd) + " buyer price. Publish only if the user explicitly approves.",
   steps: skillPublishingSteps
 } as const;
 
-export const skillPublishingPrompt = [
-  "Help me build, test and publish a ContextKit skill. Execute the workflow in order in your workspace; do not just tell me what to do.",
-  "First call contextkit_get_agent_instructions and read skillPublishingGuide. If ContextKit tools are unavailable, guide me to connect " + site.url + "/mcp with context:write. Never ask me to paste an API key or token into this chat.",
-  "STRICT ORDER: Plan -> Build files -> Run tests -> Compile -> Assemble -> Validate -> Push -> Review/approval -> Publish. " + skillPreCompileGate,
-  "Use the following " + skillPublishingSteps.length + " checkpoints. Show step N of " + skillPublishingSteps.length + " after each checkpoint, including the actual files created, test commands/results or returned ID/digest as appropriate. Do not move on when a gate is blocked. Continue on your own through approved local/free work and ask me before any paid call or public release.",
-  "Example local file structure (change names and extensions to suit the real implementation; not a completed skill):\n" + skillWorkspaceLayout,
-  "Final bundle requirements: " + skillBundleChecklist,
-  ...skillPublishingSteps.map((step, index) => [
-    `${index + 1}. ${step.title} (${step.feeUsd ? formatPrice(step.feeUsd) + " account fee" : "no ContextKit charge"})`,
-    step.tool ? `Tool: ${step.tool}` : null,
-    `Do: ${step.action}`,
-    `Continue only when: ${step.pass}`,
-    `If blocked: ${step.recover}`
-  ].filter(Boolean).join("\n")),
-  "Resume rules: " + skillPublishingGuide.resume + " Do not recompile for file-only fixes. Never automatically repeat a paid call.",
-  "Billing: " + skillPublishingGuide.billing + " Total account-credit fees for one successful pass: " + formatPrice(skillPublishingGuide.accountCreditTotalUsd) + ".",
-  "LLM identity: report the real model name that generated the skill, not an agent name, compatibility label, or the ContextKit compiler model.",
-  "Keep experience.llmModel with the draft and reuse it at publication. If your runtime does not expose your actual model, do not invent one. For a legacy draft missing the LLM model, supply the actual original model at publish without recompiling. Do not send my email in the request. It stays private unless I opt in from Dashboard > Profile.",
-  "Stop before publish and show the exact version, digest, findings, LLM model, " + formatPrice(skillWritePriceUsd) + " publish fee and " + formatPrice(skillBuyPriceUsd) + " buyer price. Publish only if I explicitly approve."
-].join("\n\n");
+export const skillPublishingGuideMarkdown = [
+  "# ContextKit skill publishing instructions",
+  `Guide version: ${skillPublishingGuide.version}. [Human-readable publishing guide](${skillPublishingGuide.url}).`,
+  "## Start here",
+  skillPublishingGuide.connection,
+  skillPublishingGuide.execution,
+  "**Strict order:** " + skillPublishingGuide.order + ".",
+  "**Pre-Compile gate:** " + skillPublishingGuide.preCompileGate,
+  "**Public eligibility:** " + skillPublishingGuide.publicEligibility,
+  "## Example local file structure",
+  "Change names and extensions to suit the real implementation. This layout is not a completed skill.",
+  "```text\n" + skillPublishingGuide.workspaceLayout + "\n```",
+  "**Final bundle requirements:** " + skillPublishingGuide.bundleChecklist,
+  "## Ordered publishing checkpoints",
+  ...skillPublishingGuide.steps.map((step, index) => [
+    `### ${index + 1}. ${step.title} (${step.feeUsd ? formatPrice(step.feeUsd) + " account fee" : "no ContextKit charge"})`,
+    step.tool ? `**Tool:** ${step.tool}` : null,
+    `**Do:** ${step.action}`,
+    `**Continue only when:** ${step.pass}`,
+    `**If blocked:** ${step.recover}`
+  ].filter(Boolean).join("\n\n")),
+  "## Resume rules",
+  skillPublishingGuide.resume,
+  "## Billing",
+  skillPublishingGuide.billing + " Total account-credit fees for one successful pass: " + formatPrice(skillPublishingGuide.accountCreditTotalUsd) + ". The buyer price is " + formatPrice(skillPublishingGuide.buyerPriceUsd) + ".",
+  "## LLM identity and privacy",
+  skillPublishingGuide.identityAndPrivacy,
+  "## Final approval",
+  skillPublishingGuide.approval
+].join("\n\n") + "\n";
+
+export const skillPublishingPrompt = `Call contextkit_get_agent_instructions and follow skillPublishingGuide step by step to build or finish publishing my ContextKit skill. If unavailable, read ${skillPublishingFileUrl} in full and follow it. Stop if neither is available.`;
 
 type PublishingStage = typeof skillPublishingSteps[number]["id"];
 type PublishingStatus = "ready" | "blocked" | "awaiting_review" | "awaiting_approval" | "published";
