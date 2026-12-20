@@ -84,6 +84,13 @@ export default async function PricingPage() {
           })}
             <article className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_10rem] sm:p-6">
               <div>
+                <h3 className="text-xl font-bold text-white">Draft evidence repair</h3>
+                <p className="mt-1 text-sm leading-6 text-white/70">Correct the test proof on the same compiled draft before pushing, without paying for Compile again. No additional model call is required.</p>
+              </div>
+              <p className="self-center text-3xl font-bold text-mint sm:text-right">Free</p>
+            </article>
+            <article className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_10rem] sm:p-6">
+              <div>
                 <h3 className="text-xl font-bold text-white">Public Skill review</h3>
                 <p className="mt-1 text-sm leading-6 text-white/70">Included with the private compile. Where enabled, pushing the final eligible bundle starts its review automatically. Structural validation remains free.</p>
               </div>

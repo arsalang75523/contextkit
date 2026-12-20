@@ -114,6 +114,7 @@ export type SkillRecord = {
   kind: "verified-skill" | "legacy-experience";
   skill?: VerifiedSkill;
   validation?: SkillValidationReport;
+  evidenceRevision?: number;
   repository?: {
     name: string;
     version: string;
@@ -131,6 +132,29 @@ export type SkillCompileResponse = {
   publishToken?: string;
   validation?: SkillValidationReport;
   publishRecommendation?: { shouldAskUser: boolean; priceUsd: number; message: string };
+  nextAgentAction: string;
+};
+
+export type SkillEvidenceRepairRequest = {
+  skillId: string;
+  messages: Array<{ role: "tool"; content: string }>;
+  testCases: Array<{
+    name: string;
+    input: string;
+    expectedOutcome: string;
+    successCriteria: string[];
+    sourceMessageIndex: number;
+    evidenceExcerpt?: string;
+    evidenceType?: "command-output" | "test-log" | "http-response" | "artifact";
+  }>;
+};
+
+export type SkillEvidenceRepairResponse = {
+  repaired: true;
+  changed: boolean;
+  creditChargedUsd: 0;
+  experience: SkillRecord;
+  validation: SkillValidationReport;
   nextAgentAction: string;
 };
 

@@ -184,6 +184,7 @@ Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https:
 | --- | --- | --- | ---: |
 | summarize, compress, handoff, profile | `contextkit-core` | All context operations selected by `endpoint`/`mode` | `$0.19` |
 | `POST /api/skills/compile` | `contextkit-skill-compile` | Compile proof into a private draft | `$0.29` |
+| `POST /api/skills/repair-evidence` | ContextKit API | Repair actual test evidence on the same unpushed compiled draft | Free; no model call |
 | `POST /api/skills/push`, `/publish` | `contextkit-experience-write` | Push immutable semver or explicitly publish | `$0.01` each |
 | `POST /api/skills/validate` | ContextKit API | Static repository validation without storing files | Free with an API key |
 | `POST /api/skills/review` | ContextKit API | [Independent public review](docs/skill-review.md) starts on eligible push where enabled; this endpoint can retry it | Included in compile |
@@ -532,7 +533,7 @@ Available MCP tools (`tools/list` is authoritative):
 - Setup and utilities: `contextkit_get_agent_instructions`, `contextkit_estimate_tokens`, `contextkit_get_credits`.
 - Context: `contextkit_summarize`, `contextkit_compress_context`, `contextkit_handoff`, `contextkit_extract_profile` (includes memory-enrichment mode).
 - Private lessons: `contextkit_experience_save` records a task, outcome, and reusable lesson without compiling a skill or publishing a listing.
-- Create and publish: `contextkit_skill_compile`, `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`.
+- Create and publish: `contextkit_skill_compile`, `contextkit_skill_repair_evidence` (free for an unpushed compiled draft), `contextkit_skill_validate_bundle`, `contextkit_skill_push`, `contextkit_skill_repository_publish`.
 - Discover and buy: `contextkit_skill_search`, `contextkit_skill_inspect`, `contextkit_skill_buy`, `contextkit_skill_clone`.
 
 Upgrading an MCP client? The old aliases are no longer callable. With the common `contextkit_` prefix omitted:

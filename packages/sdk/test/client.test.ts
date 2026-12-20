@@ -124,3 +124,25 @@ test("a request for an owned version never invokes x402, even on an unexpected 4
   await assert.rejects(client.accessSkillVersion(selection), (error: unknown) => error instanceof ContextKitError && error.status === 402);
   assert.equal(calls, 1);
 });
+
+test("draft evidence repair never invokes x402, even on an unexpected 402", async () => {
+  let calls = 0;
+  const input = { skillId: "exp_" + "a".repeat(24), messages: [{ role: "tool" as const, content: "executed tool output" }], testCases: [] };
+  const client = new ContextKit({
+    apiKey: "test", retries: 0,
+    fetch: async (url, init) => {
+      calls++;
+      assert.match(String(url), /\/api\/skills\/repair-evidence$/);
+      assert.deepEqual(JSON.parse(String(init?.body)), input);
+      assert.equal(new Headers(init?.headers).has("X-Payment"), false);
+      if (calls === 1) return Response.json({ repaired: true, creditChargedUsd: 0, experience: { id: input.skillId } });
+      return new Response("unexpected challenge", { status: 402 });
+    },
+    x402: async () => { assert.fail("Evidence repair must never request payment"); }
+  });
+  const result = await client.repairSkillEvidence(input);
+  assert.equal(result.creditChargedUsd, 0);
+  assert.equal(result.experience.id, input.skillId);
+  await assert.rejects(client.repairSkillEvidence(input), (error: unknown) => error instanceof ContextKitError && error.status === 402);
+  assert.equal(calls, 2);
+});

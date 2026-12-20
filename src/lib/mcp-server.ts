@@ -7,6 +7,7 @@ import { mcpUpstreamFailure } from "@/lib/mcp-upstream-error";
 import { log } from "@/lib/logger";
 import { skillPreCompileGate, skillPublishingGuide, skillPublishingGuideUrl } from "@/content/skill-publishing";
 import { declaredSkillModel, isPrivateAutoCapture, skillModelInputHint, skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
+import { skillEvidenceRepairInputSchema } from "@/types/api";
 
 const messageInput = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
@@ -48,10 +49,10 @@ type ContextKitApiError = {
 
 const MAX_MCP_CONVERSATION_CHARS = 400_000;
 const MCP_AGENT_INSTRUCTIONS_URI = "contextkit://instructions";
-const publishingPaths = new Set(["/skills/compile", "/skills/validate", "/skills/push", "/skills/publish"]);
+const publishingPaths = new Set(["/skills/compile", "/skills/repair-evidence", "/skills/validate", "/skills/push", "/skills/publish"]);
 
 const MCP_AGENT_INSTRUCTIONS = {
-  policyVersion: "mcp-v2.7-build-before-compile",
+  policyVersion: "mcp-v2.8-free-evidence-repair",
   purpose: "Convert completed, reusable work from any legitimate domain into tested skills, attach complete immutable source bundles, and publish only executable verified repository versions with explicit user approval.",
   startup: [
     `Read ${MCP_AGENT_INSTRUCTIONS_URI} or call contextkit_get_agent_instructions when connecting to ContextKit MCP.`,
@@ -83,6 +84,7 @@ const MCP_AGENT_INSTRUCTIONS = {
   recommendedAgentBehavior: [
     "Do not ask the user to paste this policy each time.",
     "For intentional marketplace publishing, follow skillPublishingGuide in order. Do not automatically compile while structuring files, implementing, or collecting test evidence. Stop at any blocked checkpoint.",
+    "When an existing private compiled draft needs corrected test proof, use contextkit_skill_repair_evidence for free before pushing. Do not charge for another Compile of the same workflow just to correct evidence.",
     "Private background auto-capture is a separate flow for useful completed work in any domain; it is not a substitute for the public build and test checkpoints.",
     "Keep drafts private by default.",
     "Ask before public publishing.",
@@ -154,7 +156,7 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
     "contextkit_skill_compile",
     {
       title: "Compile completed work into a verified skill draft",
-      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Account credits are refunded when an attempted save produces no draft. For marketplace publishing: ${skillPreCompileGate} Follow the guide and ask before spending. ${skillModelInputHint} The LLM model is stored on the draft and reused at publication. Only legacy private auto-capture or unsaved previews may omit it. Private drafts need at least one grounded PASS; public eligibility needs three distinct grounded PASS results. Include raw successful terminal/test/tool results. For Node TAP, include the command and complete report in the same tool message. After Compile, finalize, validate and push the complete tested bundle before seeking publication approval.`,
+      description: `Paid ContextKit compile call (${formatPrice(skillCompilePriceUsd)}). Account credits are refunded when an attempted save produces no draft. If a private draft was saved but its test evidence needs correction, use contextkit_skill_repair_evidence for free on the same skillId; do not pay to Compile again. For marketplace publishing: ${skillPreCompileGate} Follow the guide and ask before spending. ${skillModelInputHint} The LLM model is stored on the draft and reused at publication. Only legacy private auto-capture or unsaved previews may omit it. Private drafts need at least one grounded PASS; public eligibility needs three distinct grounded PASS results. Include raw successful terminal/test/tool results. For Node TAP, include the command and complete report in the same tool message. After Compile, finalize, validate and push the complete tested bundle before seeking publication approval.`,
       inputSchema: z3.object({
         messages: z3.array(z3.object({ role: z3.enum(["system", "user", "assistant", "tool"]), content: z3.string().min(1).max(50_000) })).min(1).max(200).optional(),
         contextId: z3.string().regex(/^ctx_[a-f0-9]{24}$/).optional(),
@@ -174,6 +176,16 @@ export function createContextKitMcpServer({ transportRequestId = createId("req")
       if (autoSave && !model && !isPrivateAutoCapture(metadata)) return toolError(skillModelInputHint + " Include llmModel before saving the skill. No credits were charged.");
       return callContextKit(options, "/skills/compile", { messages, contextId, minConfidence, autoSave, version, llmModel: model, creator, metadata });
     }
+  );
+
+  server.registerTool(
+    "contextkit_skill_repair_evidence",
+    {
+      title: "Repair compiled draft test evidence for free",
+      description: "Free, deterministic correction of the test evidence on an owned, unpushed compiled draft. No model call, new draft, credit debit or publication. Submit the same skillId, original executed tool messages with the command and explicit exit code 0, and at least three named test cases with concrete inputs, expected outcomes, success criteria and zero-based sourceMessageIndex. For Node TAP supply the full report and actual test name; for other test output supply the verbatim named successful result line in evidenceExcerpt. Read repaired and validation. If repaired is true, replace local SKILL.md with experience.skill.skillMarkdown, then validate again. Invalid or repeated proof leaves the original draft unchanged. Stored and published versions cannot be repaired in place.",
+      inputSchema: skillEvidenceRepairInputSchema
+    },
+    async (input) => callContextKit(options, "/skills/repair-evidence", input)
   );
 
   server.registerTool(
@@ -454,6 +466,10 @@ async function callContextKit(
   if (response.status >= 500) return upstreamError(response, payload);
   if (path === "/skills/validate" && (response.ok || response.status === 422) &&
       payload && typeof payload === "object" && "stored" in payload && payload.stored === false && "validation" in payload) {
+    return { ...toolResult(payload), structuredContent: { ...payload }, ...(!response.ok ? { isError: true } : {}) };
+  }
+  if (path === "/skills/repair-evidence" && (response.ok || response.status === 422) &&
+      payload && typeof payload === "object" && "repaired" in payload && "validation" in payload) {
     return { ...toolResult(payload), structuredContent: { ...payload }, ...(!response.ok ? { isError: true } : {}) };
   }
   if ((path === "/skills/clone" || path === "/skills/access") && response.status === 409 &&

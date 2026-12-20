@@ -15,10 +15,11 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
 
   const manifest = await (await get("/.well-known/contextkit.json")).json();
   assert.equal(manifest.format, "contextkit-agent-discovery");
-  assert.equal(new Set(manifest.mcp.tools).size, 16);
+  assert.equal(new Set(manifest.mcp.tools).size, 17);
+  assert.ok(manifest.mcp.tools.includes("contextkit_skill_repair_evidence"), "Missing free evidence repair tool");
   assert.equal(manifest.bankrX402.services.length, 5);
   assert.equal(manifest.discovery.marketplace.search.method, "GET");
-  console.log("PASS anonymous manifest: 16 MCP tools, 5 Bankr services");
+  console.log("PASS anonymous manifest: 17 MCP tools, 5 Bankr services");
 
   const connector = new URL(manifest.discovery.documentation.bankrMcpConnector);
   assert.equal(connector.href, "https://contextkit.pro/mcp-guide#bankr");
@@ -49,6 +50,8 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   assert.match(instructions, /tests\/skill\.test\.mjs/);
   assert.match(instructions, /Never automatically repeat a paid call/);
   assert.match(instructions, /Publish only if the user explicitly approves/);
+  assert.match(instructions, /Free evidence repair for a saved draft/);
+  assert.match(instructions, /contextkit_skill_repair_evidence/);
   console.log("PASS public skill publishing Markdown: all nine checkpoints, no login or payment");
 
   const policy = await (await get("/robots.txt")).text();
@@ -81,6 +84,8 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
 
   const spec = await (await get("/openapi.json")).json();
   assert.ok(spec.paths?.["/api/public/marketplace"]?.get);
+  const evidenceRepair = spec.paths?.["/api/skills/repair-evidence"]?.post;
+  assert.ok(evidenceRepair?.responses?.["200"] && !evidenceRepair.responses["402"], "Evidence repair must be documented as a free operation");
   const compileModel = spec.paths?.["/api/skills/compile"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties?.llmModel;
   const publishSchema = spec.paths?.["/api/skills/publish"]?.post?.requestBody?.content?.["application/json"]?.schema;
   assert.ok(compileModel?.type === "string" && publishSchema?.properties?.llmModel && !publishSchema.required?.includes("llmModel"), "The LLM model is collected at compile and reused at publish");

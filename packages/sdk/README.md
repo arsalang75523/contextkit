@@ -62,6 +62,8 @@ const draft = await client.compileSkill({ messages, autoSave: true,
 await client.publishSkillVersion({ skillId: "exp_REPLACE_ME" });
 ```
 
+If a private compiled draft needs corrected test evidence, call `client.repairSkillEvidence({ skillId, messages, testCases })` before pushing. Submit the complete set of at least three real named passing tests and their original tool outputs as described in the [evidence repair instructions](https://contextkit.pro/skill-publishing.md#free-evidence-repair-for-a-saved-draft). This is a free request with no x402 fallback or model call. Use the returned `experience.skill.skillMarkdown` and validate the bundle again.
+
 ## Summarize
 
 ```bash

@@ -12,6 +12,7 @@ import {
   experienceSearchSchema,
   skillAccessSchema,
   skillBundlePushSchema,
+  skillEvidenceRepairSchema,
   skillReviewRequestSchema,
   skillReviewStatusSchema,
   skillReviewTargetSchema
@@ -56,6 +57,12 @@ import type {
 } from "@/types/api";
 
 export const contextRoutes = new Hono<AppBindings>();
+
+function hostedEvidenceRepairToken(c: Context<AppBindings>) {
+  return /^Bearer (pub_[a-f0-9]{24})$/.exec(c.req.header("authorization") ?? "")?.[1];
+}
+
+const requireEvidenceRepairAccount = requireApiKey("context:write");
 
 function invalidModel(c: Context<AppBindings>, message = skillModelInputHint) {
   return c.json({ error: { code: "invalid_skill_model", message, requestId: c.get("requestId") } }, 400);
@@ -321,6 +328,47 @@ contextRoutes.post(
     const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).consider(body, context));
     await completeOperation(c, "/skills/compile", body, JSON.stringify(result), c.get("payment")?.paymentId);
     return c.json(result);
+  }
+);
+
+contextRoutes.post(
+  "/skills/repair-evidence",
+  async (c, next) => {
+    if (hostedEvidenceRepairToken(c)) return next();
+    return requireEvidenceRepairAccount(c, next);
+  },
+  apiKeyRateLimit(60),
+  zValidator("json", skillEvidenceRepairSchema),
+  async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("X-ContextKit-Credit-Charged", "0");
+    const hostedToken = hostedEvidenceRepairToken(c);
+    const ownerId = accountOwnerId(c) ?? "bankr-hosted";
+    try {
+      const result = await new ExperienceService(c.env ?? {}).repairEvidence(c.req.valid("json"), {
+        ownerId, requestId: c.get("requestId")
+      }, hostedToken);
+      if (result.repaired) return c.json(result);
+      return c.json({ ...result, error: {
+        code: "skill_evidence_invalid", message: "The corrected evidence did not pass. The original draft was not changed or charged.", requestId: c.get("requestId")
+      } }, 422);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      const errors = {
+        experience_not_found: [404, "The compiled draft was not found."],
+        experience_forbidden: [403, "You can only repair your own compiled draft."],
+        skill_suspended: [403, "This draft is suspended pending administrator review."],
+        skill_evidence_repair_immutable: [409, "Evidence repair is available before the bundle is stored or published. Stored versions are immutable."],
+        skill_evidence_repair_requires_compiled_draft: [422, "Evidence repair applies only to an existing compiled skill draft, not a new skill or raw experience."],
+        skill_evidence_repair_storage_required: [503, "Evidence repair requires atomic storage on this deployment."]
+      } as const;
+      if (hostedToken && (error.message === "experience_not_found" || error.message === "experience_forbidden")) {
+        return c.json({ creditChargedUsd: 0, error: { code: "experience_forbidden", message: "The draft or its private publishToken is invalid.", requestId: c.get("requestId") } }, 403);
+      }
+      if (!Object.hasOwn(errors, error.message)) throw error;
+      const entry = errors[error.message as keyof typeof errors];
+      return c.json({ creditChargedUsd: 0, error: { code: error.message, message: entry[1], requestId: c.get("requestId") } }, entry[0]);
+    }
   }
 );
 

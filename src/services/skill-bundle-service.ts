@@ -80,6 +80,7 @@ type BuildBundleInput = {
   skill: VerifiedSkillDraft;
   skillId?: string;
   immutableVersion?: boolean;
+  requireCompiledMarkdown?: boolean;
 };
 
 export class SkillBundleService {
@@ -251,6 +252,9 @@ export function buildSkillBundle(input: BuildBundleInput): StoredSkillBundle {
   const skillMarkdown = textContent(fileMap.get("SKILL.md"));
   if (skillMarkdown && (!skillMarkdown.includes(input.skill.name) || !skillMarkdown.includes("## Test evidence"))) {
     findings.push("SKILL.md must identify the compiled skill and include Test evidence.");
+  }
+  if (input.requireCompiledMarkdown && skillMarkdown !== input.skill.skillMarkdown) {
+    findings.push("SKILL.md must exactly match the current evidence-repaired draft. Replace it with the latest returned skillMarkdown and validate again.");
   }
   if (!executable) warnings.push("Instruction-only bundle: no executable source tree declared.");
 
