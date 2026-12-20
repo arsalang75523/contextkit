@@ -6,6 +6,7 @@ export const mcpToolNames = [
   "contextkit_extract_profile",
   "contextkit_experience_save",
   "contextkit_skill_compile",
+  "contextkit_skill_repair_evidence",
   "contextkit_skill_validate_bundle",
   "contextkit_skill_push",
   "contextkit_skill_repository_publish",

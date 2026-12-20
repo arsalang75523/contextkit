@@ -9,6 +9,8 @@ import type {
   ProfileResponse,
   SkillCompileRequest,
   SkillCompileResponse,
+  SkillEvidenceRepairRequest,
+  SkillEvidenceRepairResponse,
   SkillBundlePushRequest,
   SkillBundlePushResponse,
   SkillBundleValidateRequest,
@@ -80,6 +82,10 @@ export class ContextKit {
 
   compileSkill(request: SkillCompileRequest) {
     return this.post<SkillCompileResponse>("/api/skills/compile", request);
+  }
+
+  repairSkillEvidence(request: SkillEvidenceRepairRequest) {
+    return this.post<SkillEvidenceRepairResponse>("/api/skills/repair-evidence", request, false);
   }
 
   publishSkill(request: { skillId: string; llmModel?: string; creator?: SkillCreatorAttribution; priceUsd?: 0.99; publishToken?: string }) {

@@ -29,7 +29,7 @@ test("MCP advertises the supported catalog and does not forward retired calls", 
   t.after(async () => { await client.close(); await server.close(); });
 
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 17);
   assert.deepEqual(tools.map(tool => tool.name).sort(), [...mcpToolNames].sort());
   for (const name of ["contextkit_skill_compile", "contextkit_skill_repository_publish"]) {
     const tool = tools.find(item => item.name === name);
@@ -39,6 +39,9 @@ test("MCP advertises the supported catalog and does not forward retired calls", 
   }
   const publish = tools.find(tool => tool.name === "contextkit_skill_repository_publish");
   assert.ok(!publish?.inputSchema.required?.includes("llmModel"), "publication can reuse the stored LLM model");
+  const repair = tools.find(tool => tool.name === "contextkit_skill_repair_evidence");
+  assert.deepEqual(repair?.inputSchema.required, ["skillId", "messages", "testCases"]);
+  assert.match(repair?.description ?? "", /No model call, new draft, credit debit or publication/);
   assert.ok(tools.find(tool => tool.name === "contextkit_skill_compile")?.description?.includes(skillPreCompileGate));
   const instructions = await client.callTool({ name: "contextkit_get_agent_instructions", arguments: {} });
   assert.ok(!instructions.isError);
@@ -71,6 +74,37 @@ test("MCP advertises the supported catalog and does not forward retired calls", 
 
   const result = await client.callTool({ name: "contextkit_experience_save", arguments: experience });
   assert.ok(!result.isError);
+  assert.equal(forward.mock.callCount(), 1);
+});
+
+test("MCP rejects injected repair flags and returns actionable validation findings from a free repair", async (t) => {
+  const args = {
+    skillId: "exp_" + "a".repeat(24),
+    messages: [{ role: "tool", content: "actual test log" }],
+    testCases: [0, 1, 2].map(i => ({
+      name: "scenario " + i, input: "a concrete file", expectedOutcome: "expected record result",
+      successCriteria: ["record count matches"], sourceMessageIndex: 0
+    }))
+  };
+  const payload = { repaired: false, changed: false, creditChargedUsd: 0, validation: { eligible: false, findings: ["Select a named successful result."] } };
+  const forward = t.mock.method(app, "fetch", async (request: Request) => {
+    assert.equal(new URL(request.url).pathname, "/api/skills/repair-evidence");
+    assert.deepEqual(await request.json(), args);
+    return Response.json(payload, { status: 422 });
+  });
+  const server = createContextKitMcpServer({ apiKey: "offline-repair-test" });
+  const client = new Client({ name: "repair-test", version: "1" });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  await client.connect(c);
+  t.after(async () => { await client.close(); await server.close(); });
+  const name = "contextkit_skill_repair_evidence";
+  assert.equal((await client.callTool({ name, arguments: { ...args, testCases: args.testCases.map(item => ({ ...item, passed: true })) } })).isError, true);
+  assert.equal((await client.callTool({ name, arguments: { ...args, messages: [{ role: "assistant", content: "claimed pass" }] } })).isError, true);
+  assert.equal(forward.mock.callCount(), 0);
+  const blocked = await client.callTool({ name, arguments: args });
+  assert.equal(blocked.isError, true);
+  assert.deepEqual(blocked.structuredContent, payload);
   assert.equal(forward.mock.callCount(), 1);
 });
 

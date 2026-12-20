@@ -42,7 +42,7 @@ test("discovery advertises the authenticated MCP catalog and the actual Bankr pr
   assert.deepEqual(mcp.authentication.credentials, ["api_key", "oauth_access_token"]);
   assert.equal(mcp.authentication.protectedResourceMetadata, site.url + "/.well-known/oauth-protected-resource/mcp");
   assert.equal(mcp.authentication.authorizationServerMetadata, site.url + "/.well-known/oauth-authorization-server");
-  assert.equal(mcp.tools.length, 16);
+  assert.equal(mcp.tools.length, 17);
   assert.deepEqual(mcp.tools, mcpToolNames);
 
   assert.equal(bankrX402.paymentRequired, true);

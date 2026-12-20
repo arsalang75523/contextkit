@@ -413,6 +413,44 @@ test("credit-backed compile repairs inference inside one hosted call or refunds 
   assert.equal(await credits.balance(ownerId), 0.71);
   assert.deepEqual((await credits.events(ownerId)).filter(e => e.requestId === repairedId).map(e => e.amountUsd), [-0.29]);
 
+  assert.equal(success.body.validation.requirements.publish.independentEvidenceTests, 1);
+  assert.match(success.body.nextAgentAction, /contextkit_skill_repair_evidence/);
+  const testCases = [
+    { name: "row parity", input: "export.csv with 37 rows", expectedOutcome: "All 37 rows match", successCriteria: ["Counts and values match"], sourceMessageIndex: 0 },
+    { name: "header normalization", input: "CSV headers with inconsistent casing", expectedOutcome: "Column names become canonical", successCriteria: ["Normalized column names match"], sourceMessageIndex: 0 },
+    { name: "duplicate headers", input: "CSV with two equal column names", expectedOutcome: "Reject duplicate column names", successCriteria: ["Duplicate column error returned"], sourceMessageIndex: 0 }
+  ];
+  const messages = [{ role: "tool", content: [
+    "Command: node --test tests/export.test.js", "Process exited with code 0", "TAP version 13",
+    ...testCases.map((item, i) => "ok " + (i + 1) + " - " + item.name),
+    "1..3", "# tests 3", "# pass 3", "# fail 0", "# cancelled 0", "# skipped 0", "# todo 0"
+  ].join("\n") }];
+  const repairArgs = { skillId: success.body.experience.id, messages, testCases };
+  const ledgerBeforeRepair = await credits.events(ownerId);
+  const spendBeforeRepair = (await new ApiKeyService(env).list(ownerId))[0].totalSpend;
+  const repairMcp = createContextKitMcpServer({ apiKey: key, transportRequestId: "req_0000000000000000000000ae" });
+  const repairClient = new Client({ name: "offline-evidence-repair", version: "1" });
+  const [repairC, repairS] = InMemoryTransport.createLinkedPair();
+  await repairMcp.connect(repairS);
+  await repairClient.connect(repairC);
+  t.after(async () => { await repairClient.close(); await repairMcp.close(); });
+  const repairResult = await repairClient.callTool({ name: "contextkit_skill_repair_evidence", arguments: repairArgs });
+  assert.ok(!repairResult.isError);
+  const repairedEvidence = repairResult.structuredContent as {
+    repaired: boolean; creditChargedUsd: number; experience: { id: string; llmModel: string };
+    validation: { eligible: boolean };
+  };
+  assert.equal(repairedEvidence.repaired, true);
+  assert.equal(repairedEvidence.creditChargedUsd, 0);
+  assert.equal(repairedEvidence.experience.id, success.body.experience.id);
+  assert.equal(repairedEvidence.experience.llmModel, llmModel);
+  assert.equal(repairedEvidence.validation.eligible, true);
+  assert.deepEqual(await credits.events(ownerId), ledgerBeforeRepair);
+  assert.equal(await credits.balance(ownerId), 0.71);
+  assert.equal((await new ApiKeyService(env).list(ownerId))[0].totalSpend, spendBeforeRepair);
+  assert.deepEqual([challenges, signedInvocations, callbacks, truncations, answers.length], [4, 4, 4, 0, 0]);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1, "repair must preserve the paid draft");
+
   stall = "both";
   const timedOut = await app.request("/api/skills/compile", {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

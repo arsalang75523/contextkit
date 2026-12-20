@@ -13,6 +13,8 @@ export type {
   ProfileResponse,
   SkillCompileRequest,
   SkillCompileResponse,
+  SkillEvidenceRepairRequest,
+  SkillEvidenceRepairResponse,
   SkillBundle,
   SkillBundleFile,
   SkillBundleFormat,

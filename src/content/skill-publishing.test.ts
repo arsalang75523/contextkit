@@ -16,6 +16,7 @@ test("a new public skill must complete all local checkpoints before the first pa
   assert.match(steps[2].pass, /three independently grounded PASS/);
   assert.match(steps[2].recover, /Do not fabricate tool output or call Compile/);
   assert.match(steps[3].action, /Only after the build and test gates pass/);
+  assert.match(steps[3].recover, /contextkit_skill_repair_evidence for free on that same draft/);
   assert.match(steps[4].action, /Run the final testCommand and example again/);
   assert.match(steps[5].pass, /writeEligible and validation\.publishEligible are both true/);
   assert.match(steps[7].pass, /user explicitly approved/);
@@ -39,6 +40,20 @@ test("the Markdown file includes the complete guide and ordered pass/failure gat
   assert.match(markdown, /Never automatically repeat a paid call/);
   assert.match(markdown, /If the exact bundle was already pushed, resume at review\/approval/);
   assert.match(markdown, /Publish only if the user explicitly approves/);
+});
+
+test("the public guide teaches free evidence-only repair and revalidation of the same private draft", () => {
+  const repair = skillPublishingGuide.evidenceRepair;
+  assert.equal(repair.feeUsd, 0);
+  assert.equal(repair.path, "POST /api/skills/repair-evidence");
+  assert.equal(repair.tool, "contextkit_skill_repair_evidence");
+  assert.match(repair.scope, /Stored or published versions remain immutable/);
+  assert.match(repair.input, /zero-based sourceMessageIndex/);
+  assert.match(repair.result, /replace local SKILL\.md/i);
+  for (const field of ["tool", "path", "scope", "authentication", "input", "proof", "result"] as const) {
+    assert.ok(skillPublishingGuideMarkdown.includes(repair[field]), "Missing repair guide content: " + field);
+  }
+  assert.match(skillPublishingGuide.resume, /free evidence repair workflow/);
 });
 
 test("the short copy prompt prefers the free MCP guide with a public Markdown fallback", () => {

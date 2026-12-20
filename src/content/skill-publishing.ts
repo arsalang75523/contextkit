@@ -46,7 +46,7 @@ export const skillPublishingSteps = [
     id: "compile", title: "Save a private draft", tool: "contextkit_skill_compile", feeUsd: skillCompilePriceUsd,
     action: "Only after the build and test gates pass, check that credits and explicit spending approval cover Compile. Send messages (2-200 messages with role and content) or an uploaded contextId containing the real task, implementation method, result, reusable lesson, license and original executed test evidence. Put the verbatim safe command/output in role: tool messages, not an assistant's claim that tests passed. Supply the actual generating llmModel, the intended semantic version and autoSave: true. Call contextkit_skill_compile once and keep experience.id as skillId, experience.llmModel, experience.skill.name, experience.skill.version and experience.skill.skillMarkdown.",
     pass: "shouldSave is true, a private experience.id exists, llmModel is recorded, validation.eligible is true, and validation.requirements.publish confirms at least three independent source-grounded PASS tests (met: true).",
-    recover: "Read reason and validation.findings. Keep any ineligible draft private. Do not repeat a paid compile with the same input; correct the actual problem and seek approval before any necessary new attempt."
+    recover: "Read reason and validation.findings. If a private skillId was saved but its test evidence needs correction, rerun the real tests and use contextkit_skill_repair_evidence for free on that same draft before pushing. Do not pay to Compile again for evidence-only fixes. If no draft was saved, the account compile fee is refunded for a requested save; correct the problem before requesting approval for a new compile."
   },
   {
     id: "assemble", title: "Finalize the compiled bundle", tool: null, feeUsd: 0,
@@ -95,7 +95,17 @@ export const skillPublishingGuide = {
   workspaceLayout: skillWorkspaceLayout,
   preCompileGate: skillPreCompileGate,
   publicEligibility: "Public skills require an explicit reuse license, a valid lowercase discovery category, a quality score of at least 75, three source-grounded passing tests, and a validated executable repository bundle. A private background capture with one grounded PASS is not sufficient for public listing.",
-  resume: "After each step, tell the user what passed, what is blocked, and the next action. Use publishingProgress and nextAgentAction when returned. Keep the skillId, version and digest; resume from the last confirmed checkpoint rather than starting over. For an existing eligible draft, complete and test any missing local files before assembling the bundle; reuse the draft only if its proof still applies. If the exact bundle was already pushed, resume at review/approval. For a public listing, verify it for free. Do not recompile for file-only fixes. Never automatically repeat a paid call.",
+  evidenceRepair: {
+    tool: "contextkit_skill_repair_evidence",
+    path: "POST /api/skills/repair-evidence",
+    feeUsd: 0,
+    scope: "Repair test evidence for an existing owned compiled draft before any bundle is stored. The skillId, workflow, name, version and generating LLM stay unchanged. Stored or published versions remain immutable. Evidence repair does not create a new draft or call an LLM.",
+    authentication: "Use the connected ContextKit MCP/account key. For a direct Bankr-hosted draft, call the ContextKit API with Authorization: Bearer <private publishToken>; do not send the token to another host.",
+    input: "Send skillId, messages containing only original tool outputs, and a complete testCases array with at least three independent tests. Each case needs name, concrete input, expectedOutcome, successCriteria and a zero-based sourceMessageIndex in messages. Include the actual command and explicit exit code 0 in each tool message.",
+    proof: "For Node TAP, use the actual printed test name and the full successful TAP report in its source message; the server derives the proof. For other output, include a single command labeled Command: (or prefixed with $), actual exit code 0, a concrete named successful result line, and that exact line as evidenceExcerpt. Never submit invented logs, generic summaries, repeated cases or failed executions as proof.",
+    result: "Check repaired and validation. If repaired is false, the original draft is unchanged; fix the reported tests and retry repair for free. If true, replace local SKILL.md with the returned experience.skill.skillMarkdown, then validate the exact files again. Do not pay to Compile again or push a stale copy of SKILL.md."
+  },
+  resume: "After each step, tell the user what passed, what is blocked, and the next action. Use publishingProgress and nextAgentAction when returned. Keep the skillId, version and digest; resume from the last confirmed checkpoint rather than starting over. If an unpushed compiled draft needs corrected evidence, use the free evidence repair workflow. For an existing eligible draft, complete and test any missing local files before assembling the bundle; reuse the draft only if its proof still applies. If the exact bundle was already pushed, resume at review/approval. For a public listing, verify it for free. Do not recompile for file-only or evidence-only fixes. Never automatically repeat a paid call.",
   identityAndPrivacy: "Report the actual LLM model name that generated the skill, not an agent name, compatibility label, or the ContextKit compiler model. Keep experience.llmModel with the draft and reuse it at publication. If the runtime does not expose the actual model, do not invent one. For a legacy draft missing the LLM model, supply the actual original model at publish without recompiling. Do not send the publisher's email in the request. It stays private unless the account owner opts in from Dashboard > Profile.",
   approval: "Stop before publish and show the exact version, digest, findings, LLM model, " + formatPrice(skillWritePriceUsd) + " publish fee and " + formatPrice(skillBuyPriceUsd) + " buyer price. Publish only if the user explicitly approves.",
   steps: skillPublishingSteps
@@ -124,6 +134,13 @@ export const skillPublishingGuideMarkdown = [
   ].filter(Boolean).join("\n\n")),
   "## Resume rules",
   skillPublishingGuide.resume,
+  "## Free evidence repair for a saved draft",
+  `**Tool:** ${skillPublishingGuide.evidenceRepair.tool}. **API:** ${skillPublishingGuide.evidenceRepair.path}. **Fee:** ${formatPrice(skillPublishingGuide.evidenceRepair.feeUsd)}.`,
+  skillPublishingGuide.evidenceRepair.scope,
+  skillPublishingGuide.evidenceRepair.authentication,
+  skillPublishingGuide.evidenceRepair.input,
+  skillPublishingGuide.evidenceRepair.proof,
+  skillPublishingGuide.evidenceRepair.result,
   "## Billing",
   skillPublishingGuide.billing + " Total account-credit fees for one successful pass: " + formatPrice(skillPublishingGuide.accountCreditTotalUsd) + ". The buyer price is " + formatPrice(skillPublishingGuide.buyerPriceUsd) + ".",
   "## LLM identity and privacy",

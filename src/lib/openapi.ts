@@ -18,6 +18,7 @@ import {
   signupSchema,
   skillAccessSchema,
   skillBundlePushSchema,
+  skillEvidenceRepairSchema,
   skillLifecycleSchema,
   skillModerationSchema,
   skillReviewRequestSchema,
@@ -44,6 +45,13 @@ registry.registerComponent("securitySchemes", "ApiKeyAuth", {
   type: "http",
   scheme: "bearer",
   bearerFormat: "ContextKit API key"
+});
+
+registry.registerComponent("securitySchemes", "HostedDraftToken", {
+  type: "http",
+  scheme: "bearer",
+  bearerFormat: "ContextKit private publishToken",
+  description: "The capability returned with a direct Bankr-hosted compiled draft. Keep it private."
 });
 
 registry.registerComponent("securitySchemes", "X402Payment", {
@@ -572,6 +580,41 @@ const bundleDryRunReport = z.object({
   }).passthrough()
 });
 
+const evidenceRepairReport = z.object({
+  ...publishingFields,
+  repaired: z.boolean(),
+  changed: z.boolean(),
+  creditChargedUsd: z.literal(0),
+  validation: z.object({
+    eligible: z.boolean(), writeEligible: z.boolean(), findings: z.array(z.string()),
+    tests: z.array(z.object({ name: z.string(), passed: z.boolean(), findings: z.array(z.string()) }).passthrough())
+  }).passthrough()
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/skills/repair-evidence",
+  summary: "Repair test evidence on an owned compiled draft (free)",
+  description: "No payment or model call. Submit three or more independent real test results with their original tool outputs for the same unpushed compiled draft. The server checks executed proof and regenerates SKILL.md, preserving the draft ID, workflow, name, version and LLM. Invalid evidence leaves the draft unchanged. Authenticate with a context:write account key or, for a direct Bankr-hosted draft, its private publishToken as a Bearer credential.",
+  tags: ["Verified Skills"],
+  externalDocs: { description: "Skill publishing and free evidence repair instructions", url: skillPublishingGuideUrl },
+  security: [{ ApiKeyAuth: [] }, { HostedDraftToken: [] }],
+  request: { body: { content: { "application/json": { schema: skillEvidenceRepairSchema } } } },
+  responses: {
+    200: response("Evidence repaired on the same draft. Use the updated skillMarkdown and validate the bundle again.", evidenceRepairReport.extend({ repaired: z.literal(true), experience: z.record(z.unknown()) })),
+    400: response("Invalid repair input.", errorSchema),
+    401: response("Missing or invalid credentials.", errorSchema),
+    403: response("Draft ownership or capability check failed.", errorSchema),
+    404: response("Compiled draft not found.", errorSchema),
+    409: response("The stored or published version is immutable.", errorSchema),
+    422: response("Invalid or incomplete proof; the original draft is unchanged.", z.union([
+      errorSchema.merge(evidenceRepairReport.extend({ repaired: z.literal(false), changed: z.literal(false) })), errorSchema
+    ])),
+    429: response("Rate limit exceeded.", errorSchema),
+    503: response("Atomic draft storage is unavailable.", errorSchema)
+  }
+});
+
 const skillRoutes = [
   ["/api/skills/compile", "Compile completed work into a private verified-skill draft", experienceConsiderSchema, endpointPricing["skill-compile"]],
   ["/api/skills/validate", "Validate a complete skill repository bundle without storing it (free)", skillBundlePushSchema, 0],
@@ -589,7 +632,7 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
     method: "post",
     path,
     summary,
-    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. A newly compiled saved skill must include llmModel, the actual generating LLM model name; an unsaved preview or legacy private background capture may omit it. ${path === "/api/skills/compile" ? "For marketplace publishing: " + skillPreCompileGate + " " : ""}Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle. Publish reuses llmModel saved during compile; provide it only if the legacy draft has no recorded model. Existing creator objects remain accepted as a legacy format.`,
+    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. A newly compiled saved skill must include llmModel, the actual generating LLM model name; an unsaved preview or legacy private background capture may omit it. ${path === "/api/skills/compile" ? "For marketplace publishing: " + skillPreCompileGate + " If a draft was saved but needs corrected test evidence, use the free POST /api/skills/repair-evidence before pushing instead of paying to recompile. " : ""}Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle. Publish reuses llmModel saved during compile; provide it only if the legacy draft has no recorded model. Existing creator objects remain accepted as a legacy format.`,
     tags: ["Verified Skills"],
     ...(publishing && { externalDocs: { description: "Skill publishing checklist", url: skillPublishingGuideUrl } }),
     security: price ? [{ ApiKeyAuth: [], X402Payment: [] }] : [{ ApiKeyAuth: [] }],

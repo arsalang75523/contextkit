@@ -1,4 +1,4 @@
-import { AppKV, type LockedKV } from "@/storage/app-kv";
+import { AppKV, AtomicStorageRequired, type LockedKV } from "@/storage/app-kv";
 import { hasDatabaseUrl } from "@/db/client";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { BankrLlmClient } from "@/lib/bankr-llm";
@@ -13,6 +13,7 @@ import type {
   ExperienceSearchInput,
   SkillAccessInput,
   SkillBundlePushInput,
+  SkillEvidenceRepairInput,
   VerifiedSkillInput
 } from "@/types/api";
 import { createId } from "@/utils/id";
@@ -40,7 +41,7 @@ import {
 import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
 import { ApiKeyService } from "@/services/api-key-service";
-import { readNodeTapEvidence } from "@/services/skill-compile-evidence";
+import { readNodeTapEvidence, readRepairProof } from "@/services/skill-compile-evidence";
 import { skillPublishingProgress } from "@/content/skill-publishing";
 import { site } from "@/lib/site";
 import { declaredSkillModel, knownSkillCreator, knownSkillModel, type SkillCreator, type SkillModelInput } from "@/lib/skill-attribution";
@@ -73,6 +74,7 @@ export type ExperienceRecord = {
   kind: "legacy-experience" | "verified-skill";
   skill?: VerifiedSkillDraft;
   validation?: SkillValidationReport;
+  evidenceRevision?: number;
   publishSecretHash?: string;
   repository?: {
     name: string;
@@ -268,7 +270,7 @@ export class ExperienceService {
     const keys = [recordKey(record.id), recordKey(rootId), releaseKey, nameKey, fingerprintKey, quotaKey];
     const persist = async (store: LockedKV) => {
       const current = await store.get<ExperienceRecord>(recordKey(record.id));
-      if (!current || current.updatedAt !== existing.updatedAt || current.repository?.digest !== existing.repository?.digest) {
+      if (!current || current.updatedAt !== existing.updatedAt || current.evidenceRevision !== existing.evidenceRevision || current.repository?.digest !== existing.repository?.digest) {
         throw new Error("skill_review_record_changed");
       }
       if (creator) assertSameSkillCreator(current.creator, creator);
@@ -847,7 +849,8 @@ export class ExperienceService {
       files: input.files,
       skill: record.skill,
       skillId,
-      immutableVersion: true
+      immutableVersion: true,
+      requireCompiledMarkdown: Boolean(record.evidenceRevision)
     });
 
     if (!bundle.validation.writeEligible) {
@@ -859,8 +862,8 @@ export class ExperienceService {
     if (wasReleased(record) && record.repository?.digest !== bundle.manifest.digest) throw new Error("skill_version_immutable");
 
     const checkpoint = { ...draftCheckpoint, digest: bundle.manifest.digest };
-    const draftBlocked = !validateSkill(record.skill).eligible ? skillPublishingProgress("prepare", "blocked",
-      "The compiled draft does not pass public evidence validation. Keep it private and review its evidence findings before spending again.", draftCheckpoint) : null;
+    const draftBlocked = !validateSkill(record.skill).eligible ? skillPublishingProgress("test", "blocked",
+      record.repository ? "The stored version is immutable and not public-evidence eligible. Keep it private." : evidenceRepairAction(bankrHosted), draftCheckpoint) : null;
 
     if (input.mode === "skill-validate") {
       const progress = draftBlocked ?? (bundle.validation.publishEligible
@@ -900,6 +903,7 @@ export class ExperienceService {
     const persist = async (store: LockedKV) => {
       const current = await store.get<ExperienceRecord>(recordKey(record.id));
       if (!current || current.updatedAt !== record.updatedAt ||
+        current.evidenceRevision !== record.evidenceRevision ||
         current.repository?.digest !== record.repository?.digest || current.publishedAt !== record.publishedAt) {
         throw new Error("skill_review_record_changed");
       }
@@ -1035,8 +1039,7 @@ export class ExperienceService {
         ? skillPublishingProgress("assemble", "ready", saved?.publishToken
           ? "Keep the private skillId and publishToken. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. Then check the Bankr-hosted skill-validate quote before submitting. " + modelProgress(llmModel)
           : "Keep the private skillId. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. Only then call contextkit_skill_validate_bundle for free. " + modelProgress(llmModel), checkpoint)
-        : skillPublishingProgress("prepare", "blocked",
-          "Keep the saved draft private. Review validation.findings and collect the missing proof. Do not pay to push or publish an ineligible draft.", checkpoint);
+        : skillPublishingProgress("test", "blocked", evidenceRepairAction(Boolean(saved?.publishToken)), checkpoint);
 
     return {
       shouldSave: true,
@@ -1051,10 +1054,81 @@ export class ExperienceService {
         priceUsd: input.priceUsd,
         message: !saved ? "This is a preview, not a saved draft." : validation.eligible
           ? "The private SKILL.md passed evidence validation. Finalize and test the complete local repository, validate the exact files, then push before asking for public publishing approval."
-          : "I saved a private skill draft, but it is not publishable yet. Review the validation findings before requesting public approval."
+          : "I saved a private skill draft, but it is not publishable yet. Repair the test evidence on this draft for free before requesting public approval."
       },
       ...progress
     };
+  }
+
+  async repairEvidence(input: SkillEvidenceRepairInput, context: ExperienceInputContext, publishToken?: string) {
+    try {
+      return await this.kv.withLock(recordKey(input.skillId), async store => {
+        const record = ownedRecord(await store.get<ExperienceRecord>(recordKey(input.skillId)), context.ownerId, publishToken);
+        if (record.moderation?.status === "suspended") throw new Error("skill_suspended");
+        if (record.visibility !== "private" || wasReleased(record) || record.repository) {
+          throw new Error("skill_evidence_repair_immutable");
+        }
+        if (record.kind !== "verified-skill" || record.source !== "mcp-v2-auto-detect" || !record.skill) {
+          throw new Error("skill_evidence_repair_requires_compiled_draft");
+        }
+
+        const checkpoint = { skillId: record.id, repository: record.skill.name, version: record.skill.version };
+        const { testCases, findings } = repairedTestCases(input);
+        const corrected = { ...record.skill, testCases };
+        const skill = { ...corrected, skillMarkdown: renderSkillMarkdown(corrected) };
+        const validation = validateSkill(skill);
+        for (const { index, finding } of findings) {
+          validation.tests[index]?.findings.unshift(finding);
+          validation.findings.push(`Test ${index + 1}: ${finding}`);
+        }
+        const completeProof = validation.writeEligible && validation.tests.every(test => test.passed) &&
+          validation.requirements.publish.independentEvidenceTests >= 3;
+        if (!completeProof) {
+          return {
+            repaired: false as const,
+            changed: false,
+            creditChargedUsd: 0,
+            validation: { ...validation, tests: validation.tests.map(test => ({ ...test, evidenceExcerpt: "" })) },
+            ...skillPublishingProgress("test", "blocked",
+              "The original draft is unchanged. Read the repair findings, run the missing tests, and retry evidence repair for free on this same skillId. Do not recompile.", checkpoint)
+          };
+        }
+
+        const changed = JSON.stringify(record.skill.testCases) !== JSON.stringify(skill.testCases) ||
+          record.skill.skillMarkdown !== skill.skillMarkdown || JSON.stringify(record.validation) !== JSON.stringify(validation);
+        const updated: ExperienceRecord = changed ? {
+          ...record,
+          updatedAt: new Date(Math.max(Date.now(), (Date.parse(record.updatedAt) || 0) + 1)).toISOString(),
+          evidenceRevision: (record.evidenceRevision ?? 0) + 1,
+          skill,
+          validation
+        } : record;
+        if (changed) {
+          await this.writeRecord(updated, store);
+          await this.writeAudit({ action: "skill.evidence_repaired", actorId: record.ownerId, skillId: record.id, details: {
+            previousPassedTests: record.validation?.requirements?.publish?.passedEvidenceTests ?? 0,
+            passedTests: validation.requirements.publish.passedEvidenceTests,
+            evidenceRevision: updated.evidenceRevision
+          } }, store);
+        }
+
+        return {
+          repaired: true as const,
+          changed,
+          creditChargedUsd: 0,
+          experience: publicExperience(updated, { includeContent: true }),
+          validation,
+          ...(validation.eligible
+            ? skillPublishingProgress("assemble", "ready", "The evidence was repaired for free on this same draft. Replace local SKILL.md with experience.skill.skillMarkdown. " +
+              (record.ownerId === "bankr-hosted" ? "Check the Bankr-hosted validation quote before validating the exact files. " : "Call contextkit_skill_validate_bundle for free on the exact files before paying to push. ") +
+              modelProgress(knownSkillModel(updated)), checkpoint)
+            : skillPublishingProgress("prepare", "blocked", "The evidence was repaired for free. Keep the draft private and address the remaining non-evidence validation findings before paying for anything else.", checkpoint))
+        };
+      });
+    } catch (error) {
+      if (error instanceof AtomicStorageRequired) throw new Error("skill_evidence_repair_storage_required");
+      throw error;
+    }
   }
 
   async buy(
@@ -1383,14 +1457,7 @@ export class ExperienceService {
   }
 
   private async requireOwned(id: string, ownerId: string, publishToken?: string) {
-    const record = await this.kv.get<ExperienceRecord>(recordKey(id));
-    if (!record) throw new Error("experience_not_found");
-    if (record.ownerId !== ownerId) throw new Error("experience_forbidden");
-    if (ownerId === "bankr-hosted") {
-      const validCapability = Boolean(publishToken && record.publishSecretHash && publishTokenMatches(publishToken, record.publishSecretHash));
-      if (!validCapability) throw new Error("experience_forbidden");
-    }
-    return record;
+    return ownedRecord(await this.kv.get<ExperienceRecord>(recordKey(id)), ownerId, publishToken);
   }
 
   private async writeRecord(record: ExperienceRecord, store: LockedKV = this.kv) {
@@ -1413,6 +1480,63 @@ export class ExperienceService {
       createdAt: new Date().toISOString()
     });
   }
+}
+
+function ownedRecord(record: ExperienceRecord | null, ownerId: string, publishToken?: string) {
+  if (!record) throw new Error("experience_not_found");
+  if (record.ownerId !== ownerId) throw new Error("experience_forbidden");
+  if (ownerId === "bankr-hosted" && (!publishToken || !record.publishSecretHash || !publishTokenMatches(publishToken, record.publishSecretHash))) {
+    throw new Error("experience_forbidden");
+  }
+  return record;
+}
+
+function evidenceRepairAction(bankrHosted: boolean) {
+  const repair = bankrHosted
+    ? "Use the free POST /api/skills/repair-evidence with the private publishToken as a Bearer credential."
+    : "Use the free contextkit_skill_repair_evidence tool with the same skillId.";
+  return "Keep the saved draft private. Review validation.findings, execute the missing tests, and submit the complete corrected proof. " + repair +
+    " Do not pay to push or publish an ineligible draft, and do not recompile just to repair test evidence.";
+}
+
+function repairedTestCases(input: SkillEvidenceRepairInput) {
+  const seenCases = new Set<string>();
+  const seenResults = new Set<string>();
+  const findings: Array<{ index: number; finding: string }> = [];
+  const safeText = (value: string) => redactSensitive(cleanText(value));
+  const testCases = input.testCases.map((test, index): SkillTestCase => {
+    const name = safeText(test.name);
+    const source = input.messages[test.sourceMessageIndex];
+    const result = source?.role === "tool" ? readRepairProof(redactSensitive(source.content), {
+      name, evidenceType: test.evidenceType, evidenceExcerpt: test.evidenceExcerpt === undefined ? undefined : redactSensitive(test.evidenceExcerpt).trim()
+    }) : { finding: "Select the zero-based index of the actual source tool message." };
+    let proof = "proof" in result ? result.proof : undefined;
+    let finding = "finding" in result ? result.finding : undefined;
+    if (proof) {
+      if (seenCases.has(proof.caseKey) || seenResults.has(proof.resultKey)) {
+        finding = "A repeated execution or copied result cannot count as another independent test.";
+        proof = undefined;
+      } else {
+        seenCases.add(proof.caseKey);
+        seenResults.add(proof.resultKey);
+      }
+    }
+    if (finding) findings.push({ index, finding });
+    return {
+      name: proof?.name ?? name,
+      input: safeText(test.input),
+      expectedOutcome: safeText(test.expectedOutcome),
+      successCriteria: cleanList(test.successCriteria.map(safeText)).slice(0, 10),
+      testMethod: proof?.testMethod ?? "",
+      observedOutcome: proof?.observedOutcome ?? "",
+      evidenceType: proof?.evidenceType ?? "assertion",
+      evidenceExcerpt: proof?.evidenceExcerpt ?? "",
+      passed: Boolean(proof),
+      evidenceVerified: Boolean(proof),
+      sourceMessageIndex: proof ? test.sourceMessageIndex : undefined
+    };
+  });
+  return { testCases, findings };
 }
 
 function normalizeExperience(input: ExperienceSaveInput | ExperiencePublishInput, messages?: ConversationMessage[]) {
@@ -1701,6 +1825,7 @@ function publicExperience(record: ExperienceRecord, options: { includeContent: b
     kind: record.kind ?? (record.skill ? "verified-skill" : "legacy-experience"),
     skill: record.skill ? publicSkill(record.skill, options.includeContent) : undefined,
     validation: record.validation,
+    evidenceRevision: record.evidenceRevision,
     repository: record.repository ? {
       name: record.repository.name,
       version: record.repository.version,

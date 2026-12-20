@@ -15,7 +15,7 @@ import { CreditService } from "@/services/credit-service";
 import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReviewReport } from "@/services/skill-review-service";
 import { saleSettlementKey, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { AppKV } from "@/storage/app-kv";
-import type { ConversationMessage } from "@/types/api";
+import type { ConversationMessage, SkillEvidenceRepairInput } from "@/types/api";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
 
@@ -1334,7 +1334,7 @@ function tapLog(command: string, name: string, duration = "1.25") {
   ].join("\n");
 }
 
-async function compileTap(t: TestContext, tools: ConversationMessage[], refs: Array<number | string>) {
+async function compileTap(t: TestContext, tools: ConversationMessage[], refs: Array<number | string>, ownerId = "tap-fixture") {
   const kv = memoryNamespace();
   const candidate = compactLlmCandidate();
   const modelOutput = { ...candidate, s: { ...candidate.s, tests: candidate.s.tests.map((row, i) =>
@@ -1342,16 +1342,16 @@ async function compileTap(t: TestContext, tools: ConversationMessage[], refs: Ar
       ? [...row.slice(0, 4), "test", "success", "assertion", refs[i], true]
       : [...row.slice(0, 6), "test-log", refs[i], true]) } };
   let candidates: Array<{ ref: number; sourceMessageIndex: number; excerpt: string }> = [];
-  t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+  const inference = t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
     candidates = JSON.parse(JSON.parse(String(init?.body)).messages[1].content).evidenceCandidates;
     return Response.json({ choices: [{ message: { content: JSON.stringify(modelOutput) } }] });
   });
   const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" });
   const result = await service.consider({
     messages: [{ role: "user", content: "Compare the origin and gateway on the archived fixture." }, ...tools],
-    autoSave: true, minConfidence: 0.72, priceUsd: 0.99
-  }, { ownerId: "tap-fixture" });
-  return { candidates, result, kv };
+    autoSave: true, minConfidence: 0.72, priceUsd: 0.99, llmModel: creator.model
+  }, { ownerId });
+  return { candidates, result, kv, inference };
 }
 
 test("three distinct Node TAP runs with identical counters supply three grounded tests", async (t) => {
@@ -1393,4 +1393,185 @@ test("incomplete or failed TAP and model-only assertions supply no passing evide
   assert.equal(result.shouldSave, false);
   assert.equal(result.validation.requirements.write.passedEvidenceTests, 0);
   assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 0);
+});
+
+function repairFixture(skillId: string): SkillEvidenceRepairInput {
+  const commands = ["node --test tests/origin.test.js", "node --test tests/gateway.test.js", "node --test tests/payment.test.js"];
+  const testCases = llmCandidate().skill.testCases.map(({ name, input, expectedOutcome, successCriteria }, sourceMessageIndex) => ({
+    name, input, expectedOutcome, successCriteria, sourceMessageIndex
+  }));
+  return {
+    skillId,
+    testCases,
+    messages: testCases.map(({ name }, i) => ({ role: "tool", content: tapLog(commands[i], name) }))
+  };
+}
+
+test("an owned compiled draft can repair its evidence at zero balance without another inference or draft", async (t) => {
+  const initial = repairFixture("exp_" + "0".repeat(24));
+  const { result, kv, inference } = await compileTap(t, initial.messages.slice(0, 1), [0, 1, 2]);
+  assert.ok(result.shouldSave && result.experience && "id" in result.experience);
+  assert.equal(result.validation.requirements.publish.independentEvidenceTests, 1);
+  assert.equal(result.validation.eligible, false);
+  assert.equal(result.publishingProgress.stage, "test");
+  assert.match(result.nextAgentAction, /contextkit_skill_repair_evidence.*do not recompile/);
+  const input = repairFixture(result.experience.id);
+  const recordKey = "experience:" + input.skillId;
+  const before = await kv.get<ExperienceRecord>(recordKey, "json");
+  assert.ok(before?.skill);
+
+  const env = { CONTEXTKIT_KV: kv };
+  const service = new ExperienceService(env);
+  const keys = new ApiKeyService(env);
+  const credits = new CreditService(env);
+  const keyInput = { name: "Repair fixture", environment: "test" as const, scopes: ["context:write" as const] };
+  const { key } = await keys.create(keyInput, before.ownerId);
+  const { key: otherKey } = await keys.create(keyInput, "unrelated-owner");
+  const { key: readKey } = await keys.create({ ...keyInput, scopes: ["analytics:read"] }, before.ownerId);
+  assert.equal(await credits.balance(before.ownerId), 0);
+  const ledger = await credits.events(before.ownerId);
+  const repair = (body: unknown, token?: string) => app.request("/api/skills/repair-evidence", {
+    method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+    body: JSON.stringify(body)
+  }, env);
+
+  assert.equal((await repair(input)).status, 401);
+  assert.equal((await repair(input, otherKey)).status, 403);
+  assert.equal((await repair(input, readKey)).status, 403);
+  assert.equal((await repair({ ...input, skillId: "exp_" + "f".repeat(24) }, key)).status, 404);
+  for (const invalid of [
+    { ...input, messages: [{ ...input.messages[0], role: "assistant" }, ...input.messages.slice(1)] },
+    { ...input, testCases: [{ ...input.testCases[0], passed: true, evidenceVerified: true }, ...input.testCases.slice(1)] }
+  ]) assert.equal((await repair(invalid, key)).status, 400);
+
+  const badIndex = { ...input, testCases: input.testCases.map((item, i) => ({ ...item, sourceMessageIndex: i === 0 ? 23 : i })) };
+  const failedRun = { ...input, messages: input.messages.map((message, i) => ({
+    ...message, content: i === 1 ? message.content.replace("code 0", "code 1") : message.content
+  })) };
+  const repeated = {
+    ...input, messages: ["1.25", "2.5", "3.75"].map(duration => ({
+      role: "tool" as const, content: tapLog("node --test tests/origin.test.js", input.testCases[0].name, duration)
+    })),
+    testCases: input.testCases.map((item, i) => ({ ...item, name: input.testCases[0].name, sourceMessageIndex: i }))
+  };
+  for (const invalid of [badIndex, failedRun, repeated]) {
+    const response = await repair(invalid, key);
+    assert.equal(response.status, 422);
+    assert.equal(response.headers.get("X-ContextKit-Credit-Charged"), "0");
+    const blocked = await response.json() as Awaited<ReturnType<ExperienceService["repairEvidence"]>>;
+    assert.equal(blocked.repaired, false);
+    assert.equal(blocked.creditChargedUsd, 0);
+    assert.ok(blocked.validation.requirements.publish.independentEvidenceTests < 3);
+    assert.equal(blocked.publishingProgress.stage, "test");
+    assert.match(blocked.nextAgentAction, /original draft is unchanged.*retry evidence repair for free/i);
+    assert.deepEqual(await kv.get<ExperienceRecord>(recordKey, "json"), before);
+  }
+
+  const response = await repair(input, key);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("X-ContextKit-Credit-Charged"), "0");
+  const corrected = await response.json() as Awaited<ReturnType<ExperienceService["repairEvidence"]>>;
+  assert.ok(corrected.repaired && corrected.experience.skill?.skillMarkdown);
+  assert.equal(corrected.changed, true);
+  assert.equal(corrected.creditChargedUsd, 0);
+  assert.equal(corrected.validation.eligible, true);
+  assert.equal(corrected.validation.requirements.publish.independentEvidenceTests, 3);
+  assert.equal(corrected.experience.id, input.skillId);
+  assert.equal(corrected.experience.llmModel, creator.model);
+  assert.equal(corrected.experience.visibility, "private");
+  assert.equal(corrected.experience.evidenceRevision, 1);
+  assert.equal(corrected.publishingProgress.stage, "assemble");
+  assert.match(corrected.nextAgentAction, /Replace local SKILL\.md.*validate_bundle for free/);
+  const after = await kv.get<ExperienceRecord>(recordKey, "json");
+  assert.ok(after?.skill);
+  assert.deepEqual(after.skill.testCases.map(({ name, sourceMessageIndex, evidenceVerified }) => [name, sourceMessageIndex, evidenceVerified]),
+    input.testCases.map(({ name, sourceMessageIndex }) => [name, sourceMessageIndex, true]));
+  const { skillMarkdown: oldMarkdown, testCases: oldProof, ...oldWorkflow } = before.skill;
+  const { skillMarkdown: newMarkdown, testCases: newProof, ...newWorkflow } = after.skill;
+  assert.deepEqual(newWorkflow, oldWorkflow);
+  assert.notDeepEqual(newProof, oldProof);
+  assert.notEqual(newMarkdown, oldMarkdown);
+  assert.equal(after.ownerId, before.ownerId);
+  assert.equal(after.content, before.content);
+  assert.ok(Date.parse(after.updatedAt) > Date.parse(before.updatedAt));
+  assert.deepEqual(await credits.events(before.ownerId), ledger);
+  assert.equal(await credits.balance(before.ownerId), 0);
+  assert.equal(inference.mock.callCount(), 1);
+  assert.equal((await kv.list({ prefix: "experience:" })).keys.length, 1);
+
+  const repeatedResponse = await repair(input, key);
+  assert.equal(repeatedResponse.status, 200);
+  assert.equal((await repeatedResponse.json() as { changed: boolean }).changed, false);
+  assert.deepEqual(await kv.get<ExperienceRecord>(recordKey, "json"), after);
+  assert.equal((await kv.list({ prefix: "marketplace-audit:" })).keys.length, 1);
+
+  const repository = after.skill.name, version = after.skill.version;
+  const files = Object.entries({
+    "SKILL.md": newMarkdown,
+    "LICENSE": "Apache License 2.0\n",
+    "skill.json": JSON.stringify({ schemaVersion: 1, name: repository, version, runtime: "node>=20", entrypoint: "src/index.js", testCommand: "npm test" }),
+    "package.json": JSON.stringify({ name: repository, version, scripts: { test: "node --test" } }),
+    "package-lock.json": JSON.stringify({ name: repository, version, lockfileVersion: 3, packages: {} }),
+    "config.schema.json": JSON.stringify({ type: "object" }),
+    "src/index.js": "export function recover() { return 'ok'; }\n",
+    "tests/recovery.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('recovers', () => assert.equal(1, 1));\n",
+    "examples/basic.js": "import { recover } from '../src/index.js';\nrecover();\n"
+  }).map(([path, content]) => ({ path, content, encoding: "utf8" as const, mode: 420 as const }));
+  const bundle = { skillId: input.skillId, repository, version, files };
+  const owner = { ownerId: before.ownerId };
+  const stale = { ...bundle, files: files.map(file => file.path === "SKILL.md" ? { ...file, content: oldMarkdown } : file) };
+  await assert.rejects(() => service.pushBundle({ ...stale, mode: "skill-validate" }, owner), error => {
+    assert.match(JSON.stringify(error), /current evidence-repaired draft/);
+    return true;
+  });
+  const checked = await service.pushBundle({ ...bundle, mode: "skill-validate" }, owner);
+  assert.equal(checked.validation.publishEligible, true);
+  const pushed = await service.pushBundle({ ...bundle, mode: "skill-push" }, owner);
+  assert.equal(pushed.stored, true);
+  const immutable = await kv.get<ExperienceRecord>(recordKey, "json");
+  const refused = await repair(input, key);
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json() as { error: { code: string } }).error.code, "skill_evidence_repair_immutable");
+  assert.deepEqual(await kv.get<ExperienceRecord>(recordKey, "json"), immutable);
+  assert.deepEqual(await credits.events(before.ownerId), ledger);
+  assert.equal(inference.mock.callCount(), 1);
+
+  const raw = await service.save({ experience: {
+    title: "Raw export recovery notes", content: "Compare the original export with the repaired copy and verify every input row before replacing the file. Inspect both headers and retain the original backup.",
+    task: "Recover the original export column names.",
+    outcome: "The repaired export retained every row.",
+    lesson: "Verify record counts and keep the backup.",
+    tags: ["export", "recovery"], source: "mcp-v2-auto-detect"
+  } }, owner);
+  const rawResponse = await repair({ ...input, skillId: raw.experience.id }, key);
+  assert.equal(rawResponse.status, 422);
+  assert.equal((await rawResponse.json() as { error: { code: string } }).error.code, "skill_evidence_repair_requires_compiled_draft");
+  assert.equal((await kv.get<ExperienceRecord>("experience:" + raw.experience.id, "json"))?.skill, undefined);
+});
+
+test("a Bankr-hosted draft can repair evidence only with its existing private capability", async (t) => {
+  const initial = repairFixture("exp_" + "0".repeat(24));
+  const { result, kv, inference } = await compileTap(t, initial.messages.slice(0, 1), [0, 1, 2], "bankr-hosted");
+  assert.ok(result.experience && "id" in result.experience && result.publishToken);
+  assert.match(result.nextAgentAction, /POST \/api\/skills\/repair-evidence.*publishToken/);
+  const input = repairFixture(result.experience.id);
+  const before = await kv.get<ExperienceRecord>("experience:" + input.skillId, "json");
+  assert.ok(before?.publishSecretHash);
+  const repair = (token: string, body: SkillEvidenceRepairInput) => app.request("/api/skills/repair-evidence", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body)
+  }, { CONTEXTKIT_KV: kv });
+  assert.equal((await repair("pub_" + "a".repeat(24), input)).status, 403);
+  assert.equal((await repair(result.publishToken, { ...input, skillId: "exp_" + "a".repeat(24) })).status, 403);
+  assert.deepEqual(await kv.get<ExperienceRecord>("experience:" + input.skillId, "json"), before);
+  const response = await repair(result.publishToken, input);
+  assert.equal(response.status, 200);
+  const repaired = await response.json() as Awaited<ReturnType<ExperienceService["repairEvidence"]>>;
+  assert.ok(repaired.repaired);
+  assert.equal(repaired.experience.id, input.skillId);
+  assert.equal(repaired.creditChargedUsd, 0);
+  assert.equal(repaired.validation.eligible, true);
+  assert.doesNotMatch(JSON.stringify(repaired), new RegExp(result.publishToken));
+  assert.match(repaired.nextAgentAction, /Bankr-hosted validation quote/);
+  assert.equal((await kv.get<ExperienceRecord>("experience:" + input.skillId, "json"))?.publishSecretHash, before.publishSecretHash);
+  assert.equal(inference.mock.callCount(), 1);
 });

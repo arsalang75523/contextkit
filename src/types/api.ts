@@ -157,6 +157,28 @@ export const experienceConsiderSchema = z.object({
   message: "Provide messages or contextId."
 });
 
+const skillEvidenceRepairCaseSchema = z.object({
+  name: z.string().trim().min(2).max(120).describe("The actual named test result printed in the tool output."),
+  input: z.string().trim().min(1).max(1_200),
+  expectedOutcome: z.string().trim().min(1).max(1_200),
+  successCriteria: z.array(z.string().trim().min(1).max(280)).min(1).max(10),
+  sourceMessageIndex: z.number().int().min(0).max(23).describe("Zero-based index in messages."),
+  evidenceExcerpt: z.string().trim().min(4).max(1_200).optional().describe("Exact named result line from the tool log. Omit for a complete Node TAP report."),
+  evidenceType: z.enum(["command-output", "test-log", "http-response", "artifact"]).optional()
+}).strict();
+
+export const skillEvidenceRepairInputSchema = z.object({
+  skillId: z.string().regex(/^exp_[a-f0-9]{24}$/),
+  messages: z.array(z.object({ role: z.literal("tool"), content: z.string().min(1).max(50_000) }).strict()).min(1).max(24),
+  testCases: z.array(skillEvidenceRepairCaseSchema).min(3).max(12)
+}).strict();
+
+export const skillEvidenceRepairSchema = skillEvidenceRepairInputSchema.superRefine((value, ctx) => {
+  if (value.messages.reduce((total, message) => total + message.content.length, 0) > 400_000) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["messages"], message: "Evidence repair accepts at most 400,000 transcript characters." });
+  }
+});
+
 export const experienceBuySchema = z.object({
   mode: z.enum(["skill-buy", "skill-clone"]).optional(),
   experienceId: z.string().regex(/^exp_[a-f0-9]{24}$/).optional(),
@@ -369,6 +391,7 @@ export type ExperienceSaveInput = z.infer<typeof experienceSaveSchema>;
 export type ExperiencePublishInput = z.infer<typeof experiencePublishSchema>;
 export type ExperienceSearchInput = z.infer<typeof experienceSearchSchema>;
 export type ExperienceConsiderInput = z.infer<typeof experienceConsiderSchema>;
+export type SkillEvidenceRepairInput = z.infer<typeof skillEvidenceRepairSchema>;
 export type ExperienceBuyInput = z.infer<typeof experienceBuySchema>;
 export type SkillAccessInput = z.infer<typeof skillAccessSchema>;
 export type SkillBundlePushInput = z.infer<typeof skillBundlePushSchema>;

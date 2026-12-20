@@ -90,6 +90,7 @@ test("documents free validation and included review of the exact digest", () => 
   const { paths } = createOpenApiDocument();
   const compile = paths?.["/api/skills/compile"]?.post;
   assert.ok(compile?.description?.includes(skillPreCompileGate));
+  assert.match(compile?.description ?? "", /free POST \/api\/skills\/repair-evidence/);
   const report = JSON.stringify(compile?.responses?.["200"]);
   assert.ok(report.includes(JSON.stringify(skillPublishingSteps.map(step => step.id))), "progress must use the same stages as the guide");
   const validation = paths?.["/api/skills/validate"]?.post;
@@ -102,6 +103,17 @@ test("documents free validation and included review of the exact digest", () => 
     assert.match(report, /"publishingProgress"/);
   }
   assert.match(validation?.externalDocs?.url ?? "", /\/mcp-guide#publish-a-skill$/);
+  const repair = paths?.["/api/skills/repair-evidence"]?.post;
+  assert.deepEqual(repair?.security, [{ ApiKeyAuth: [] }, { HostedDraftToken: [] }]);
+  assert.equal(repair?.responses?.["402"], undefined);
+  const repairRequest = repair?.requestBody;
+  assert.ok(repairRequest && "content" in repairRequest);
+  const repairSchema = repairRequest.content["application/json"]?.schema;
+  assert.ok(repairSchema && "required" in repairSchema);
+  assert.deepEqual(repairSchema.required, ["skillId", "messages", "testCases"]);
+  for (const status of ["200", "422"]) {
+    assert.match(JSON.stringify(repair?.responses?.[status]), /"creditChargedUsd".*"validation"/);
+  }
   const review = paths?.["/api/skills/review"]?.post;
   assert.match(JSON.stringify(review), /expectedDigest/);
   assert.match(JSON.stringify(review), /maxPriceUsd/);
