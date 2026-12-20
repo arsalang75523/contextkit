@@ -1,2 +1,3 @@
-export const brandMark = "/brand/contextkit-raven-180.png?v=white";
-export const tabIcon = "/brand/contextkit-raven-32.png?v=transparent-1";
+export const brandLogo = "/brand/contextkit-logo.png";
+export const brandMark = "/brand/contextkit-logo-180.png";
+export const tabIcon = "/brand/contextkit-logo-32.png";

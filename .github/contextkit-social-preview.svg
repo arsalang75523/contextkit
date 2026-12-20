@@ -42,5 +42,5 @@
 
   <rect x="908" y="181" width="256" height="256" rx="41" fill="#7D9ADF" fill-opacity=".32" transform="translate(0 11)"/>
   <rect x="908" y="181" width="256" height="256" rx="41" fill="#FFFFFF" stroke="#B6C7F0" stroke-width="2"/>
-  <image x="932" y="205" width="208" height="208" xlink:href="../public/brand/contextkit-raven-180.png"/>
+  <image x="932" y="205" width="208" height="208" href="../public/brand/contextkit-logo.png"/>
 </svg>

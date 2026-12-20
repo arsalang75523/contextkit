@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ImageResponse } from "next/og";
+import { renderToStaticMarkup } from "react-dom/server";
 import { SkillShareArt, type SkillShareArtData } from "./skill-share-art";
 
 const sample: SkillShareArtData = {
@@ -17,6 +19,12 @@ async function render(skill: SkillShareArtData) {
   const response = new ImageResponse(SkillShareArt({ skill }), { width: 1200, height: 630 });
   return Buffer.from(await response.arrayBuffer());
 }
+
+test("embeds the exact canonical ContextKit logo in the share artwork", () => {
+  const logo = readFileSync("public/brand/contextkit-logo.png").toString("base64");
+  const markup = renderToStaticMarkup(SkillShareArt({ skill: sample }));
+  assert.ok(markup.includes("data:image/png;base64," + logo));
+});
 
 test("renders deterministic 1200x630 PNGs without fetching fonts, emoji or brand assets", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw Error("offline"); });

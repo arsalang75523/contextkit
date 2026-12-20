@@ -65,8 +65,8 @@
   <!-- Card border -->
   <rect x="70" y="50" width="1060" height="500" rx="24" fill="none" stroke="url(#cardStroke)" stroke-width="1.5"/>
 
-  <!-- Brand dot + name -->
-  <circle cx="130" cy="115" r="8" fill="#5EEAD4" opacity="0.9"/>
+  <!-- Brand mark + name -->
+  <image x="112" y="97" width="36" height="36" href="brand/contextkit-logo.png"/>
   <text x="152" y="121" fill="#5EEAD4" font-family="'SF Pro Display', 'Inter', Arial, Helvetica, sans-serif" font-size="26" font-weight="600" letter-spacing="0.5">ContextKit</text>
 
   <!-- Headline -->

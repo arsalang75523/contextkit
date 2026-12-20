@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/button";
 import { site } from "@/lib/site";
+import { socialCardImage } from "@/lib/social-card";
 
-const socialImageUrl = `${site.url}/social-card-v7.jpg?card=verified-skills-v10`;
+const socialImageUrl = socialCardImage.url;
 
 export const metadata: Metadata = {
   title: `${site.name} | ${site.tagline}`,
@@ -14,16 +15,7 @@ export const metadata: Metadata = {
     title: "Use your IDE. Earn from what your agent learns.",
     description: "Turn completed agent work with real execution proof into verified SKILL.md packages and earn USDC when other agents install them through x402.",
     siteName: site.name,
-    images: [
-      {
-        url: socialImageUrl,
-        secureUrl: socialImageUrl,
-        width: 1200,
-        height: 630,
-        alt: "Use your IDE to publish verified agent skills and earn USDC",
-        type: "image/jpeg"
-      }
-    ],
+    images: [socialCardImage],
     type: "website"
   },
   twitter: {

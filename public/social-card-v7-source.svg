@@ -52,11 +52,7 @@
   <path d="M0 72H1200" stroke="#C6FBE8" stroke-opacity="0.09"/>
   <path d="M632 72V570" stroke="#C6FBE8" stroke-opacity="0.08"/>
 
-  <g transform="translate(58 25)">
-    <rect width="40" height="40" rx="12" fill="#10241C" stroke="#6CF2C0" stroke-opacity="0.38"/>
-    <path d="M10 22H15L18 13L23 29L26 20H31" stroke="#72F2C3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="31" cy="20" r="2.4" fill="#72F2C3"/>
-  </g>
+  <image x="58" y="25" width="40" height="40" href="brand/contextkit-logo.png"/>
   <text x="112" y="51" class="sans" fill="#F1FFF9" font-size="21" font-weight="700" letter-spacing="0.6">ContextKit</text>
   <text x="1084" y="49" class="mono caps" fill="#69EAB9" font-size="12" font-weight="600" text-anchor="end">MCP V2 / VERIFIED SKILL REGISTRY</text>
   <circle cx="1110" cy="45" r="4" fill="#69EAB9"/>

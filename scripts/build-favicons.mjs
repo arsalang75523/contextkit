@@ -1,12 +1,17 @@
-// Run with Node and librsvg's rsvg-convert when the tab mark changes.
+// Run with Node and librsvg's rsvg-convert after replacing the canonical brand PNG.
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const publicDir = new URL("../public/", import.meta.url);
-const source = fileURLToPath(new URL("favicon.svg", publicDir));
+const logo = readFileSync(new URL("brand/contextkit-logo.png", publicDir));
+const logoUri = "data:image/png;base64," + logo.toString("base64");
+const fullMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 478 478" width="478" height="478"><image width="478" height="478" href="${logoUri}"/></svg>`;
+// At tab sizes, trim the original padding so the circuit mark remains legible.
+const tabMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><clipPath id="tile"><rect width="64" height="64" rx="8"/></clipPath></defs><image x="-12" y="-12" width="88" height="88" href="${logoUri}" clip-path="url(#tile)"/></svg>`;
+const render = (source, size) => execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size)], { input: source });
 const sizes = [16, 32, 48];
-const frames = sizes.map(size => execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size), source]));
+const frames = sizes.map(size => render(tabMark, size));
+const apple = render(fullMark, 180);
 
 // Each 32-bit ICO directory entry points to a complete transparent PNG.
 const directory = Buffer.alloc(6 + sizes.length * 16);
@@ -23,5 +28,10 @@ for (const [i, size] of sizes.entries()) {
   offset += frames[i].length;
 }
 
+writeFileSync(new URL("favicon.svg", publicDir), tabMark + "\n");
+writeFileSync(new URL("brand/contextkit-logo-180.png", publicDir), apple);
+writeFileSync(new URL("brand/contextkit-logo-32.png", publicDir), frames[sizes.indexOf(32)]);
+// Keep cached legacy links working without serving the retired artwork.
+writeFileSync(new URL("brand/contextkit-raven-180.png", publicDir), apple);
 writeFileSync(new URL("brand/contextkit-raven-32.png", publicDir), frames[sizes.indexOf(32)]);
 writeFileSync(new URL("favicon.ico", publicDir), Buffer.concat([directory, ...frames]));

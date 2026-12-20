@@ -66,7 +66,15 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
 
   const home = await get("/");
   assert.equal(home.headers.has("x-contextkit-preview-rewrite"), false);
-  assert.match(await home.text(), /href="\/ai-agents"/);
+  const homeHtml = await home.text();
+  assert.match(homeHtml, /href="\/ai-agents"/);
+  assert.match(homeHtml, /\/brand\/contextkit-logo-180\.png/);
+  assert.match(homeHtml, /\/brand\/contextkit-logo-32\.png/);
+  const logoResponse = await get("/brand/contextkit-logo.png", "image/png");
+  assert.match(logoResponse.headers.get("content-type") ?? "", /^image\/png\b/);
+  const logo = Buffer.from(await logoResponse.arrayBuffer());
+  assert.deepEqual([logo.readUInt32BE(16), logo.readUInt32BE(20)], [478, 478]);
+  console.log("PASS new ContextKit brand logo and favicon");
   const html = await get("/docs", "text/html");
   assert.ok((html.headers.get("vary") ?? "").split(",").some(value => value.trim().toLowerCase() === "accept") ||
     /no-store/i.test(html.headers.get("cache-control") ?? ""), "HTML cache must vary on Accept or use no-store");
