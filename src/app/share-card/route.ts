@@ -1,9 +1,11 @@
+import { socialCardImage } from "@/lib/social-card";
+
 const siteUrl = "https://contextkit.pro";
 const baseAppId = "6a6a42c5093428c69105b938";
 const title = "Use your IDE. Earn from what your agent learns.";
 const description =
   "Turn completed agent work with real execution proof into verified SKILL.md packages and earn USDC when other agents install them through x402.";
-const imageUrl = `${siteUrl}/social-card-v7.jpg?card=verified-skills-v10`;
+const imageUrl = socialCardImage.url;
 
 const headers = {
   "Content-Type": "text/html; charset=utf-8",

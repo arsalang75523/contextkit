@@ -1,7 +1,7 @@
 import { site } from "./site";
 
 export type SkillShareRef = { id: string; name: string; version: string; updatedAt: string };
-export const skillCardEdition = "folio-1";
+export const skillCardEdition = "folio-2-double-page-fit";
 export const skillCardSize = { width: 1200, height: 630 } as const;
 
 export function skillShareLinks({ id, version, updatedAt }: Pick<SkillShareRef, "id" | "version" | "updatedAt">) {

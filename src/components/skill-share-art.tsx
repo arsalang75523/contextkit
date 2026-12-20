@@ -1,4 +1,6 @@
 import React from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { brandPalette as ink } from "../lib/brand-palette";
 
 export type SkillShareArtData = {
@@ -13,6 +15,7 @@ export type SkillShareArtData = {
 
 const label = { fontSize: 17, letterSpacing: 2, color: ink.muted };
 const column = { display: "flex", flexDirection: "column" } as const;
+const logoData = "data:image/png;base64," + readFileSync(join(process.cwd(), "public", "brand", "contextkit-logo.png")).toString("base64");
 // Satori only honors lineClamp on explicitly block-level text nodes.
 const clamped = { display: "block", overflow: "hidden", wordBreak: "break-word" } as const;
 const persian: Record<string, string> = {
@@ -38,31 +41,18 @@ function plateText(raw: string, limit: number) {
   return result.trim().replace(/ +/g, " ");
 }
 
-function signature(text: string) {
-  let hash = 2166136261;
-  for (const char of text) hash = Math.imul(hash ^ char.codePointAt(0)!, 16777619);
-  return hash >>> 0;
-}
-
-function RavenPlate({ seed }: { seed: number }) {
-  // Incise a different set of tapered feather barbs in each catalog plate.
-  const barbs = Array.from({ length: 8 }, (_, i) => {
-    const x = 102 + i * 11;
-    const sweep = 12 + ((seed >>> (i * 4)) & 15) * 2;
-    return <path key={i} fill={ink.surface} d={`M${x} ${215 + i * 1.1} q${sweep} -24 ${sweep + 15} -62 q-5 36 -${sweep + 15} 62Z`} />;
-  });
+function LogoPlate() {
   return (
-    <svg width="340" height="306" viewBox="0 0 340 306">
-      <path d="M1 23V1h22m294 0h22v22M1 283v22h22m294 0h22v-22" fill="none" stroke={ink.borderTint} strokeWidth="1.5" />
-      <circle cx="170" cy="153" r="123" fill="none" stroke={ink.border} />
-      <path d="M37 153h19m228 0h19M170 20v18m0 230v18" stroke={ink.borderTint} />
-      <path fill={ink.cobalt} d="M32 110C34 85 66 79 108 76C126 75 132 59 160 57C190 52 221 62 238 83L230 80Q254 100 266 124L257 119Q273 139 276 156C239 170 222 196 211 227C228 199 252 179 281 169Q288 190 287 210C249 254 178 279 100 244L110 229L94 237C99 213 144 196 148 161Q140 173 124 178Q141 160 132 137L128 148Q126 120 99 115C73 109 47 101 32 110Z" />
-      <path d="M34 104Q62 82 151 96Q79 88 34 104Z" fill={ink.surface} />
-      {barbs}
-      <circle cx="162" cy="84" r="7.5" fill={ink.surface} />
-      <circle cx="162" cy="84" r="6" fill={ink.error} />
-      <circle cx="162" cy="84" r="3.2" fill={ink.cobalt} />
-    </svg>
+    <div style={{ display: "flex", position: "relative", width: 340, height: 306, alignItems: "center", justifyContent: "center" }}>
+      <svg width="340" height="306" viewBox="0 0 340 306" style={{ position: "absolute", top: 0, left: 0 }}>
+        <path d="M1 23V1h22m294 0h22v22M1 283v22h22m294 0h22v-22" fill="none" stroke={ink.borderTint} strokeWidth="1.5" />
+        <circle cx="170" cy="153" r="140" fill="none" stroke={ink.border} />
+        <path d="M37 153h19m228 0h19M170 20v18m0 230v18" stroke={ink.borderTint} />
+      </svg>
+      {/* Satori renders the canonical PNG directly without a network request. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logoData} width={184} height={184} alt="" style={{ borderRadius: 14 }} />
+    </div>
   );
 }
 
@@ -85,7 +75,6 @@ export function SkillShareArt({ skill }: { skill: SkillShareArtData }) {
   const version = plateText(skill.version, 24);
   const score = metric(skill.validationScore);
   const price = metric(skill.priceUsd);
-  const seed = signature(JSON.stringify([skill.name, skill.category, skill.version]));
   return (
     <div style={{ ...column, width: 1200, height: 630, padding: "32px 46px", backgroundColor: ink.surface, color: ink.foreground }}>
       <div style={{ display: "flex", alignItems: "center", height: 59, borderBottom: `2px solid ${ink.foreground}`, paddingBottom: 16 }}>
@@ -102,7 +91,7 @@ export function SkillShareArt({ skill }: { skill: SkillShareArtData }) {
           <div style={{ ...clamped, fontSize: name.length > 32 ? 57 : 74, lineHeight: 1.08, letterSpacing: -2.5, lineClamp: 2 }}>{name}</div>
           {description && <div style={{ ...clamped, width: 683, marginTop: 20, color: ink.muted, fontSize: 25, lineHeight: 1.32, lineClamp: 2 }}>{description}</div>}
         </div>
-        <RavenPlate seed={seed} />
+        <LogoPlate />
       </div>
       <div style={{ display: "flex", flex: 1, alignItems: "center", borderTop: `2px solid ${ink.foreground}`, backgroundColor: ink.background }}>
         <Metric title="TESTS" value={metric(skill.testCount) ?? "—"} />

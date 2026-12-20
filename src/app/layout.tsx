@@ -11,7 +11,7 @@ import { site } from "@/lib/site";
 import { socialCardImage, websiteCard } from "@/lib/social-card";
 import { safeJsonLd } from "@/lib/marketplace-seo";
 import { brandColorScheme, brandCssVariables, brandPalette } from "@/lib/brand-palette";
-import { brandMark, tabIcon } from "@/lib/brand-assets";
+import { brandLogo, brandMark, tabIcon } from "@/lib/brand-assets";
 
 const githubUrl = `https://github.com/${site.githubRepository}`;
 const footerLinks = [
@@ -103,7 +103,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         "@id": `${site.url}/#organization`,
         name: site.name,
         url: site.url,
-        logo: `${site.url}${brandMark}`,
+        logo: `${site.url}${brandLogo}`,
         sameAs: [
           githubUrl,
           "https://x.com/contextkitpro",

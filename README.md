@@ -1,5 +1,7 @@
 # ContextKit
 
+<img src="public/brand/contextkit-logo-180.png" width="88" height="88" alt="ContextKit logo" />
+
 [![CI](https://github.com/arsalang75523/contextkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arsalang75523/contextkit/actions/workflows/ci.yml)
 
 Durable memory, context compression, and verified skill repositories for AI agents.
