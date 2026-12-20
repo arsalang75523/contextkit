@@ -73,7 +73,7 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   const logoResponse = await get("/brand/contextkit-logo.png", "image/png");
   assert.match(logoResponse.headers.get("content-type") ?? "", /^image\/png\b/);
   const logo = Buffer.from(await logoResponse.arrayBuffer());
-  assert.deepEqual([logo.readUInt32BE(16), logo.readUInt32BE(20)], [478, 478]);
+  assert.deepEqual([logo.readUInt32BE(16), logo.readUInt32BE(20)], [500, 500]);
   console.log("PASS new ContextKit brand logo and favicon");
   const html = await get("/docs", "text/html");
   assert.ok((html.headers.get("vary") ?? "").split(",").some(value => value.trim().toLowerCase() === "accept") ||

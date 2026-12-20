@@ -11,7 +11,7 @@ import { GET as shareCard } from "../app/share-card/route";
 import { metadata as shareMetadata } from "../app/share/page";
 
 function publicAsset(path: string) {
-  return readFileSync(join("public", path.replace(/^\//, "")));
+  return readFileSync(join("public", path.split("?")[0].replace(/^\//, "")));
 }
 
 function pngSize(bytes: Buffer) {
@@ -23,7 +23,7 @@ test("site, favicon and legacy URLs use the new canonical logo", () => {
   const original = publicAsset(brandLogo);
   const mark = publicAsset(brandMark);
   const tab = publicAsset(tabIcon);
-  assert.deepEqual(pngSize(original), [478, 478]);
+  assert.deepEqual(pngSize(original), [500, 500]);
   assert.deepEqual(pngSize(mark), [180, 180]);
   assert.deepEqual(pngSize(tab), [32, 32]);
   assert.deepEqual(publicAsset("/brand/contextkit-raven-180.png"), mark);

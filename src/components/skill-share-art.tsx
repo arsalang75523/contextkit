@@ -51,7 +51,7 @@ function LogoPlate() {
       </svg>
       {/* Satori renders the canonical PNG directly without a network request. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={logoData} width={248} height={248} alt="" style={{ borderRadius: 18 }} />
+      <img src={logoData} width={184} height={184} alt="" style={{ borderRadius: 14 }} />
     </div>
   );
 }

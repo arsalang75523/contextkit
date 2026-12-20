@@ -24,6 +24,10 @@ test("embeds the exact canonical ContextKit logo in the share artwork", () => {
   const logo = readFileSync("public/brand/contextkit-logo.png").toString("base64");
   const markup = renderToStaticMarkup(SkillShareArt({ skill: sample }));
   assert.ok(markup.includes("data:image/png;base64," + logo));
+  const mark = markup.match(/<img\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"/);
+  const ring = markup.match(/<circle\b[^>]*\br="(\d+)"/);
+  assert.ok(mark && ring);
+  assert.ok(Math.hypot(Number(mark[1]), Number(mark[2])) < 2 * Number(ring[1]), "logo must fit inside the ring");
 });
 
 test("renders deterministic 1200x630 PNGs without fetching fonts, emoji or brand assets", async (t) => {

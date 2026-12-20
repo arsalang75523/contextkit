@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { site } from "./site";
 
 // Change the cache key when replacing the public card artwork.
-const url = `${site.url}/social-card-v7.jpg?card=verified-skills-logo-v11`;
+const url = `${site.url}/social-card-v7.jpg?card=verified-skills-double-page-logo-v11`;
 
 export const socialCardImage = {
   url,

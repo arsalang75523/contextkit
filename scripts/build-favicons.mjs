@@ -4,8 +4,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const publicDir = new URL("../public/", import.meta.url);
 const logo = readFileSync(new URL("brand/contextkit-logo.png", publicDir));
+const width = logo.readUInt32BE(16);
+const height = logo.readUInt32BE(20);
+if (logo.subarray(1, 4).toString() !== "PNG" || width !== height || width < 180) {
+  throw new Error("Expected a square canonical logo PNG of at least 180 pixels.");
+}
 const logoUri = "data:image/png;base64," + logo.toString("base64");
-const fullMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 478 478" width="478" height="478"><image width="478" height="478" href="${logoUri}"/></svg>`;
+const fullMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><image width="${width}" height="${height}" href="${logoUri}"/></svg>`;
 // At tab sizes, trim the original padding so the circuit mark remains legible.
 const tabMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><clipPath id="tile"><rect width="64" height="64" rx="8"/></clipPath></defs><image x="-12" y="-12" width="88" height="88" href="${logoUri}" clip-path="url(#tile)"/></svg>`;
 const render = (source, size) => execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size)], { input: source });
