@@ -14,6 +14,11 @@ export type AppBindings = {
       route: string;
       amountUsd: number;
     };
+    nativeCredit?: import("@/services/native-credit-execution").NativeCreditCharge;
+    nativeCreditResult?: { status: number; body: string; contentType: string };
+    nativeAccountOperation?: { ownerId: string; executionKey: string };
+    nativeAnonymousOperation?: boolean;
+    nativeAnonymousResult?: { status: number; body: string; contentType: string };
     apiKey?: {
       id: string;
       hash: string;
@@ -30,6 +35,21 @@ export type AppBindings = {
   Bindings: {
     CONTEXTKIT_KV?: KVNamespace;
     CONTEXTKIT_FILES?: R2Bucket;
+    CONTEXTKIT_COMPUTE_PROVIDER?: string;
+    CONTEXTKIT_PAYMENT_PROVIDER?: string;
+    VIRTUALS_API_KEY?: string;
+    VIRTUALS_LLM_MODEL?: string;
+    VIRTUALS_SKILL_LLM_MODEL?: string;
+    CONTEXTKIT_NATIVE_TOPUPS_ENABLED?: string;
+    CONTEXTKIT_NATIVE_DIRECT_X402_ENABLED?: string;
+    CONTEXTKIT_NATIVE_OPERATION_SECRET?: string;
+    CONTEXTKIT_NATIVE_FACILITATOR_URL?: string;
+    CONTEXTKIT_NATIVE_BASE_RECEIVER?: string;
+    CONTEXTKIT_NATIVE_ROBINHOOD_RECEIVER?: string;
+    CONTEXTKIT_ROBINHOOD_RPC_URL?: string;
+    CONTEXTKIT_NATIVE_BASE_PAYOUT_FROM?: string;
+    CONTEXTKIT_NATIVE_ROBINHOOD_PAYOUT_FROM?: string;
+    CONTEXTKIT_NATIVE_PAYOUTS_ENABLED?: string;
     BANKR_LLM_KEY?: string;
     BANKR_LLM_BASE_URL?: string;
     BANKR_LLM_MODEL?: string;
@@ -41,14 +61,11 @@ export type AppBindings = {
     CONTEXTKIT_WEBHOOK_SECRET?: string;
     CONTEXTKIT_WEBHOOK_ALLOWED_HOSTS?: string;
     CONTEXTKIT_ADMIN_TOKEN?: string;
-    CONTEXTKIT_INTERNAL_TOKEN?: string;
     CONTEXTKIT_BASE_URL?: string;
     GOOGLE_CLIENT_ID?: string;
     GOOGLE_CLIENT_SECRET?: string;
     CONTEXTKIT_BACKEND_URL?: string;
     X402_PAY_TO?: string;
-    X402_NETWORK?: string;
-    X402_FACILITATOR_URL?: string;
     CREDIT_BASE_RPC_URL?: string;
     CONTEXTKIT_SETTLEMENT_RPC_FALLBACK_URL?: string;
     CREDIT_USDC_CONTRACT?: string;

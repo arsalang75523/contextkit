@@ -1011,7 +1011,7 @@ function PaymentsData({ data }: { data: ApiData }) {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
         <Metric label="Tracked revenue" value={`$${Number(summary.paymentTotal ?? 0).toFixed(3)}`} />
         <Metric label="Payment events" value={String(summary.paymentCount ?? payments.length)} />
-        <Metric label="Source" value="Bankr x402 forwarded calls" />
+        <Metric label="Source" value="ContextKit request ledger" />
       </div>
       <div className="mt-5 grid gap-3">
         {payments.slice(0, 10).map((payment) => (
@@ -1020,7 +1020,7 @@ function PaymentsData({ data }: { data: ApiData }) {
             <p className="mt-2 text-muted-ink">${String(payment.amountUsd ?? payment.amount ?? 0)} · {String(payment.status ?? "recorded")} · {String(payment.createdAt ?? "")}</p>
           </div>
         ))}
-        {!payments.length ? <p className="text-sm text-muted-ink">No ContextKit-tracked payment events yet. Bankr historical earnings remain visible in `bankr x402 list`.</p> : null}
+        {!payments.length ? <p className="text-sm text-muted-ink">No ContextKit-tracked payment events yet.</p> : null}
       </div>
     </section>
   );

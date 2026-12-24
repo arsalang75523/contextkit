@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as route from "@/app/.well-known/contextkit.json/route";
-import { bankrEndpoints } from "@/content/docs";
 import { mcpToolNames } from "@/content/mcp-tools";
 import { agentDiscoveryManifest, agentDiscoveryPath } from "@/lib/agent-discovery";
-import { bankrHostedUrl } from "@/lib/bankr-x402";
 import { site } from "@/lib/site";
 
 test("anonymous GET is stable JSON; HEAD exposes only its public headers", async (t) => {
@@ -31,8 +29,8 @@ test("anonymous GET is stable JSON; HEAD exposes only its public headers", async
   assert.equal(outbound.mock.callCount(), 0);
 });
 
-test("discovery advertises the authenticated MCP catalog and the actual Bankr price per POST", () => {
-  const { discovery, mcp, bankrX402 } = agentDiscoveryManifest;
+test("discovery advertises the authenticated MCP catalog and native checkout availability", () => {
+  const { discovery, mcp, x402 } = agentDiscoveryManifest;
   assert.equal(discovery.authentication, "none");
   assert.equal(discovery.paymentRequired, false);
   assert.equal(discovery.manifest, site.url + agentDiscoveryPath);
@@ -45,22 +43,10 @@ test("discovery advertises the authenticated MCP catalog and the actual Bankr pr
   assert.equal(mcp.tools.length, 17);
   assert.deepEqual(mcp.tools, mcpToolNames);
 
-  assert.equal(bankrX402.paymentRequired, true);
-  assert.equal(bankrX402.network, "base");
-  assert.equal(bankrX402.currency, "USDC");
-  assert.equal(bankrX402.services.length, 5);
-  assert.deepEqual(
-    Object.fromEntries(bankrX402.services.map(({ name, price }) => [name, "$" + price])),
-    Object.fromEntries(bankrEndpoints.map(({ slug, price }) => [slug, price]))
-  );
-  for (const service of bankrX402.services) {
-    assert.deepEqual(service.methods, ["POST"]);
-    if (!process.env.NEXT_PUBLIC_BANKR_X402_BASE_URL) assert.equal(service.url, bankrHostedUrl(service.name));
-    if (service.url !== undefined) {
-      assert.match(service.url, /^https:\/\/x402\.bankr\.bot\/0x[\da-f]{40}\/[a-z0-9-]+$/i);
-      assert.ok(service.url.endsWith("/" + service.name));
-    }
-  }
+  assert.equal(x402.catalog, site.url + "/api/public/native-x402");
+  assert.equal(x402.protocolVersion, 2);
+  assert.deepEqual(x402.networks, ["eip155:8453", "eip155:4663"]);
+  assert.doesNotMatch(JSON.stringify(agentDiscoveryManifest), /bankr\.bot/);
 });
 
 test("free marketplace discovery describes GET filters and previews, not a paid search or live listings", () => {

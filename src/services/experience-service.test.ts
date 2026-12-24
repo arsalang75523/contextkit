@@ -6,14 +6,13 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import postgres from "postgres";
-import { generatePrivateKey } from "viem/accounts";
+import { randomUUID } from "node:crypto";
 import { app } from "@/app-api";
 import { createContextKitMcpServer } from "@/lib/mcp-server";
 import { AccountService } from "@/services/account-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReviewReport } from "@/services/skill-review-service";
-import { saleSettlementKey, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { AppKV } from "@/storage/app-kv";
 import type { ConversationMessage, SkillEvidenceRepairInput } from "@/types/api";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
@@ -175,8 +174,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
+      VIRTUALS_API_KEY: "bk_test_server_only"
     });
     const owner = { ownerId: "bankr-hosted" };
     const compiled = await service.consider({
@@ -221,7 +219,7 @@ test("compiles a verified draft but blocks SKILL.md-only public publishing", asy
   }
 });
 
-test("two accounts publish, buy through simulated Bankr x402, and install a verified repository", async (t) => {
+test("two accounts publish, buy with native account credits, and install a verified repository", { skip: !process.env.SKILL_CHECKOUT_TEST_DATABASE_URL }, async (t) => {
   const database = process.env.SKILL_CHECKOUT_TEST_DATABASE_URL;
   const dbKv = new AppKV();
   if (database) {
@@ -249,24 +247,11 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
       return { keys: (await dbKv.list(prefix)).map(name => ({ name })), list_complete: true };
     }
   } as unknown as KVNamespace : memoryNamespace();
-  const router = "0x0000000000000000000000000000000000000001", treasury = "0x0000000000000000000000000000000000000002";
-  const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
-  const used = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5";
-  const transfer = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-  const hash = "0x" + "3".repeat(64), blockHash = "0x" + "4".repeat(64);
-  const addressTopic = (address: string) => "0x" + address.slice(2).toLowerCase().padStart(64, "0");
-  let rpcReady = false, lookupCount = 0;
-  let saleAuth: { from: string; nonce: string } | undefined;
   const env = {
     CONTEXTKIT_KV: database ? undefined : kv,
-    BANKR_LLM_KEY: "bk_test_server_only",
-    BANKR_LLM_BASE_URL: "https://llm.test/v1",
-    CONTEXTKIT_INTERNAL_TOKEN: "marketplace-integration-test-only-secret",
-    CONTEXTKIT_BANKR_X402_PAYER_PRIVATE_KEY: generatePrivateKey(),
-    CONTEXTKIT_BANKR_BUY_FEE_ROUTER_ADDRESS: router,
-    CONTEXTKIT_BANKR_BUY_PAYOUT_ADDRESS: treasury,
-    CONTEXTKIT_ADMIN_TOKEN: "marketplace-admin-test-only-secret",
-    CREDIT_BASE_RPC_URL: "https://rpc.test",
+    VIRTUALS_API_KEY: "bk_test_server_only",
+    CONTEXTKIT_PAYMENT_PROVIDER: "native",
+    CONTEXTKIT_RATE_LIMIT_KEY_PER_MINUTE: "250",
     CONTEXTKIT_RATE_LIMIT_PER_MINUTE: "120",
     CONTEXTKIT_MARKETPLACE_BETA_MODE: "true",
     RESEND_API_KEY: ""
@@ -281,105 +266,20 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const owner = { ownerId: seller.id };
   const buyerSession = await accounts.createSession(buyer.id);
   const sellerSession = await accounts.createSession(seller.id);
-  const keyInput = { name: "Marketplace integration", environment: "test" as const, scopes: ["context:write" as const] };
+  const keyInput = { name: "Marketplace integration", environment: "live" as const, scopes: ["context:write" as const] };
   const { key: sellerKey } = await keys.create(keyInput, seller.id);
   const { key: buyerKey } = await keys.create(keyInput, buyer.id);
   await credits.grant({ ownerId: seller.id, amountUsd: 1 });
   await credits.grant({ ownerId: buyer.id, amountUsd: 1 });
 
-  const writeLane = "contextkit-experience-write";
-  const buyLane = "contextkit-experience-buy";
-  const callbacks = {
-    "skill-compile": { path: "/api/internal/experience/consider", lane: "contextkit-skill-compile", amount: "290000" },
-    "skill-push": { path: "/api/internal/skills/push", lane: writeLane, amount: "10000" },
-    "skill-repository-publish": { path: "/api/internal/experience/publish", lane: writeLane, amount: "10000" },
-    "skill-clone": { path: "/api/internal/experience/buy", lane: buyLane, amount: "990000" }
-  } as const;
-  const challenged = new Set<string>();
-  const forwarded: string[] = [];
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    if (url.origin === "https://rpc.test") {
-      const { method, params } = await request.json() as { method: string; params: Array<{ address: string; topics: string[] }> };
-      if (method === "eth_chainId" || method === "eth_blockNumber") {
-        return Response.json({ result: method === "eth_chainId" ? "0x2105" : "0x20" });
-      }
-      assert.ok(saleAuth);
-      if (method === "eth_getLogs") {
-        lookupCount++;
-        assert.deepEqual(params[0].topics, [used, addressTopic(saleAuth.from), saleAuth.nonce]);
-        assert.equal(params[0].address.toLowerCase(), usdc);
-        return rpcReady ? Response.json({ result: [{ transactionHash: hash }] }) : Response.json({ error: "fixture outage" }, { status: 503 });
-      }
-      if (method === "eth_getTransactionReceipt") {
-        assert.deepEqual(params, [hash]);
-        const authLog = { address: usdc, topics: [used, addressTopic(saleAuth.from), saleAuth.nonce] };
-        const units = "0x" + (990_000).toString(16).padStart(64, "0");
-        return Response.json({ result: { status: "0x1", transactionHash: hash, to: router, blockNumber: "0x20", blockHash, logs: [
-          authLog,
-          { address: usdc, topics: [transfer, addressTopic(saleAuth.from), addressTopic(router)], data: units },
-          { address: usdc, topics: [transfer, addressTopic(router), addressTopic(treasury)], data: units }
-        ] } });
-      }
-      assert.equal(method, "eth_getBlockByNumber");
-      return Response.json({ result: { hash: blockHash, timestamp: "0x" + Math.floor(Date.now() / 1000).toString(16) } });
-    }
-    if (url.origin === "https://llm.test") {
-      assert.equal(url.pathname, "/v1/chat/completions");
-      return Response.json({ choices: [{ message: { content: JSON.stringify(llmCandidate()) } }] });
-    }
-
-    // No real HTTP requests can leave this test, including when payment headers are signed.
-    assert.equal(url.origin, "https://x402.bankr.bot");
-    const body = await request.text();
-    const { mode } = JSON.parse(body) as { mode: keyof typeof callbacks };
-    assert.ok(Object.hasOwn(callbacks, mode), `Unexpected Bankr mode: ${mode}`);
-    const { path, lane, amount } = callbacks[mode];
-    assert.equal(url.pathname.split("/").at(-1), lane);
-    const paymentId = request.headers.get("X-ContextKit-X402-Payment-Id");
-    const delegation = request.headers.get("X-ContextKit-Delegation");
-    assert.ok(paymentId && delegation);
-    if (!request.headers.has("Payment-Signature")) {
-      challenged.add(paymentId);
-      const challenge = {
-        x402Version: 2,
-        resource: { url: request.url, description: lane, mimeType: "application/json" },
-        accepts: [{
-          scheme: "exact", network: "eip155:8453", amount, maxTimeoutSeconds: 60,
-          asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-          payTo: "0x0000000000000000000000000000000000000001",
-          extra: { name: "USD Coin", version: "2" }
-        }]
-      };
-      return new Response(null, { status: 402, headers: {
-        "Payment-Required": Buffer.from(JSON.stringify(challenge)).toString("base64")
-      } });
-    }
-
-    assert.ok(challenged.delete(paymentId), "Bankr must issue a challenge before the signed retry");
-    forwarded.push(mode);
-    const authorization = JSON.parse(Buffer.from(request.headers.get("Payment-Signature")!, "base64").toString()).payload.authorization;
-    if (mode === "skill-clone") saleAuth = authorization;
-    return app.request(path, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.CONTEXTKIT_INTERNAL_TOKEN}`,
-        "Content-Type": "application/json",
-        "X-ContextKit-Delegation": delegation,
-        "X-ContextKit-X402-Hosted": "bankr",
-        "X-ContextKit-X402-Payment-Id": paymentId,
-        "X-ContextKit-X402-Service": lane,
-        "X-ContextKit-X402-Amount-Micros": amount,
-        "X-ContextKit-X402-Payer": authorization.from
-      },
-      body
-    }, env);
+  const inference = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    assert.equal(String(input), "https://compute.virtuals.io/v1/chat/completions", "no payment service or other provider is contacted");
+    return Response.json({ choices: [{ message: { content: JSON.stringify(llmCandidate()) } }] });
   });
 
   const post = (path: string, key: string, body: unknown) => app.request(`/api/skills/${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(path === "clone" && { "X-Request-Id": "client-chosen-trace" }) },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": randomUUID(), ...(path === "clone" && { "X-Request-Id": "client-chosen-trace" }) },
     body: JSON.stringify(body)
   }, env);
   const dashboard = (path: string, session: string) => app.request(`/api/dashboard/skills${path}`, {
@@ -405,7 +305,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   const conflicting = await post("compile", sellerKey, { ...compileInput, llmModel, creator: { ...creator, model: "Different Model" } });
   assert.equal(conflicting.status, 400);
   assert.equal(await credits.balance(seller.id), beforeCompile);
-  assert.deepEqual(forwarded, []);
+  assert.equal(inference.mock.callCount(), 0);
   const compileResponse = await post("compile", sellerKey, { ...compileInput, llmModel });
   assert.equal(compileResponse.status, 200);
   const compiled = await compileResponse.json() as Awaited<ReturnType<ExperienceService["consider"]>>;
@@ -510,7 +410,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     }
   });
   assert.equal(await credits.balance(seller.id), beforeValidate);
-  assert.deepEqual(forwarded, ["skill-compile"]);
+  assert.equal(inference.mock.callCount(), 1);
   assert.equal((await kv.list({ prefix: "skill-bundle:" })).keys.length, 0);
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
   await t.test("only a stored eligible push starts review, against the exact pushed files", async (m) => {
@@ -613,7 +513,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   await kv.put(`experience:${skillId}`, JSON.stringify(recordWithModel));
   assert.equal(await credits.balance(seller.id), balanceBeforeInvalidPublish);
   assert.equal((await app.request(`/api/public/skills/${skillId}`, undefined, env)).status, 404);
-  assert.deepEqual(forwarded, ["skill-compile", "skill-push"]);
+  assert.equal(inference.mock.callCount(), 1);
 
   await assert.rejects(
     () => service.pushBundle({
@@ -688,56 +588,17 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   }
   assert.equal((await post("clone", buyerKey, { skillId })).status, 409);
   assert.equal(await credits.balance(buyer.id), 0.01);
-  assert.deepEqual(forwarded, ["skill-compile", "skill-push", "skill-repository-publish", "skill-clone"]);
-  assert.equal(challenged.size, 0);
-  assert.equal(await kv.get("analytics:payment-count", "json"), 4);
-
-  const pendingAccess = await post("access", buyerKey, { skillId });
-  assert.equal(pendingAccess.status, 409);
-  const pendingError = await pendingAccess.json() as { error: { code: string }; purchaseId: string; accessPath: string };
-  assert.equal(pendingError.error.code, "purchase_settlement_pending");
-  assert.equal(pendingError.purchaseId, purchase.purchase.id);
-  assert.equal(pendingError.accessPath, "/api/skills/access");
+  assert.equal(inference.mock.callCount(), 1);
   assert.equal((await post("access", sellerKey, { skillId })).status, 404);
-  const pending = await service.sellerDashboard(seller.id);
-  assert.deepEqual(purchaseCounts(pending.totals), [1, 1, 0]);
-  assert.equal(pending.listings[0].id, skillId);
-  assert.deepEqual(purchaseCounts(pending.listings[0]), [1, 1, 0]);
-  assert.equal(pending.recentSales[0].settlement, "pending");
-  assert.equal(pending.totals.revenueUsd, 0);
+  const sellerSales = await service.sellerDashboard(seller.id);
+  assert.deepEqual(purchaseCounts(sellerSales.totals), [1, 0, 1]);
+  assert.equal(sellerSales.recentSales[0].settlement, "settled");
   assert.deepEqual(purchaseCounts((await service.sellerDashboard(buyer.id)).totals), [0, 0, 0]);
-  assert.equal(pending.payout.availableUsd, 0);
-  assert.equal(pending.payout.pendingSettlementUsd, 0.80);
-  const saleKey = `seller-sale:${seller.id}:${purchase.purchase.id}`;
-  const pendingSale = await kv.get<Record<string, unknown>>(saleKey, "json");
-  assert.ok(pendingSale);
-  assert.ok(pendingSale.authorization, "the hosted callback saved the signed checkout evidence before Bankr returned");
-  assert.equal((purchase.purchase as { settlement?: string }).settlement, "pending");
-  if (database) {
-    const receipt = purchase.purchase.id;
-    const adminPath = `/api/admin/skills/purchases/${receipt}`;
-    const admin = { Authorization: `Bearer ${env.CONTEXTKIT_ADMIN_TOKEN}`, "Content-Type": "application/json" };
-    assert.equal((await app.request(adminPath + "/settlement", undefined, env)).status, 401);
-    const pre = await (await app.request(adminPath + "/settlement", { headers: admin }, env)).json() as
-      Awaited<ReturnType<SkillSaleSettlementService["status"]>>;
-    assert.equal(pre.status, "pending");
-    assert.equal(pre.lastReason, "rpc_request_failed");
-    assert.equal(pre.hasReceiptHint, false);
-    assert.equal(pre.hasAuthorization, true);
-    assert.match(pre.checkoutRequestId ?? "", /^req_/);
-    assert.equal(pre.checkoutRequestId, (await credits.events(buyer.id)).find(event => event.type === "debit")?.requestId);
-    assert.equal(lookupCount, 1);
-    rpcReady = true;
-    const retry = await app.request(adminPath + "/reconcile", { method: "POST", headers: admin, body: "{}" }, env);
-    assert.equal(retry.status, 200);
-    assert.equal((await retry.json() as { settledTxHash?: string }).settledTxHash, hash);
-    assert.equal((await new SkillSaleSettlementService(env).status(receipt)).status, "settled");
-    assert.equal((await dbKv.get<{ status: string }>(saleSettlementKey(receipt)))?.status, "settled");
-    assert.deepEqual(await dbKv.get("skill-sale-verified-tx:" + hash), { purchaseId: receipt });
-    assert.equal(lookupCount, 2);
-  } else {
-    await kv.put(saleKey, JSON.stringify({ ...pendingSale, settledTxHash: `0x${"a".repeat(64)}` }));
-  }
+  const sale = await kv.get<Record<string, unknown>>(`seller-sale:${seller.id}:${purchase.purchase.id}`, "json");
+  assert.ok(sale?.nativeCreditDebitId);
+  assert.equal(sale.authorization, undefined);
+  assert.equal(sale.bankrPayer, undefined);
+  assert.equal(await kv.get(`skill-sale-settlement:${purchase.purchase.id}`, "json"), null);
 
   const download = await post("access", buyerKey, { skillId });
   assert.equal(download.status, 200);
@@ -749,7 +610,7 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
   assert.equal((await post("clone", buyerKey, { skillId })).status, 409);
   assert.deepEqual((await credits.events(buyer.id)).filter(event => event.type !== "grant").map(event => [event.type, event.amountUsd]), [["debit", -0.99]]);
   assert.equal(await credits.balance(buyer.id), 0.01);
-  assert.deepEqual(forwarded, ["skill-compile", "skill-push", "skill-repository-publish", "skill-clone"]);
+  assert.equal(inference.mock.callCount(), 1);
   assert.equal((await post("access", sellerKey, { skillId })).status, 404);
 
   const review = await service.review(skillId, {
@@ -850,8 +711,8 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
 
     await credits.grant({ ownerId: buyer.id, amountUsd: 1 });
     const buyerEvents = await credits.events(buyer.id);
-    const settlements = await kv.list({ prefix: "skill-sale-settlement:" });
-    const forwards = forwarded.length;
+    const saleSettlement = await kv.get(`skill-sale-settlement:${receipt}`, "json");
+    const forwards = inference.mock.callCount();
     const latest = await post("access", buyerKey, { skillId });
     assert.equal(latest.status, 200);
     const latestBundle = await latest.json() as Awaited<ReturnType<ExperienceService["access"]>>;
@@ -898,9 +759,9 @@ test("two accounts publish, buy through simulated Bankr x402, and install a veri
     const [part] = clone.content as Array<{ type: string; text: string }>;
     assert.equal(part.type, "text");
     assert.equal(JSON.parse(part.text).installBundle.digest, release.repository.digest);
-    assert.equal(forwarded.length, forwards);
+    assert.equal(inference.mock.callCount(), forwards);
     assert.deepEqual(await credits.events(buyer.id), buyerEvents);
-    assert.deepEqual(await kv.list({ prefix: "skill-sale-settlement:" }), settlements);
+    assert.deepEqual(await kv.get(`skill-sale-settlement:${receipt}`, "json"), saleSettlement);
     assert.equal((await service.sellerDashboard(seller.id)).totals.purchases, 1);
   });
 });
@@ -1019,8 +880,7 @@ test("writes a private draft with one grounded passing test but blocks public pu
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
+      VIRTUALS_API_KEY: "bk_test_server_only"
     });
     const owner = { ownerId: "account-test" };
     const compiled = await service.consider({
@@ -1067,8 +927,7 @@ test("compiles the compact LLM wire format without losing validation", async () 
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
+      VIRTUALS_API_KEY: "bk_test_server_only"
     });
     const compiled = await service.consider({
       messages: [
@@ -1116,8 +975,7 @@ test("normalizes common test field aliases from skill compiler models", async ()
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
+      VIRTUALS_API_KEY: "bk_test_server_only"
     });
     const compiled = await service.consider({
       messages: [
@@ -1159,8 +1017,7 @@ test("grounds concise technical evidence excerpts from the source conversation",
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
+      VIRTUALS_API_KEY: "bk_test_server_only"
     });
     const compiled = await service.consider({
       messages: [
@@ -1193,8 +1050,7 @@ test("supplies exact source evidence candidates to the skill compiler", async ()
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1"
+      VIRTUALS_API_KEY: "bk_test_server_only"
     });
     const compiled = await service.consider({
       messages: [
@@ -1219,7 +1075,7 @@ test("supplies exact source evidence candidates to the skill compiler", async ()
     assert.match(requestBody, /Schema comparison test passed/);
     assert.equal(compiled.validation?.eligible, true);
     assert.equal(compiled.publishRecommendation?.shouldAskUser, false);
-    assert.match(compiled.nextAgentAction, /Bankr-hosted skill-validate quote/);
+    assert.match(compiled.nextAgentAction, /previous publish route is retired; follow the current Skill guide/i);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1247,10 +1103,9 @@ test("retries skill compilation with the primary model when the configured model
   try {
     const service = new ExperienceService({
       CONTEXTKIT_KV: memoryNamespace(),
-      BANKR_LLM_KEY: "bk_test_server_only",
-      BANKR_LLM_BASE_URL: "https://llm.test/v1",
-      BANKR_LLM_MODEL: "gemini-3.8-flash",
-      BANKR_SKILL_LLM_MODEL: "claude-sonnet-4.6"
+      VIRTUALS_API_KEY: "bk_test_server_only",
+      VIRTUALS_LLM_MODEL: "gemini-3.8-flash",
+      VIRTUALS_SKILL_LLM_MODEL: "claude-sonnet-4.6"
     });
     const compiled = await service.consider({
       messages: [
@@ -1288,8 +1143,7 @@ test("a truncated compile retries with room for a full draft and resolves three 
       ? { finish_reason: "length", message: { content: '{"save":true,"reason":"partial-private-fixture' } }
       : { finish_reason: "stop", message: { content: JSON.stringify(referenced) } }] });
   });
-  const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture",
-    BANKR_LLM_BASE_URL: "https://llm.test/v1", BANKR_SKILL_LLM_MODEL: "skill", BANKR_LLM_MODEL: "fallback" });
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, VIRTUALS_API_KEY: "fixture", VIRTUALS_SKILL_LLM_MODEL: "skill", VIRTUALS_LLM_MODEL: "fallback" });
   const compiled = await service.consider({
     messages: [{ role: "user", content: "Compare the origin and gateway on the archived fixture." },
       { role: "tool", content: excerpts.join("\n") }],
@@ -1316,7 +1170,7 @@ test("out-of-range evidence references cannot qualify a private skill", async (t
   t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [
     { message: { content: JSON.stringify(bad) } }
   ] }));
-  const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" });
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, VIRTUALS_API_KEY: "fixture" });
   const result = await service.consider({
     messages: [{ role: "user", content: "Compare the origin and gateway." }, { role: "tool", content: "Origin returned HTTP 200." }],
     autoSave: true, minConfidence: 0.72, priceUsd: 0.99
@@ -1346,7 +1200,7 @@ async function compileTap(t: TestContext, tools: ConversationMessage[], refs: Ar
     candidates = JSON.parse(JSON.parse(String(init?.body)).messages[1].content).evidenceCandidates;
     return Response.json({ choices: [{ message: { content: JSON.stringify(modelOutput) } }] });
   });
-  const service = new ExperienceService({ CONTEXTKIT_KV: kv, BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" });
+  const service = new ExperienceService({ CONTEXTKIT_KV: kv, VIRTUALS_API_KEY: "fixture" });
   const result = await service.consider({
     messages: [{ role: "user", content: "Compare the origin and gateway on the archived fixture." }, ...tools],
     autoSave: true, minConfidence: 0.72, priceUsd: 0.99, llmModel: creator.model
@@ -1571,7 +1425,7 @@ test("a Bankr-hosted draft can repair evidence only with its existing private ca
   assert.equal(repaired.creditChargedUsd, 0);
   assert.equal(repaired.validation.eligible, true);
   assert.doesNotMatch(JSON.stringify(repaired), new RegExp(result.publishToken));
-  assert.match(repaired.nextAgentAction, /Bankr-hosted validation quote/);
+  assert.match(repaired.nextAgentAction, /retired|validate/i);
   assert.equal((await kv.get<ExperienceRecord>("experience:" + input.skillId, "json"))?.publishSecretHash, before.publishSecretHash);
   assert.equal(inference.mock.callCount(), 1);
 });

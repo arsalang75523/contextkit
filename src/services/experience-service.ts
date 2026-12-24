@@ -1,7 +1,8 @@
 import { AppKV, AtomicStorageRequired, type LockedKV } from "@/storage/app-kv";
 import { hasDatabaseUrl } from "@/db/client";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { BankrLlmClient } from "@/lib/bankr-llm";
+import { LlmClient } from "@/lib/llm-client";
+import { computeConfig } from "@/lib/compute-config";
 import { readEnv } from "@/lib/env";
 import type { AppBindings } from "@/types/bindings";
 import type {
@@ -41,6 +42,7 @@ import {
 import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
 import { ApiKeyService } from "@/services/api-key-service";
+import { commitNativeCreditPurchase } from "@/services/native-credit-execution";
 import { readNodeTapEvidence, readRepairProof } from "@/services/skill-compile-evidence";
 import { skillPublishingProgress } from "@/content/skill-publishing";
 import { site } from "@/lib/site";
@@ -586,7 +588,8 @@ export class ExperienceService {
         pendingSettlementUsd: payout.pendingSettlementUsd,
         availableUsd: payout.availableUsd,
         payoutMode: payout.payoutMode,
-        maximumPayoutUsd: payout.maximumPayoutUsd,
+        ...(payout.networkOptions && { networkOptions: payout.networkOptions, historicalReviewUsd: payout.historicalReviewUsd }),
+
         reservedUsd: payout.reservedUsd,
         paidOutUsd: payout.paidOutUsd,
         nextPayoutAt: payout.payoutMode === "automatic" ? null : nextFridayIso(),
@@ -595,7 +598,8 @@ export class ExperienceService {
         wallet: payout.wallet,
         requests: payout.requests,
         minimumPayoutUsd: payout.minimumPayoutUsd,
-        note: "Payout requests reserve earned USDC and are marked paid only after the Base transfer is verified on-chain."
+        note: payout.networkOptions ? "Payout requests reserve one USD balance and are marked paid only after the selected chain's exact treasury transfer is verified."
+          : "Payout requests reserve earned USDC and are marked paid only after the Base transfer is verified on-chain."
       },
       listings: listings.sort((a, b) => b.earnedUsd - a.earnedUsd || b.sales - a.sales || b.updatedAt.localeCompare(a.updatedAt)),
       recentSales: sales
@@ -868,10 +872,10 @@ export class ExperienceService {
     if (input.mode === "skill-validate") {
       const progress = draftBlocked ?? (bundle.validation.publishEligible
         ? skillPublishingProgress("push", "ready", bankrHosted
-          ? "With approval of the fresh Bankr quote, use skill-push with the same skillId, private publishToken, name, version, and files. Check that the digest matches."
+          ? "The previous publish route is retired. Keep this draft and its publishToken private. Follow the current Skill guide to publish from your account."
           : "The draft and bundle passed. With approval for the push fee, use contextkit_skill_push with the same skillId, name, version, and files. Check that the returned digest matches.", checkpoint)
         : skillPublishingProgress("validate", "blocked", bankrHosted
-          ? "This bundle is not publish-eligible. Complete the executable files before requesting another Bankr-hosted validation quote for the same draft."
+          ? "This bundle is not publish-eligible. Complete the executable files locally; do not use the retired endpoint."
           : "This bundle is writable but not publish-eligible. Complete the executable files and validate again for free on the same draft.", draftCheckpoint));
       return {
         stored: false,
@@ -934,7 +938,7 @@ export class ExperienceService {
         : skillPublishingProgress("approve", "awaiting_approval",
           "Show the user the name, version, digest, tests, findings, actual LLM model, " + formatPrice(skillWritePriceUsd) + " publish fee, and " +
             formatPrice(skillBuyPriceUsd) + " buyer price. " + modelProgress(knownSkillModel(updated)) + " " + (bankrHosted
-              ? "After explicit approval, use Bankr-hosted skill-repository-publish with the same skillId and private publishToken."
+              ? "Keep the historical draft and its publishToken private; use the current Skill guide to publish from your account."
               : "Call contextkit_skill_repository_publish for this skillId only after explicit approval."), checkpoint);
     return {
       stored: true,
@@ -1037,7 +1041,7 @@ export class ExperienceService {
         "This preview was not saved and has no skillId to validate or push. Ask before compiling again with autoSave: true.")
       : validation.eligible
         ? skillPublishingProgress("assemble", "ready", saved?.publishToken
-          ? "Keep the private skillId and publishToken. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. Then check the Bankr-hosted skill-validate quote before submitting. " + modelProgress(llmModel)
+          ? "Keep the private skillId and publishToken. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. The previous publish route is retired; follow the current Skill guide. " + modelProgress(llmModel)
           : "Keep the private skillId. Preserve the tested implementation, write the returned SKILL.md, align the exact compiled name and version, and rerun tests on the final files. Complete any missing local files and tests first if resuming a private draft. Only then call contextkit_skill_validate_bundle for free. " + modelProgress(llmModel), checkpoint)
         : skillPublishingProgress("test", "blocked", evidenceRepairAction(Boolean(saved?.publishToken)), checkpoint);
 
@@ -1120,7 +1124,7 @@ export class ExperienceService {
           validation,
           ...(validation.eligible
             ? skillPublishingProgress("assemble", "ready", "The evidence was repaired for free on this same draft. Replace local SKILL.md with experience.skill.skillMarkdown. " +
-              (record.ownerId === "bankr-hosted" ? "Check the Bankr-hosted validation quote before validating the exact files. " : "Call contextkit_skill_validate_bundle for free on the exact files before paying to push. ") +
+              (record.ownerId === "bankr-hosted" ? "The previous publish route is retired. Follow the current Skill guide to validate and publish from your account. " : "Call contextkit_skill_validate_bundle for free on the exact files before paying to push. ") +
               modelProgress(knownSkillModel(updated)), checkpoint)
             : skillPublishingProgress("prepare", "blocked", "The evidence was repaired for free. Keep the draft private and address the remaining non-evidence validation findings before paying for anything else.", checkpoint))
         };
@@ -1138,7 +1142,8 @@ export class ExperienceService {
     identityStrength: SkillSaleRecord["identityStrength"] = "declared",
     bankrPayer?: string,
     authorization?: SaleAuthorization,
-    checkoutRequestId?: string
+    checkoutRequestId?: string,
+    nativeCreditChargeId?: string
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
     const target = await this.kv.get<ExperienceRecord>(recordKey(id));
@@ -1155,7 +1160,8 @@ export class ExperienceService {
       if (!validation.eligible) throw new Error("experience_not_found");
       const rootId = stableSkillId(record);
       const claimKey = purchaseClaimKey(buyerId, rootId);
-      const atomicCheckout = Boolean(bankrPayer) && !this.env.CONTEXTKIT_KV && hasDatabaseUrl();
+      const atomicCheckout = Boolean(bankrPayer || nativeCreditChargeId) && !this.env.CONTEXTKIT_KV && hasDatabaseUrl();
+      if (nativeCreditChargeId && (!atomicCheckout || bankrPayer || identityStrength !== "account")) throw new Error("native_purchase_storage_required");
       if (!atomicCheckout && await this.kv.increment(claimKey) > 1) throw new Error("already_purchased");
 
       const purchaseId = createId("buy");
@@ -1183,10 +1189,10 @@ export class ExperienceService {
         };
 
         const access = await this.installAccess(updated);
-        const persist = async (store: LockedKV, listing: ExperienceRecord) => {
-          await store.set(purchaseKey(buyerId, purchaseId), sale);
-          await store.set(skillSaleKey(record.id, purchaseId), sale);
-          await store.set(sellerKey, authorization ? { ...sale, authorization } : sale);
+        const persist = async (store: LockedKV, listing: ExperienceRecord, finalizedSale = sale) => {
+          await store.set(purchaseKey(buyerId, purchaseId), finalizedSale);
+          await store.set(skillSaleKey(record.id, purchaseId), finalizedSale);
+          await store.set(sellerKey, authorization ? { ...finalizedSale, authorization } : finalizedSale);
           if (bankrPayer) await store.set(saleSettlementKey(purchaseId), newSaleSettlement(sellerKey, checkoutRequestId));
           await this.writeRecord(listing, store);
           await this.writeAudit({
@@ -1195,15 +1201,20 @@ export class ExperienceService {
           }, store);
         };
         if (atomicCheckout) {
-          await this.kv.withLocks([claimKey, recordKey(record.id)], async store => {
+          await this.kv.withLocks([claimKey, recordKey(record.id)], async (store, tx) => {
             if (await store.get(claimKey)) throw new Error("already_purchased");
             const current = await store.get<ExperienceRecord>(recordKey(record.id));
             if (!current?.skill || current.visibility !== "public" || current.ownerId !== record.ownerId ||
               current.repository?.digest !== record.repository?.digest || current.skill.version !== skill.version) {
               throw new Error("experience_not_found");
             }
+            const nativeCreditDebitId = nativeCreditChargeId ? await commitNativeCreditPurchase(store, tx, {
+              chargeId: nativeCreditChargeId, buyerId, listingId: record.id, purchaseId, amountUsd
+            }) : undefined;
             await store.set(claimKey, 1);
-            await persist(store, { ...current, sales: current.sales + 1, updatedAt: now });
+            await persist(store, { ...current, sales: current.sales + 1,
+              earnedUsd: nativeCreditDebitId ? Number((current.earnedUsd + sellerAmountUsd).toFixed(6)) : current.earnedUsd,
+              updatedAt: now }, { ...sale, ...(nativeCreditDebitId && { nativeCreditDebitId }) });
           });
         } else {
           await persist(this.kv, updated);
@@ -1287,7 +1298,7 @@ export class ExperienceService {
   }
 
   private async generateCandidate(messages: ConversationMessage[], minConfidence: number, requestId?: string) {
-    const llm = new BankrLlmClient({ env: this.env, requestId });
+    const llm = new LlmClient({ env: this.env, requestId });
     const source = collectSourceEvidence(messages);
     const evidenceCandidates = source.candidates;
     const prompt = [
@@ -1352,11 +1363,11 @@ export class ExperienceService {
         })
       }
     ] as const;
-    const env = readEnv({ env: this.env });
+    const compute = computeConfig(this.env);
     // Both inference attempts share one deadline, leaving room for storage and the hosted x402 response.
     const output = await llm.generateJsonFromPrompt("skill-compile", prompt, {
-      model: env.bankrSkillLlmModel,
-      fallbackModel: env.bankrLlmModel,
+      model: compute.skillModel,
+      fallbackModel: compute.model,
       maxTokens: evidenceCandidates.length ? 2_048 : 1_200,
       maxTokensAfterTruncation: evidenceCandidates.length ? 3_072 : 1_200,
       attempts: 2,

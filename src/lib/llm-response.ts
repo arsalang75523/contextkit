@@ -1,11 +1,11 @@
-export const bankrOutputIssues = ["invalid_gateway_json", "missing_model_content", "truncated_model_output",
+export const llmOutputIssues = ["invalid_gateway_json", "missing_model_content", "truncated_model_output",
   "invalid_model_json", "invalid_output_shape", "model_refused"] as const;
-type OutputIssue = typeof bankrOutputIssues[number];
+type OutputIssue = typeof llmOutputIssues[number];
 
-export class BankrLlmOutputError extends Error {
+export class LlmOutputError extends Error {
   constructor(readonly reason: OutputIssue) {
     super("The model gateway did not return a complete structured response.");
-    this.name = "BankrLlmOutputError";
+    this.name = "LlmOutputError";
   }
 }
 
@@ -13,20 +13,20 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function readBankrJson(response: Response): Promise<Record<string, unknown>> {
+export async function readLlmJson(response: Response): Promise<Record<string, unknown>> {
   let envelope: unknown;
   try {
     envelope = await response.json();
   } catch (error) {
-    if (error instanceof SyntaxError) throw new BankrLlmOutputError("invalid_gateway_json");
+    if (error instanceof SyntaxError) throw new LlmOutputError("invalid_gateway_json");
     throw error;
   }
   const choice: unknown = isObject(envelope) && Array.isArray(envelope.choices) ? envelope.choices[0] : undefined;
-  if (!isObject(choice)) throw new BankrLlmOutputError("missing_model_content");
+  if (!isObject(choice)) throw new LlmOutputError("missing_model_content");
   const message = isObject(choice.message) ? choice.message : undefined;
-  if (choice.finish_reason === "content_filter" || message?.refusal) throw new BankrLlmOutputError("model_refused");
-  if (choice.finish_reason === "length") throw new BankrLlmOutputError("truncated_model_output");
-  if (typeof message?.content !== "string" || !message.content.trim()) throw new BankrLlmOutputError("missing_model_content");
+  if (choice.finish_reason === "content_filter" || message?.refusal) throw new LlmOutputError("model_refused");
+  if (choice.finish_reason === "length") throw new LlmOutputError("truncated_model_output");
+  if (typeof message?.content !== "string" || !message.content.trim()) throw new LlmOutputError("missing_model_content");
 
   const raw = message.content.trim();
   const text = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? raw;
@@ -35,14 +35,14 @@ export async function readBankrJson(response: Response): Promise<Record<string, 
     value = JSON.parse(text);
   } catch {
     const fixed = withoutTrailingCommas(text);
-    if (text === fixed) throw new BankrLlmOutputError("invalid_model_json");
+    if (text === fixed) throw new LlmOutputError("invalid_model_json");
     try {
       value = JSON.parse(fixed);
     } catch {
-      throw new BankrLlmOutputError("invalid_model_json");
+      throw new LlmOutputError("invalid_model_json");
     }
   }
-  if (!isObject(value)) throw new BankrLlmOutputError("invalid_model_json");
+  if (!isObject(value)) throw new LlmOutputError("invalid_model_json");
   return value;
 }
 

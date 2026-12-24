@@ -4,11 +4,11 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { integrationGuides } from "@/content/docs";
-import { bankrX402Command } from "@/lib/bankr-x402";
+import { apiCreditCommand } from "@/lib/api-command";
 
 export const metadata: Metadata = {
-  title: "Integrations: Bankr, MCP, SDK, and Agent Hosts",
-  description: "Connect ContextKit to Bankr agents, remote MCP hosts, TypeScript backends, and the agent tools your team already uses.",
+  title: "Integrations: MCP, SDK, and Agent Hosts",
+  description: "Connect ContextKit to remote MCP hosts, TypeScript backends, and the agent tools your team already uses.",
   alternates: { canonical: "/integrations" },
   openGraph: {
     ...websiteCard,
@@ -30,7 +30,7 @@ export default function IntegrationsPage() {
         <div className="min-w-0">
           <p className="ck-kicker text-aqua">Integrations / agent hosts</p>
           <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Keep your agent. <span className="text-mint">Give it context.</span></h1>
-          <p className="mt-4 max-w-xl leading-7 text-white/70">Add ContextKit where your agents already work, from a Bankr session to a custom agent framework.</p>
+          <p className="mt-4 max-w-xl leading-7 text-white/70">Add ContextKit where your agents already work, from an MCP host to a custom agent framework.</p>
           <Link href="/mcp-guide" className="ck-button ck-button--primary mt-5">Connect through MCP <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
         <div className="border-t border-line pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
@@ -64,20 +64,17 @@ export default function IntegrationsPage() {
                 <p className="mt-3 text-sm leading-6 text-white/70">
                   Add ContextKit as a context lifecycle and verified-skill tool: preserve continuation state, then compile completed reusable work from any legitimate domain with source-grounded execution proof. Publishing always remains approval-gated.
                 </p>
-                {guide === "Bankr Agents" && (
-                  <p className="mt-3 text-sm leading-6 text-muted-ink">For MCP tools in Bankr chat, follow the <Link href="/mcp-guide#bankr" className="text-mint underline underline-offset-4">custom MCP connector setup</Link> (HTTP with OAuth). The CLI example uses x402 instead.</p>
-                )}
               </div>
               <div className="min-w-0 self-center p-3 sm:p-4">
-                <p className="ck-kicker mb-2 text-aqua">{guide === "Bankr Agents" ? "Bankr terminal" : "Tool definition"}</p>
+                <p className="ck-kicker mb-2 text-aqua">{guide === "Remote MCP hosts" ? "Direct API request" : "Tool definition"}</p>
                 <CodeBlock
                   code={
-                    guide === "Bankr Agents"
-                      ? bankrX402Command("handoff", { messages: [{ role: "user", content: "Create an agent handoff for this workflow." }] })
+                    guide === "Remote MCP hosts"
+                      ? apiCreditCommand("handoff", { messages: [{ role: "user", content: "Create an agent handoff for this workflow." }] })
                       : `const contextkitTool = {
   name: "contextkit_handoff",
-  description: "Buy a paid ContextKit handoff through Bankr-hosted x402.",
-  command: ${JSON.stringify(bankrX402Command("handoff", { messages: [{ role: "user", content: "Create an agent handoff for this workflow." }] }))}
+  description: "Run a paid ContextKit handoff with an account API key.",
+  command: ${JSON.stringify(apiCreditCommand("handoff", { messages: [{ role: "user", content: "Create an agent handoff for this workflow." }] }))}
 };`
                   }
                 />

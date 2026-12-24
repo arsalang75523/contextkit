@@ -38,7 +38,7 @@ const agentFlows = [
   {
     title: "Pay With x402",
     icon: Cable,
-    body: "Use Bankr-hosted x402 endpoints for public pay-per-call access, or API-key credits for app integrations."
+    body: "Use MCP or API-key credits. Compatible wallets can use direct x402 where available."
   },
   {
     title: "Compile Proven Work",

@@ -16,6 +16,7 @@ type PayoutRequest = {
   createdAt?: string;
   txHash?: string;
   automatic?: { phase: string };
+  nativeSettlement?: { chain: "base" | "robinhood" };
   note?: string;
 };
 
@@ -26,6 +27,8 @@ type PayoutData = {
   maximumPayoutUsd?: number;
   payoutMode?: "automatic" | "manual";
   settlement?: string;
+  networkOptions?: Array<{ chain: "base" | "robinhood"; symbol: string; network: string }>;
+  historicalReviewUsd?: number;
   wallet?: {
     address?: string;
     verifiedAt?: string;
@@ -65,6 +68,13 @@ function SellerPayoutPanelInner({
   const { signMessageAsync } = useSignMessage();
   const availableUsd = Number(payout.availableUsd ?? 0);
   const automatic = payout.payoutMode === "automatic";
+  const native = payout.networkOptions !== undefined;
+  const [selectedChain, setSelectedChain] = useState<"base" | "robinhood">("base");
+  const offeredChain = payout.networkOptions?.find(option => option.chain === selectedChain) ?? payout.networkOptions?.[0];
+  const chain = native ? offeredChain?.chain ?? "base" : "base";
+  const asset = chain === "robinhood" ? "USDG" : "USDC";
+  const networkLabel = chain === "robinhood" ? "Robinhood Chain" : "Base";
+  const networkReady = !native || Boolean(offeredChain);
   const claimable = Math.min(availableUsd, payout.maximumPayoutUsd ?? availableUsd);
   const verifiedAddress = payout.wallet?.address;
   const [amount, setAmount] = useState(claimable ? String(claimable) : "");
@@ -97,7 +107,7 @@ function SellerPayoutPanelInner({
 
   const amountUsd = Number(amount);
   const validAmount = /^\d+(?:\.\d{1,6})?$/.test(amount)
-    && positiveUsdcMicros(amountUsd) !== null && amountUsd <= claimable;
+    && positiveUsdcMicros(amountUsd) !== null && amountUsd <= claimable && networkReady;
 
   async function verifyPayoutWallet() {
     if (!address) return;
@@ -140,25 +150,25 @@ function SellerPayoutPanelInner({
   async function requestPayout() {
     if (!verifiedAddress || busy) return;
     if (!validAmount) {
-      setError(`Enter a positive amount up to ${formatAmount(claimable)} USDC, using at most six decimal places.`);
+      setError(networkReady ? `Enter a positive amount up to ${formatAmount(claimable)} ${asset}, using at most six decimal places.` : "No payout network is currently available.");
       return;
     }
     setError("");
     setMessage("");
     setPhase("requesting");
     try {
-      const intentKey = `ck-claim:${verifiedAddress.toLowerCase()}:${amountUsd}`;
+      const intentKey = `ck-claim:${verifiedAddress.toLowerCase()}:${amountUsd}${native ? `:${chain}` : ""}`;
       const claimId = sessionStorage.getItem(intentKey) ?? crypto.randomUUID();
       sessionStorage.setItem(intentKey, claimId);
       const response = await fetch("/api/dashboard/payout/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd, expectedDestination: verifiedAddress, claimId })
+        body: JSON.stringify({ amountUsd, expectedDestination: verifiedAddress, claimId, ...(native && { chain }) })
       });
       const payload = await response.json() as ChallengePayload & { payout?: PayoutRequest };
       if (!response.ok) throw new Error(payload.error?.message ?? "Payout request failed.");
       sessionStorage.removeItem(intentKey);
-      setMessage(payload.payout?.status === "paid" ? "This claim is already paid. See the Base receipt below."
+      setMessage(payload.payout?.status === "paid" ? "This claim is already paid. See the transaction below."
         : payload.payout?.automatic ? "Claim recorded. Track the transfer to your verified wallet below. Do not submit a second claim."
         : "Amount reserved for manual approval. No transfer has been sent yet.");
       await onRefresh();
@@ -174,7 +184,7 @@ function SellerPayoutPanelInner({
       <div className="flex items-center justify-between gap-3 border-b border-amber/15 px-4 py-4 sm:px-5">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber">Settlement ledger</p>
-          <h3 className="mt-1 text-xl font-semibold text-white">USDC payouts on Base</h3>
+          <h3 className="mt-1 text-xl font-semibold text-white">{native ? "Stablecoin payouts" : "USDC payouts on Base"}</h3>
         </div>
         <BanknoteMark />
       </div>
@@ -185,6 +195,7 @@ function SellerPayoutPanelInner({
           <PayoutMetric label="Reserved" value={`$${formatAmount(Number(payout.reservedUsd ?? 0))}`} />
           <PayoutMetric label="Paid" value={`$${formatAmount(Number(payout.paidOutUsd ?? 0))}`} />
         </dl>
+        {native && Boolean(payout.historicalReviewUsd) && <p className="mt-3 text-xs leading-5 text-muted-ink">${formatAmount(payout.historicalReviewUsd!)} of historical earnings are awaiting separate settlement review.</p>}
 
         {!isConnected ? (
           <div className="mt-4 rounded-xl border border-line bg-ink/60 p-3 sm:mt-5 sm:p-4">
@@ -193,7 +204,7 @@ function SellerPayoutPanelInner({
                 <Wallet className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="font-medium text-white">{verifiedAddress ? "Connect a wallet to change the receiver." : "Connect the wallet that should receive seller USDC."}</p>
+                <p className="font-medium text-white">{verifiedAddress ? "Connect a wallet to change the receiver." : "Connect the wallet that should receive seller payouts."}</p>
                 <p className="mt-1 text-xs leading-5 text-muted-ink">Verification signs a human-readable message only. ContextKit never requests custody, approval, or spending access.</p>
               </div>
             </div>
@@ -240,8 +251,17 @@ function SellerPayoutPanelInner({
 
         {verifiedAddress ? (
           <div className="mt-4 rounded-xl border border-line bg-ink/60 p-3 sm:mt-5 sm:p-4">
+            {native && <label className="mb-3 block">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">Payout network</span>
+              <select value={networkReady ? chain : ""} disabled={busy || !networkReady}
+                onChange={event => setSelectedChain(event.target.value as "base" | "robinhood")}
+                className="mt-2 min-h-11 w-full rounded-lg border border-line bg-carbon px-3 text-sm text-white focus-visible:outline focus-visible:outline-amber">
+                {!networkReady && <option value="">Temporarily unavailable</option>}
+                {payout.networkOptions?.map(option => <option key={option.chain} value={option.chain}>{option.chain === "base" ? "Base" : "Robinhood Chain"} · {option.symbol}</option>)}
+              </select>
+            </label>}
             <label className="block">
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">Payout amount (USDC)</span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">Payout amount ({asset})</span>
               <span className="mt-2 flex h-12 items-center rounded-lg border border-line bg-carbon/70 px-3 focus-within:border-amber/45">
                 <input
                   type="number"
@@ -255,14 +275,14 @@ function SellerPayoutPanelInner({
                   aria-describedby="payout-preview payout-receiver"
                   className="h-full min-w-0 flex-1 bg-transparent pr-2 text-base tabular-nums text-white outline-none"
                 />
-                <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-ink">USDC</span>
+                <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-ink">{asset}</span>
               </span>
             </label>
             <p id="payout-preview" className="mt-3 text-xs leading-5 text-muted-ink">
-              {validAmount
-                ? `Requested payout: ${formatAmount(amountUsd)} USDC (≈ $${formatAmount(amountUsd)}). ${automatic ? "Sent automatically from the Bankr treasury on Base." : "Subject to manual approval."}`
-                : claimable > 0 ? `Enter a positive amount up to ${formatAmount(claimable)} USDC (up to six decimal places).`
-                : "No USDC is available to claim right now."}
+              {!networkReady ? "No payout network is currently available." : validAmount
+                ? `Requested payout: ${formatAmount(amountUsd)} ${asset} on ${networkLabel} (≈ $${formatAmount(amountUsd)}). ${automatic ? "Historical Base payout." : "Subject to manual approval."}`
+                : claimable > 0 ? `Enter a positive amount up to ${formatAmount(claimable)} ${asset} (up to six decimal places).`
+                : "No funds are available to claim right now."}
             </p>
             <p id="payout-receiver" className="mt-2 text-xs leading-5 text-muted-ink">
               Receiver: <span className="block font-mono text-white/80">{verifiedAddress}</span>
@@ -272,11 +292,12 @@ function SellerPayoutPanelInner({
               disabled={busy || !validAmount}
               amountUsd={amountUsd}
               destination={verifiedAddress}
+              chain={chain}
               onConfirm={requestPayout}
               className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
             >
               {phase === "requesting" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Check className="h-4 w-4 shrink-0" />}
-              {automatic ? "Claim USDC" : "Request USDC payout"}
+              {automatic ? "Claim USDC" : `Request ${asset} payout`}
             </PayoutConfirmationButton>
           </div>
         ) : null}
@@ -311,7 +332,7 @@ function PayoutHistory({ requests }: { requests: PayoutRequest[] }) {
         {requests.slice(0, 4).map((request, index) => (
           <div key={request.id ?? index} className="rounded-lg border border-line bg-carbon/65 px-3 py-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="min-w-0 font-mono tabular-nums text-white">{formatAmount(Number(request.amountUsd ?? 0))} USDC</span>
+              <span className="min-w-0 font-mono tabular-nums text-white">{formatAmount(Number(request.amountUsd ?? 0))} {request.nativeSettlement?.chain === "robinhood" ? "USDG" : "USDC"}</span>
               <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${request.status === "paid" ? "border-mint/25 text-mint" : request.status === "rejected" ? "border-coral/25 text-coral" : "border-amber/25 text-amber"}`}>
                 {request.automatic && request.status === "approved" ? request.automatic.phase : request.status ?? "requested"}
               </span>
@@ -319,7 +340,7 @@ function PayoutHistory({ requests }: { requests: PayoutRequest[] }) {
             <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
               <span className="text-muted-ink">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : "Pending"}</span>
               {request.txHash && /^0x[0-9a-f]{64}$/i.test(request.txHash) ? (
-                <a href={`https://basescan.org/tx/${request.txHash}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-aqua hover:underline">
+                <a href={`${request.nativeSettlement?.chain === "robinhood" ? "https://robinhoodchain.blockscout.com" : "https://basescan.org"}/tx/${request.txHash}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-aqua hover:underline">
                   View transaction <ExternalLink className="h-3 w-3 shrink-0" />
                 </a>
               ) : null}

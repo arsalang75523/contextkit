@@ -99,7 +99,7 @@
   <text x="710" y="241" class="mono" fill="#D9EEE5" font-size="15"><tspan fill="#62E7B6">&gt;</tspan> task completed in IDE</text>
   <text x="710" y="278" class="mono" fill="#D9EEE5" font-size="15"><tspan fill="#62E7B6">&gt;</tspan> SKILL.md tests validated</text>
   <text x="710" y="315" class="mono" fill="#D9EEE5" font-size="15"><tspan fill="#62E7B6">&gt;</tspan> user approved publish</text>
-  <text x="710" y="352" class="mono" fill="#D9EEE5" font-size="15"><tspan fill="#55C9F4">&gt;</tspan> buyer paid via Bankr x402</text>
+  <text x="710" y="352" class="mono" fill="#D9EEE5" font-size="15"><tspan fill="#55C9F4">&gt;</tspan> buyer paid via ContextKit</text>
 
   <rect x="727" y="390" width="374" height="108" rx="18" fill="#62E8B8" fill-opacity="0.08" filter="url(#earnGlow)"/>
   <rect x="710" y="382" width="398" height="112" rx="18" fill="#0C1C16" stroke="#66EDBA" stroke-opacity="0.32"/>

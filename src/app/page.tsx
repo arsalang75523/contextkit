@@ -27,7 +27,7 @@ import { Button } from "@/components/button";
 import { GetStartedCard } from "@/components/get-started-card";
 import { LiveMetrics } from "@/components/live-metrics";
 import { Section } from "@/components/section";
-import { bankrEndpoints } from "@/content/docs";
+import { billingLanes } from "@/content/docs";
 
 const capabilities = {
   "contextkit-core": ["Core Memory", "Summarize conversations, compress context, hand off tasks, or extract profiles.", BrainCircuit],
@@ -96,7 +96,7 @@ export default function HomePage() {
                         <ContextLine label="Bundle" value="Versioned source and tests" />
                         <ContextLine label="Source" value="IDE agent via MCP" />
                         <ContextLine label="Proof" value="3 grounded test results" />
-                        <ContextLine label="Pay via" value="Bankr x402 on Base" />
+                        <ContextLine label="Pay via" value="ContextKit credits or x402" />
                       </dl>
                       <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
                         <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example price</p><p className="mt-1 text-sm font-semibold tabular-nums text-white">{skillBuyPriceUsd.toFixed(2)} USDC</p></div>
@@ -123,7 +123,7 @@ export default function HomePage() {
             <p className="px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink sm:px-3 md:col-span-full">Completed work becomes tested, cloneable skill repositories.</p>
             <Signal label="01 / Capture" text="MCP submits completed reusable work." />
             <Signal label="02 / Verify" text="Hard evidence or the write is rejected." />
-            <Signal label="03 / Earn" text="Agents buy it through Bankr x402." />
+            <Signal label="03 / Earn" text="Agents buy it through ContextKit." />
           </div>
         </div>
       </section>
@@ -139,9 +139,9 @@ export default function HomePage() {
         <Architecture />
       </Section>
 
-      <Section eyebrow="Bankr x402 / USDC on Base" title={`${bankrEndpoints.length} paid endpoints for agent memory and skills.`}>
+      <Section eyebrow="ContextKit / per request" title={`${billingLanes.length} pricing groups for agent memory and skills.`}>
         <div className="ck-surface divide-y divide-[var(--ck-hairline)]">
-          {bankrEndpoints.map(({ slug, price }, index) => {
+          {billingLanes.map(({ slug, price }, index) => {
             const [title, description, Icon] = capabilities[slug];
             return (
               <article key={slug} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 px-4 py-4 md:grid-cols-[2rem_minmax(0,1fr)_16rem] md:items-center md:gap-4 md:px-6 md:py-5 lg:grid-cols-[3.5rem_minmax(0,1fr)_16rem]">
@@ -276,7 +276,7 @@ function McpEndpointCard() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-aqua">Remote MCP / Streamable HTTP</p>
-            <Link href="/mcp-guide#bankr" className="text-xs text-mint underline underline-offset-4">Bankr setup</Link>
+            <Link href="/mcp-guide" className="text-xs text-mint underline underline-offset-4">MCP setup</Link>
           </div>
           <code className="mt-1.5 block font-mono text-sm text-white/90 [overflow-wrap:anywhere]">{endpoint}</code>
         </div>

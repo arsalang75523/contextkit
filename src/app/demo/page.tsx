@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Activity, ArrowRight, Clock, Coins, FileOutput, Gauge, Play, RotateCcw, Workflow } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { ProductHero, ProductPanelHeading, productLink, productPanel } from "@/components/product-surface";
-import { bankrX402Command } from "@/lib/bankr-x402";
+import { apiCreditCommand } from "@/lib/api-command";
 
 const starter = `user: We are coordinating a six-month night-bus pilot for late-shift hospital workers, airport staff, and hospitality employees across three neighborhoods.
 assistant: The project goal is to reduce average wait time after midnight from 35-50 minutes to under 18 minutes without increasing the approved annual transit budget.
@@ -53,11 +53,11 @@ export default function DemoPage() {
 
   const messages = useMemo(() => linesToMessages(text), [text]);
   const paidCommands = useMemo(() => [
-    ["Summarize", bankrX402Command("summarize", { messages })],
-    ["Compress context", bankrX402Command("compress-context", { messages })],
-    ["Agent handoff", bankrX402Command("handoff", { messages })],
-    ["Extract profile", bankrX402Command("extract-profile", { messages, mode: "extract-profile" })],
-    ["Memory enrichment", bankrX402Command("extract-profile", { messages, mode: "memory-enrichment" })]
+    ["Summarize", apiCreditCommand("summarize", { messages })],
+    ["Compress context", apiCreditCommand("compress-context", { messages })],
+    ["Agent handoff", apiCreditCommand("handoff", { messages })],
+    ["Extract profile", apiCreditCommand("extract-profile", { messages, mode: "extract-profile" })],
+    ["Memory enrichment", apiCreditCommand("memory-enrichment", { messages, mode: "memory-enrichment" })]
   ], [messages]);
   const allEndpointsCommand = useMemo(() => paidCommands.map(([label, command]) => `# ${label}\n${command}`).join("\n\n"), [paidCommands]);
   const inputTokens = result?.metrics?.inputTokens ?? 0;
@@ -152,7 +152,7 @@ export default function DemoPage() {
               <div>
                 <h2 className="mb-3 text-sm uppercase tracking-[0.18em] text-muted-ink">Run every endpoint</h2>
                 <p className="mb-3 text-sm leading-6 text-muted-ink">
-                  Bankr-hosted x402 commands use <code>contextkit-core</code> for all core modes. Skill compilation, repository writes, search, and purchases each use a separate endpoint.
+                  Each example uses its dedicated API route and a scoped ContextKit key.
                 </p>
                 <Panel title="Full pipeline command" value={allEndpointsCommand} />
                 <p className="mt-3 text-xs leading-5 text-muted-ink">

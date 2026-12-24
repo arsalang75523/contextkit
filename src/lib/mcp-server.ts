@@ -70,7 +70,7 @@ const MCP_AGENT_INSTRUCTIONS = {
       "reusable lesson for future agents",
       "llmModel: the actual LLM model that generated the skill; private background captures may omit it when not exposed by their host"
     ],
-    savePolicy: "Write a private draft only for non-trivial reusable work with cross-project value, a complete operational workflow, and at least one executed test backed by verbatim hard evidence. Bankr or crypto relevance is optional. Plain claims, placeholders, generic notes, plans, and project diaries are rejected.",
+    savePolicy: "Write a private draft only for non-trivial reusable work with cross-project value, a complete operational workflow, and at least one executed test backed by verbatim hard evidence. Plain claims, placeholders, generic notes, plans, and project diaries are rejected.",
     rejectPolicy: "Reject project diaries, local paths, repo-specific instructions, generic chat, incomplete attempts, unsupported claims, secrets, OTPs, API keys, passwords, bearer tokens, private wallet data, or personal data.",
     publicEligibility: skillPublishingGuide.publicEligibility + " " + skillPublishingGuide.bundleChecklist + " Assertions are not evidence. " + skillPreCompileGate
   },
@@ -446,7 +446,8 @@ async function callContextKit(
   const headers = new Headers({
     Authorization: `Bearer ${options.apiKey}`,
     "X-Request-Id": requestId,
-    "X-ContextKit-Client": "mcp"
+    "X-ContextKit-Client": "mcp",
+    "X-ContextKit-Payment-Mode": "credit"
   });
 
   if (options.clientIp) headers.set("CF-Connecting-IP", options.clientIp);
@@ -484,10 +485,11 @@ async function callContextKit(
     }), isError: true };
   }
   if (path === "/skills/compile" && payload && typeof payload === "object" && "shouldSave" in payload
-    && response.headers.get("x-contextkit-paid-via") === "bankr-x402") {
+    && response.headers.get("x-contextkit-paid-via") === "native-credit") {
     const charged = response.headers.get("x-contextkit-credit-charged");
     if (charged !== null && /^\d+(?:\.\d{1,6})?$/.test(charged)) {
-      return toolResult({ ...payload, requestId, creditChargedUsd: Number(charged) });
+      const billingId = response.headers.get("x-contextkit-billing-id");
+      return toolResult({ ...payload, requestId, creditChargedUsd: Number(charged), ...(billingId && { billingId }) });
     }
   }
   return toolResult(payload);

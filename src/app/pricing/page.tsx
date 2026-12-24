@@ -2,7 +2,7 @@ import { ArrowRight, CheckCircle2 } from "lucide-react";
 import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 import Link from "next/link";
-import { bankrEndpoints } from "@/content/docs";
+import { billingLanes } from "@/content/docs";
 import { PricingEndpointStats } from "@/components/pricing-live";
 import { ProductHero, productLink } from "@/components/product-surface";
 import { unstable_cache } from "next/cache";
@@ -18,7 +18,7 @@ const loadUsageSnapshot = unstable_cache(async () => {
 
 export const metadata: Metadata = {
   title: "Pricing: Pay Per Agent Context Call",
-  description: "Compare ContextKit Bankr x402 endpoint prices for core context operations and evidence-gated skill marketplace actions.",
+  description: "Compare ContextKit per-request prices for core context operations and evidence-gated skill marketplace actions.",
   alternates: { canonical: "/pricing" },
   openGraph: {
     ...websiteCard,
@@ -47,8 +47,8 @@ export default async function PricingPage() {
           label="Pricing / usage-based"
           channel="USDC on Base"
           title={<>Pay for the work. <span className="text-mint">Not a subscription.</span></>}
-          description="Pay per request with Bankr x402, or use account credits with the SDK and a scoped API key. Payment is validated before compute starts."
-          telemetry={[{ label: "Billing", value: "Per request" }, { label: "Published lanes", value: bankrEndpoints.length }, { label: "Settlement", value: "Base USDC" }]}
+          description="Use account credits with a scoped API key, or direct x402 where available."
+          telemetry={[{ label: "Billing", value: "Per request" }, { label: "Published lanes", value: billingLanes.length }, { label: "Settlement", value: "Base USDC" }]}
           actions={<Link href="/x402" className={productLink}>How x402 works <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}
         />
 
@@ -58,7 +58,7 @@ export default async function PricingPage() {
             <span className="text-mint">USD / per successful request</span>
           </div>
           <div className="divide-y divide-line">
-          {bankrEndpoints.map((endpoint, index) => {
+          {billingLanes.map((endpoint, index) => {
             const lane = laneLabels[endpoint.slug] ?? { title: endpoint.slug, tone: "text-mint" };
             return (
               <article key={endpoint.slug} className="grid min-w-0 gap-x-6 gap-y-3 p-4 [overflow-wrap:anywhere] hover:bg-white/[0.025] sm:grid-cols-[minmax(0,1fr)_10rem] sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_10rem] lg:items-start">
@@ -97,12 +97,12 @@ export default async function PricingPage() {
               <p className="self-center text-3xl font-bold text-white sm:text-right">Included</p>
             </article>
           </div>
-          <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted-ink sm:px-6">Usage reflects ContextKit request logs. The 24-hour and 7-day counts use recorded completion times. Recorded payments are not a Bankr settlement or payout report.</p>
+          <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted-ink sm:px-6">Usage reflects ContextKit request logs. The 24-hour and 7-day counts use recorded completion times. Recorded payments are not a payout report.</p>
         </section>
 
         <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line sm:mt-8 sm:grid-cols-2 lg:grid-cols-4">
           <PricingNote title="No subscription" text="Only pay when an agent calls a paid context endpoint." />
-          <PricingNote title="Two payment paths" text="Use hosted Bankr x402 or pre-funded SDK account credits." />
+          <PricingNote title="Two payment paths" text="Use pre-funded account credits or direct x402 when available." />
           <PricingNote title="Compute protected" text="Payment validation happens before model execution starts." />
           <PricingNote title="Seller proceeds" text={`Each ${formatPrice(skillBuyPriceUsd)} Skill purchase credits ${formatPrice(skillSellerShareUsd)} to the seller after settlement.`} />
         </div>

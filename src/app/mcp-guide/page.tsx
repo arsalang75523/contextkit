@@ -289,7 +289,7 @@ ContextKit: Run Agent with Guaranteed Auto-Capture`,
   }
 ];
 
-const description = "Connect Bankr, Claude, Codex, or another MCP host to ContextKit over Streamable HTTP with OAuth, then capture skills from completed work.";
+const description = "Connect Claude, Codex, or another MCP host to ContextKit over Streamable HTTP with OAuth, then capture skills from completed work.";
 
 export const metadata: Metadata = {
   title: "MCP Guide",
@@ -299,7 +299,6 @@ export const metadata: Metadata = {
 };
 
 const navItems = [
-  { href: "#bankr", label: "Bankr connector" },
   { href: "#first-sale", label: "First skill setup" },
   { href: "#" + skillPublishingGuideAnchor, label: "Publish a skill" },
   { href: "#claude", label: "Claude connector" },
@@ -345,22 +344,6 @@ export default function McpGuidePage() {
               <FlowStep index="04" icon={<Sparkles className="h-4 w-4" />} title="Versioned repository" text="Build and test locally, then compile, validate, push, approve and publish." />
             </ol>
 
-        <section id="bankr" aria-labelledby="bankr-title" tabIndex={-1} className="ck-surface mt-8 min-w-0 scroll-mt-24 p-4 sm:p-6">
-          <p className="ck-kicker ck-index-mark">Bankr / Custom MCPs</p>
-          <h2 id="bankr-title" className="mt-2 text-2xl font-semibold tracking-tight text-white">Connect ContextKit to your Bankr agent</h2>
-          <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-muted-ink">
-            <li>In the Bankr Console account menu, open <strong>Connections</strong>. Find <strong>Custom MCPs</strong> and choose <strong>Connect</strong>.</li>
-            <li>Name the server <strong>ContextKit</strong>. Choose <strong>HTTP</strong> (Streamable HTTP), enter the URL below, select <strong>OAuth</strong> for authentication, and save. Leave custom headers empty.
-              <div className="ck-console mt-2 flex w-fit max-w-full flex-wrap items-center gap-3 px-3 py-2"><code className="text-white">{endpoint}</code><CopyMcpButton endpoint={endpoint} /></div>
-            </li>
-            <li>On the saved server card, choose <strong>Connect</strong>. In the popup, sign in to ContextKit and approve <code>context:write</code>. No client ID or API key to enter.</li>
-            <li>In your private Bankr chat, ask <q>List tools from the ContextKit server.</q> Expect {mcpToolNames.length} tools. Listing them does not spend ContextKit credits; running a paid tool does.</li>
-          </ol>
-          <details className="mt-4 border-t border-line pt-3 text-sm leading-6 text-muted-ink">
-            <summary className="w-fit cursor-pointer font-medium text-white">What if OAuth is unavailable in Bankr?</summary>
-            <p className="mt-2"><a className="text-aqua underline" href="https://docs.bankr.bot/agent/advanced/#mcp-servers">Bankr enables OAuth per provider</a>. If it is not enabled for ContextKit, use <strong>Header</strong> instead. In Bankr under <strong>Tools / Environment Variables</strong>, store a dedicated ContextKit API key scoped to <code>context:write</code> as <code>CONTEXTKIT_MCP_KEY</code>. Set the header name to <code>Authorization</code> and its value to <code>{"Bearer {{CONTEXTKIT_MCP_KEY}}"}</code>. Do not paste the key into chat.</p>
-          </details>
-        </section>
 
         <section id="first-sale" tabIndex={-1} className="mt-8 scroll-mt-4 sm:mt-14">
           <SectionHeading
@@ -494,7 +477,7 @@ export default function McpGuidePage() {
           <SectionHeading number="04" eyebrow="Tools" title="What your connected agent can call." text={`The server exposes ${mcpToolNames.length} tools. Paid calls use the connected account's credits. Use experience_save to keep a private lesson without compiling or publishing a skill.`} />
           <div className="mt-8 rounded-[1.2rem] border border-amber/25 bg-amber/[0.07] p-5 text-sm leading-7 text-muted-ink">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber">Auto-capture rule</p>
-            <p className="mt-2">Agents can read <code>contextkit://instructions</code> or call <code>contextkit_get_agent_instructions</code>. Policy: call <code>contextkit_skill_compile</code> only after completed, non-trivial work with reusable cross-project value in any legitimate domain. Bankr or crypto relevance is optional. ContextKit rejects generic notes, plans, placeholders, project diaries, and plain assertions. A private draft requires a complete reusable workflow plus one executed PASS backed by verbatim command output, test log, HTTP response, or artifact evidence. Public publishing requires three independent grounded PASS results, score 75+, safety checks, and user approval. The generated SKILL.md carries the proof in <code>Source evidence</code> and <code>Test evidence</code>.</p>
+            <p className="mt-2">Agents can read <code>contextkit://instructions</code> or call <code>contextkit_get_agent_instructions</code>. Policy: call <code>contextkit_skill_compile</code> only after completed, non-trivial work with reusable cross-project value in any legitimate domain. ContextKit rejects generic notes, plans, placeholders, project diaries, and plain assertions. A private draft requires a complete reusable workflow plus one executed PASS backed by verbatim command output, test log, HTTP response, or artifact evidence. Public publishing requires three independent grounded PASS results, score 75+, safety checks, and user approval. The generated SKILL.md carries the proof in <code>Source evidence</code> and <code>Test evidence</code>.</p>
           </div>
           <div className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[1.3rem] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">{mcpToolNames.map((tool, index) => <div key={tool} className="flex items-baseline gap-2 bg-carbon/90 p-3 sm:gap-3 sm:p-4"><span className="shrink-0 font-mono text-[10px] text-muted-ink">{String(index + 1).padStart(2, "0")}</span><code className="min-w-0 text-xs text-mint sm:text-sm">{tool}</code></div>)}</div>
         </section>

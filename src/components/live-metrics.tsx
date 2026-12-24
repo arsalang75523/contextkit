@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { bankrEndpoints } from "@/content/docs";
+import { billingLanes } from "@/content/docs";
 
 type Metrics = {
   totalRequests: number;
   totalRevenue: number;
 };
 
-const lowestLanePrice = Math.min(...bankrEndpoints.map(({ price }) => Number(price.slice(1))));
+const lowestLanePrice = Math.min(...billingLanes.map(({ price }) => Number(price.slice(1))));
 const metricNumber = new Intl.NumberFormat("en-US");
 const revenueNumber = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 3 });
 
@@ -33,7 +33,7 @@ export function LiveMetrics() {
   const metricPlaceholder = metrics === "loading" ? "Loading" : "Unavailable";
   const items = [
     ["Requests recorded", typeof metrics === "object" ? metricNumber.format(metrics.totalRequests) : null],
-    ["Paid Bankr lanes", bankrEndpoints.length],
+    ["Usage-based pricing groups", billingLanes.length],
     ["Starting lane price", `$${lowestLanePrice.toFixed(2)}`],
     ["Recorded API revenue", typeof metrics === "object" ? revenueNumber.format(metrics.totalRevenue) : null]
   ] as const;

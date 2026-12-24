@@ -9,7 +9,7 @@ import { AccountService } from "@/services/account-service";
 import { ExperienceService, type MarketplaceSort } from "@/services/experience-service";
 import { requireAdmin } from "@/middleware/auth";
 import { SellerPayoutService } from "@/services/seller-payout-service";
-import { payoutPreflight } from "@/lib/bankr-payout";
+import { nativePayoutNetworks } from "@/lib/native-payout-config";
 import {
   payoutAdminActionSchema,
   payoutRequestSchema,
@@ -166,14 +166,15 @@ marketplaceRoutes.post(
   async (c) => {
     const session = await payoutAccount(c);
     if (!session) return unauthorized(c);
-    const { amountUsd, expectedDestination, claimId } = c.req.valid("json");
+    const { amountUsd, expectedDestination, claimId, chain } = c.req.valid("json");
     try {
       return c.json({
         payout: await new SellerPayoutService(c.env ?? {}).request(
           session.account.id,
           amountUsd,
           expectedDestination,
-          claimId
+          claimId,
+          chain
         )
       }, 201);
     } catch (error) {
@@ -188,8 +189,9 @@ marketplaceRoutes.get("/admin/payouts", requireAdmin(), async (c) =>
 
 marketplaceRoutes.get("/admin/payouts/preflight", requireAdmin(), async c => {
   c.header("Cache-Control", "no-store");
-  const result = await payoutPreflight();
-  return c.json(result, result.ready ? 200 : 503);
+  const networks = nativePayoutNetworks(c.env ?? {});
+  const ready = networks.length > 0;
+  return c.json({ ready, mode: "manual", networks, reason: ready ? "configured" : "treasury_addresses_required" }, ready ? 200 : 503);
 });
 
 marketplaceRoutes.get("/admin/skills/purchases/:purchaseId/settlement", requireAdmin(), async (c) => {
@@ -454,12 +456,13 @@ function payoutError(c: Context<AppBindings>, error: unknown) {
     payout_invalid_amount: { status: 422, message: "Use a positive USDC amount with up to six decimal places." },
     payout_over_limit: { status: 422, message: "Amount exceeds the automatic per-claim limit." },
     payout_not_configured: { status: 503, message: "Automatic payouts are unavailable. No claim was dispatched." },
+    payout_network_unavailable: { status: 503, message: "The selected payout network or its treasury is unavailable. No transfer was dispatched." },
     atomic_storage_required: { status: 503, message: "Durable payout storage is unavailable." },
     invalid_wallet_address: { status: 422, message: "Enter a valid EVM payout wallet address." },
     wallet_challenge_not_found: { status: 404, message: "Wallet verification challenge was not found. Create a new challenge." },
     wallet_challenge_expired: { status: 409, message: "Wallet verification challenge expired. Create and sign a new challenge." },
     wallet_signature_invalid: { status: 422, message: "The wallet signature could not be verified." },
-    payout_wallet_required: { status: 422, message: "Verify a Base payout wallet before requesting settlement." },
+    payout_wallet_required: { status: 422, message: "Verify an EVM payout wallet before requesting settlement." },
     payout_wallet_changed: { status: 409, message: "The payout wallet changed. Refresh and confirm the current receiver." },
     payout_insufficient_balance: { status: 422, message: "Requested payout exceeds the available seller balance." },
     payout_request_in_progress: { status: 409, message: "A recent claim is already reserved. Check your payout history." },
@@ -468,7 +471,7 @@ function payoutError(c: Context<AppBindings>, error: unknown) {
     payout_status_conflict: { status: 409, message: "Payout status no longer allows this action." },
     invalid_transaction_hash: { status: 422, message: "Enter a valid Base transaction hash." },
     transaction_already_used: { status: 409, message: "That transaction was already assigned to a payout." },
-    payout_transaction_not_verified: { status: 422, message: "No matching confirmed Base USDC transfer was found." },
+    payout_transaction_not_verified: { status: 422, message: "No matching confirmed transfer was found on the payout's selected network." },
     rpc_request_failed: { status: 400, message: "Base RPC verification failed. Retry after RPC service recovers." }
   };
   const mapped = errors[error.message];

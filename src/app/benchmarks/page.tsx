@@ -81,7 +81,7 @@ const benchmarkNotes = [
   "Numbers are example runs from production-style agent planning payloads, not synthetic lorem ipsum.",
   "Output tokens include the useful response body for continuation, not only the natural-language summary line.",
   "Micro is optimized for total response minimization; compact is optimized for structured continuation state.",
-  "Long-context flows upload content first, then fetch the precomputed result with Bankr x402 using contextId."
+  "Long-context flows upload content first, then fetch the result using the direct API and contextId."
 ];
 
 export default function BenchmarksPage() {

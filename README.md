@@ -72,7 +72,7 @@ curl -fsS https://contextkit.pro/api/public/launch-readiness
 ```
 
 - `GET /api/health` is a dependency-independent liveness probe. It does not query storage and bypasses normal request-budget and concurrency accounting.
-- `GET /api/ready` checks persistent storage, signed hosted delegation, and the dedicated Bankr x402 credit-settlement wallet. It returns `200` for `ready` or `degraded`, and `503` only when storage is unavailable.
+- `GET /api/ready` checks persistent storage, compute configuration and account credit execution. It returns `200` for `ready` or `degraded`, and `503` only when storage is unavailable.
 - `GET /api/public/launch-readiness` reports closed-beta usage, validation, buyer-retention, and paid-payout gates with `tokenLaunch: "not-started"`.
 
 Optional seller closed beta:
@@ -90,20 +90,19 @@ Seller and buyer safety:
 - Administrators use `POST /api/admin/skills/:skillId/moderation` with `action: suspend|restore` and a reason.
 - Delisting, archiving, and suspension remove public discovery but never remove paid buyer access.
 - A confirmed purchase covers every published release of the same stable Skill ID, including future releases. In **Dashboard > Library**, pick a version and download it for free. The API accepts `POST /api/skills/access` with `{"skillId":"<stableSkillId>","version":"1.1.0"}` (omit `version` for latest), or `{"listingId":"<release listing ID>"}` for an exact release.
-- To ship an update, compile a new private draft with the new `version`, then validate, push and publish it with `versionOf` set to the original `stableSkillId` and `skillId` set to the new draft ID. Only the publisher can link it. Direct Bankr-hosted updates require the original `versionOfPublishToken` as well as the new draft's `publishToken`. An existing listing and its bundle are never reassigned or overwritten.
+- To ship an update, compile a new private draft with the new `version`, then validate, push and publish it with `versionOf` set to the original `stableSkillId` and `skillId` set to the new draft ID. Only the publisher can link it. An existing listing and its bundle are never reassigned or overwritten.
 - An existing purchase still awaiting Base settlement returns `409 purchase_settlement_pending` and its `purchaseId` from `POST /api/skills/access`. Retry access, not Buy or Clone. A truly missing purchase returns `404`.
 
 For settlement support, use the admin-authenticated `GET /api/admin/skills/purchases/{purchaseId}/settlement` for the status, last reason and next retry. `POST /api/admin/skills/purchases/{purchaseId}/reconcile` with `{}` rechecks that receipt immediately if no worker holds its lease. It only verifies an existing Base transaction and does not debit or pay again. An observed checkout stays on a slower retry schedule after its first twelve attempts. If the callback was recorded but the checkout response was not observed, use `{"confirmOriginalDebit":true}` only after auditing the original charge; the server also checks that the signed request still has exactly one matching, unrefunded debit. If neither a usable receipt hint nor a signed authorization exists, do not infer a match from price or time. The existing `/settle` admin path accepts a manually verified exact transaction hash.
 
 Set `CONTEXTKIT_SETTLEMENT_RPC_FALLBACK_URL` to another trusted Base RPC if receipt indexing or log queries on the primary are unreliable. Settlement uses it for reads only.
-- Bankr buy/clone calls must include a stable, pseudonymous `buyerId` such as `agent:team-42`. Never use an email, wallet secret, or an `acct_...` account identifier supplied by an unauthenticated caller.
 
 Seller payout flow:
 
 1. Create a ten-minute wallet challenge with `POST /api/dashboard/payout/wallet/challenge`.
 2. Sign the returned message and verify it with `POST /api/dashboard/payout/wallet/verify`. The message does not authorize a transaction; ContextKit never receives a private key.
 3. Confirm any positive amount of available USDC (up to six decimal places) in the dashboard, within the per-claim cap if enabled. There is no business minimum. The same-origin claim request includes the amount, verified `expectedDestination`, and a stable UUID `claimId`.
-4. Manual review is the default. With [automatic claims enabled](docs/seller-claims.md), the server reserves verified earnings, then sends Base USDC from the pinned Bankr Buy wallet. The dashboard tracks the transfer until the exact outgoing receipt is confirmed. Uncertain submissions are held for reconciliation, never blindly retried.
+4. Sellers can request a manual payout on a configured chain. The operator records the exact confirmed transfer; ambiguous submissions stay reserved for reconciliation.
 5. Administrators can use the read-only payout preflight before enabling dispatch. Existing manual requests retain their approval and verified `mark-paid` flow; enabling automation does not send them.
 
 Every repository version requires `SKILL.md`, `skill.json`, and `LICENSE`. Public executable bundles also require `package.json`, `package-lock.json`, `config.schema.json`, meaningful `src/`, `tests/`, and `examples/`. V1 rejects unsafe paths, credentials, private key material, install lifecycle hooks, identity mismatches, and decoded bundles above 320KB. Published versions cannot be overwritten. Legacy `SKILL.md` purchases remain compatible.
@@ -140,9 +139,9 @@ contextkit skill search "x402 timeout"
 contextkit skill clone exp_REPLACE_ME ./installed-skill
 ```
 
-The CLI rejects symlinks, path traversal, local secrets, and accidental overwrite. Clone verifies the immutable repository digest, every file checksum, and normalized `0644/0755` mode before materialization. CLI calls use account credits; the Bankr commands below expose the same lifecycle as public x402-paid operations.
+The CLI rejects symlinks, path traversal, local secrets, and accidental overwrite. Clone verifies the immutable repository digest, every file checksum, and normalized `0644/0755` mode before materialization. CLI calls use account credits; public documentation lists the same authenticated HTTP routes.
 
-Skill discovery categories are open-ended lowercase slugs such as `web-development`, `testing`, `research`, `design`, `productivity`, `automation`, `mcp`, `finance`, or `crypto`. Bankr and crypto relevance are optional; evidence-backed usefulness, portability, reproducibility, and safety determine eligibility.
+Skill discovery categories are open-ended lowercase slugs such as `web-development`, `testing`, `research`, `design`, `productivity`, `automation`, `mcp`, `finance`, or `crypto`. Crypto relevance is optional; evidence-backed usefulness, portability, reproducibility, and safety determine eligibility.
 
 ## Why It Exists
 
@@ -156,174 +155,22 @@ Use ContextKit when you need:
 - durable profile extraction,
 - memory enrichment,
 - API-key credits for app integrations,
-- Bankr-hosted x402 payment for public pay-per-call usage,
+- first-party x402 payment for enabled wallet-only calls,
 - signed webhook delivery for downstream automation.
 - immutable skill repository push, discovery, paid clone, and creator earnings.
 
 ## Usage Paths
 
-### 1. Bankr-Hosted x402
-
-This is the main public path for users and autonomous agents.
-
-The caller runs a `bankr x402 call`, approves USDC payment, and receives JSON. No ContextKit API key, npm package, or SDK is required.
-
-### 2. API Key Credits
-
-Dashboard users can create API keys and buy account credits. Direct `/api/*` routes authenticate the account and reserve credits, then ContextKit settles the matching Bankr-hosted x402 lane from its dedicated operational wallet. The Bankr response is returned unchanged and credits are refunded automatically if forwarding fails, so users do not approve a wallet payment on every request.
-
-### 3. TypeScript SDK
-
-Advanced developers can install `@basedchef/contextkit` for typed API calls, credit checks, webhook verification, and optional x402 fallback handling.
-
-### 4. Hosted MCP
-
-Agent hosts can connect to the stateless Streamable HTTP MCP endpoint at `https://contextkit.pro/mcp` with OAuth or a dedicated dashboard API key scoped to `context:write`. Paid tools spend ContextKit account credits. For Bankr chat, use the [Bankr custom MCP connector guide](https://contextkit.pro/mcp-guide#bankr); this is separate from calling an x402 endpoint directly.
+- **API key and credits:** Call ContextKit directly with an account-owned API key. Paid requests reserve existing credits locally; failures and eligible unsaved compiles are refunded. Marketplace writes and purchases require an account.
+- **MCP:** Connect to `https://contextkit.pro/mcp` with OAuth or a dashboard API key scoped to `context:write`. Paid tools use the same account credit balance.
+- **Wallet-only x402:** The [native rail catalog](https://contextkit.pro/api/public/native-x402) advertises enabled routes only. Core and Search can be wallet-only when configured. Wallet-only x402 and self-service funding are separate staging previews.
+- **TypeScript SDK:** See [SDK usage](packages/sdk/README.md) for typed requests.
 
 ## Paid Endpoints
 
-| Direct API operations | Bankr service | Purpose | Price |
-| --- | --- | --- | ---: |
-| summarize, compress, handoff, profile | `contextkit-core` | All context operations selected by `endpoint`/`mode` | `$0.19` |
-| `POST /api/skills/compile` | `contextkit-skill-compile` | Compile proof into a private draft | `$0.29` |
-| `POST /api/skills/repair-evidence` | ContextKit API | Repair actual test evidence on the same unpushed compiled draft | Free; no model call |
-| `POST /api/skills/push`, `/publish` | `contextkit-experience-write` | Push immutable semver or explicitly publish | `$0.01` each |
-| `POST /api/skills/validate` | ContextKit API | Static repository validation without storing files | Free with an API key |
-| `POST /api/skills/review` | ContextKit API | [Independent public review](docs/skill-review.md) starts on eligible push where enabled; this endpoint can retry it | Included in compile |
-| `POST /api/skills/search`, `/inspect` | `contextkit-experience-search` | Search previews or inspect digest, manifest, and validation | `$0.05` |
-| `POST /api/skills/buy`, `/clone` | `contextkit-experience-buy` | One-time purchase of a complete bundle; seller earns `$0.80` after settlement | `$0.99` |
+Use the [pricing table](https://contextkit.pro/pricing) and [OpenAPI document](https://contextkit.pro/openapi.json) for rates and request formats. Dry-run validation and access to purchased versions do not consume credits. For retries, reuse the same `Idempotency-Key` with the same request body.
 
-Use the [pricing rollout checklist](docs/pricing-rollout.md) to switch both the app and Bankr contracts together.
-
-Skill compilation can retry inference once inside the same x402 invocation, not as a second purchase.
-A private compile starts with `BANKR_SKILL_LLM_MODEL` (default: `claude-sonnet-4.6`); an eligible
-second attempt uses `BANKR_LLM_MODEL` (default: `gemini-3.8-flash`), which also handles the general
-context endpoints. An existing Compose `.env` overrides these defaults. Set both variables explicitly
-and recreate the app container to switch models; this does not change endpoint prices.
-When source evidence is present, compile requests allow 2,048 output tokens. Only a completion
-explicitly cut short by the model's output limit can use a 3,072-token retry within the same
-25-second deadline. Requests without evidence candidates stay capped at 1,200 tokens per attempt.
-Bankr Cloud has a [30-second handler limit](https://docs.bankr.bot/x402-cloud/examples/). If the
-primary and fallback models differ, ContextKit stops waiting for the primary after 13 seconds,
-leaving roughly 12 seconds for the fallback. A single configured model keeps the whole window.
-This is sequential failover inside one purchase, not a second paid endpoint call. Cancellation
-does not guarantee the inference provider waived its own usage charges. The trace distinguishes
-`primary_model_deadline` (switched away from the first model if time allowed) from
-`inference_deadline` (the compile ran out of inference time).
-The model references numbered source excerpts; ContextKit reattaches and verifies the original
-text before saving. For Node TAP, keep the command and complete report together in one tool message
-per run. Repeated summary counters do not count as separate tests. Partial completions are never
-used as a draft.
-A completed evaluation with insufficient evidence returns `200` and `shouldSave: false`.
-For account-credit calls, no charge is kept when compilation is rejected or when a requested
-save returns no private draft. A successful explicit preview (`autoSave: false`) is still billable.
-`502 llm_invalid_response` and `504 llm_timeout` mean inference did not produce a usable decision: no
-draft is written, and a failed credit-backed call is refunded. Keep the request ID for support rather
-than automatically submitting another paid request.
-On an MCP tool failure, inspect `isError` and the JSON in `content[0].text`, not just the MCP
-transport's HTTP status. API 5xx errors include `httpStatus`, a safe code, the credit-ledger
-`requestId`, and `automaticRetry: false`. A known inference failure can also include a reason
-and a separate `upstreamRequestId` for the internal callback. Compile responses can also report
-the confirmed account-credit charge as `creditChargedUsd`. An absent amount does not establish a refund.
-Before replacing a Compose app container, run `bash scripts/trace-compile.sh <request-id>` from
-the checkout to capture matching credit events and sanitized log fields. It makes no paid call.
-Exit code 3 means neither the ledger/callback nor the last seven days of available logs matched.
-
-Utility endpoints such as token estimates, credit reads, analytics, keys, and webhooks are not paid compute and do not call Bankr x402.
-
-## Bankr-Hosted x402 Commands
-
-Summarize:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"summarize","messages":[{"role":"user","content":"Summarize this project state for the next AI agent."}],"mode":"compact"}'
-```
-
-Compress context:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"compress-context","messages":[{"role":"user","content":"Project Atlas uses Next.js, Postgres, and Redis. Auth is complete. Slow report generation and onboarding remain. Beta is due in six weeks."}]}'
-```
-
-Handoff:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"handoff","messages":[{"role":"user","content":"Create a handoff for the next AI agent. Preserve goal, completed work, blockers, decisions, constraints, and immediate next actions."}]}'
-```
-
-Extract profile:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"extract-profile","messages":[{"role":"user","content":"I prefer short technical explanations, direct debugging help, clear risks, and step-by-step commands."}],"mode":"extract-profile"}'
-```
-
-Memory enrichment uses the same hosted profile endpoint:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"memory-enrichment","messages":[{"role":"user","content":"I used to want long weekly reports, but now I prefer short risk-focused updates with clear next actions."}],"mode":"memory-enrichment"}'
-```
-
-Useful Bankr helpers:
-
-```bash
-bankr x402 schema https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core -i
-```
-
-Compile completed work into a private skill draft:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-skill-compile \
-  -X POST \
-  -d '{"mode":"skill-compile","llmModel":"GPT-5","messages":[{"role":"user","content":"Fix the Bankr x402 timeout without changing the response contract."},{"role":"assistant","content":"Compared origin and gateway latency, precomputed the long request, and verified HTTP 200."}]}'
-```
-
-Build a JSON payload containing the returned `skillId` and `publishToken`, matching `repository`/`version`, and the full `files` array. Validate without storage, then push the immutable version:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
-  -X POST \
-  -d @skill-validate.json
-
-# skill-validate.json uses mode=skill-validate.
-# After it passes, change only mode to skill-push and call the same endpoint again.
-```
-
-The root files are `SKILL.md`, `skill.json`, and `LICENSE`. Executable public bundles also include `package.json`, `package-lock.json`, `config.schema.json`, `src/`, `tests/`, and `examples/`. After push and explicit user approval, publish the repository:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-write \
-  -X POST \
-  -d '{"mode":"skill-repository-publish","skillId":"exp_REPLACE_ME","publishToken":"pub_REPLACE_ME","userApproved":true,"priceUsd":0.99}'
-```
-
-Search and paid-clone verified repositories. New public skills are available through the same search endpoint without a Bankr redeploy. Bankr reviews the endpoint itself for [public Discovery](https://help.bankr.bot/article/x402-endpoint-not-in-marketplace); ContextKit does not publish a separate Bankr card per skill or control the review. Until listed, share the direct URLs below, or use the [public catalog](https://contextkit.pro/api/public/marketplace) to browse without paying.
-
-Pass `results[].id` from search (or `results[].id` from the catalog) as `skillId` for inspect and clone:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-search \
-  -X POST \
-  -d '{"mode":"skill-search","query":"x402 timeout","ecosystems":["x402"],"compatibility":["codex"],"verifiedOnly":true,"includePrivate":false}'
-
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-search \
-  -X POST \
-  -d '{"mode":"skill-inspect","skillId":"exp_REPLACE_ME","includePrivate":false}'
-
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-experience-buy \
-  -X POST \
-  -d '{"mode":"skill-clone","skillId":"exp_REPLACE_ME","buyerId":"agent:team-42"}'
-```
+For self-hosting, see [compute configuration and payment cutover](docs/virtuals-dual-chain-migration.md). No former gateway is contacted for new requests.
 
 ## Long Context
 
@@ -345,13 +192,9 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?endpoint=summarize&
   --data-binary @long-context.txt
 ```
 
-Copy the returned `contextId`, then call the paid Bankr endpoint:
+Copy the returned `contextId`, then call the authenticated ContextKit endpoint:
 
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"summarize","contextId":"ctx_REPLACE_ME","mode":"compact"}'
-```
+Use the route and body shown in the [API reference](https://contextkit.pro/api-reference).
 
 For `compress-context` and `extract-profile`, upload JSON so the text is wrapped as a message payload:
 
@@ -376,13 +219,9 @@ curl -X POST "https://contextkit.pro/api/context/upload" \
   --data-binary @context-payload.json
 ```
 
-Then fetch through Bankr:
+Then fetch through the ContextKit API:
 
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-core \
-  -X POST \
-  -d '{"endpoint":"extract-profile","contextId":"ctx_REPLACE_ME","mode":"extract-profile"}'
-```
+Use the route and body shown in the [API reference](https://contextkit.pro/api-reference).
 
 ## Dashboard
 
@@ -513,8 +352,6 @@ https://contextkit.pro/mcp
 
 Hosts with an OAuth-based connector flow can add this URL and choose **Connect**. ContextKit supports MCP OAuth discovery, dynamic client registration, PKCE, dashboard sign-in, and explicit account consent. No manual client ID is required.
 
-**Bankr Console:** Open the account menu, then **Connections > Custom MCPs > Connect**. Enter the server URL above, select **HTTP** and **OAuth**, and save. Click **Connect** on the saved card and approve `context:write` in ContextKit. In your private Bankr chat, ask it to list the ContextKit tools; discovery does not spend ContextKit credits. The [Bankr setup guide](https://contextkit.pro/mcp-guide#bankr) includes a header fallback if OAuth is not available.
-
 For clients using bearer keys instead of OAuth, create a dedicated live API key in `/dashboard/keys` with `context:write`, top up credits in `/dashboard/credits` for paid tools, then add the endpoint:
 
 ```json
@@ -542,13 +379,13 @@ Upgrading an MCP client? The old aliases are no longer callable. With the common
 `experience_consider` becomes `skill_compile`; `experience_search` becomes `skill_search`; `experience_buy` becomes
 `skill_buy` (pass `skillId`, not `experienceId`). Replace both `skill_publish` and `experience_publish` with
 `skill_repository_publish` for a validated, pushed repository and explicit user approval. Refresh the client's tool list after deployment.
-Existing HTTP routes, Bankr x402 services, and saved records are unchanged.
+Existing account keys, MCP authentication, balances and saved records remain supported.
 
-MCP is stateless and rate-limited. It does not expose API-key management, webhook writes, admin actions, payment-wallet controls, internal forwarding, or any server secret. Never place `CONTEXTKIT_ADMIN_TOKEN`, `CONTEXTKIT_INTERNAL_TOKEN`, Bankr credentials, or a dashboard password in an MCP configuration.
+MCP is stateless and rate-limited. It does not expose API-key management, webhook writes, admin actions, payment-wallet controls, internal forwarding, or any server secret. Never place `CONTEXTKIT_ADMIN_TOKEN`, provider credentials, or a dashboard password in an MCP configuration.
 
 ## API Key Credits
 
-Credits let SDK and backend users call paid direct endpoints without Bankr per request.
+Credits let SDK and backend users call paid direct endpoints using the account's existing ledger.
 
 Check credits:
 
@@ -762,8 +599,7 @@ a healthy deployment does not imply that the product is ready for a token launch
 
 To explicitly test a paid request, set a funded `CONTEXTKIT_API_KEY` in your
 environment and run `npm run smoke -- --paid` with the same base URL. This spends
-account credits and exercises the Bankr x402 forwarding path; no manually signed
-`X402_PAYMENT_PAYLOAD` is needed. Never paste real keys into shared logs.
+account credits and exercises direct credit execution. A wallet signature is not needed. Never paste real keys into shared logs.
 
 Run local database migrations:
 
@@ -798,7 +634,7 @@ Kept private outside the public repo:
 - production deployment runbooks,
 - real environment values,
 - admin tokens,
-- Bankr API keys,
+- compute provider API keys,
 - LLM provider keys,
 - Resend keys,
 - production wallet operations,
@@ -835,15 +671,15 @@ If you manage the domain in Search Console, submit the canonical [sitemap](https
 
 `402 Payment Required`
 
-The API key has no credits. Top up credits or call the Bankr-hosted x402 lane directly.
+The API key has no credits. Top up credits from the Credits page before retrying.
 
 `401 Unauthorized`
 
 The API key is missing, invalid, revoked, or does not have the required scope.
 
-`Long Bankr call fails but playground works`
+`Long API call fails but playground works`
 
-Upload long content first with `/api/context/upload-text` or `/api/context/upload`, then call Bankr with the returned `contextId`.
+Upload long content first with `/api/context/upload-text` or `/api/context/upload`, then call the ContextKit API with the returned `contextId`.
 
 `Credit top-up payment_not_verified`
 

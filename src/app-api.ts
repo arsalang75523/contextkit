@@ -10,6 +10,8 @@ import { contextRoutes } from "@/routes/context";
 import { webhookRoutes } from "@/routes/webhooks";
 import { authRoutes } from "@/routes/auth";
 import { agentCreditTopUpRoutes } from "@/routes/agent-credit-topups";
+import { nativeCreditTopUpRoutes } from "@/routes/native-credit-topups";
+import { nativeX402OperationRoutes } from "@/routes/native-x402-operations";
 import { analyticsRoutes } from "@/routes/analytics";
 import { tokenRoutes } from "@/routes/tokens";
 import { publicRoutes } from "@/routes/public";
@@ -24,8 +26,8 @@ app.use("*", requestContext);
 app.use("*", secureHeaders());
 app.use("*", cors({
   origin: "*",
-  allowHeaders: ["Content-Type", "Authorization", "X-Payment", "X402-Payment", "X-Agent-Id", "Idempotency-Key"],
-  exposeHeaders: ["RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "Retry-After", "X-Request-Id"]
+  allowHeaders: ["Content-Type", "Authorization", "X-Payment", "X402-Payment", "Payment-Signature", "X-Agent-Id", "Idempotency-Key", "X-ContextKit-Operation-Token", "X-ContextKit-Payment-Mode"],
+  exposeHeaders: ["RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "Retry-After", "X-Request-Id", "Payment-Required", "Payment-Response", "X-ContextKit-Operation-Id", "X-ContextKit-Operation-Status", "X-ContextKit-Operation-Token", "X-ContextKit-Credit-Charged", "X-ContextKit-Billing-Id", "X-ContextKit-Paid-Via"]
 }));
 app.use("*", payloadLimit());
 app.use("*", concurrencyLimit());
@@ -37,6 +39,8 @@ app.route("/", dashboardSessionRoutes);
 app.route("/", marketplaceRoutes);
 app.route("/", authRoutes);
 app.route("/", agentCreditTopUpRoutes);
+app.route("/", nativeCreditTopUpRoutes);
+app.route("/", nativeX402OperationRoutes);
 app.route("/", analyticsRoutes);
 app.route("/", tokenRoutes);
 app.route("/", contextRoutes);

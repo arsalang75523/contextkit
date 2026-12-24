@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 
-const currentPhase = { number: "04", status: "You are here", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay through Bankr x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." } as const;
+const currentPhase = { number: "04", status: "You are here", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay with account credits or direct x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." } as const;
 
 const phases = [
   { number: "01", status: "Shipped", title: "App Launch", subtitle: "Foundation", icon: Sprout, tone: "mint", text: "Public APIs, x402 endpoints, SDK, dashboard accounts, credits, and a usable memory product.", outcome: "Context layer is live." },

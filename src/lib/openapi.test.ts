@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { agentDiscoveryManifest, agentDiscoveryPath } from "@/lib/agent-discovery";
 import { createOpenApiDocument } from "@/lib/openapi";
@@ -34,29 +33,11 @@ test("publishes pre-token hardening contracts without claiming a token launch", 
   assert.doesNotMatch(serialized, /token launch is live/i);
 });
 
-test("Bankr skill purchases require a stable buyer identity before payment", () => {
-  const config = JSON.parse(readFileSync("bankr.x402.json", "utf8")) as {
-    services: {
-      "contextkit-experience-buy": {
-        schema: {
-          input: {
-            properties: Record<string, unknown>;
-            required: string[];
-          };
-        };
-      };
-    };
-  };
-  const input = config.services["contextkit-experience-buy"].schema.input;
-
-  assert.ok(
-    input.properties.buyerId,
-    "Bankr cannot preserve permanent access unless its paid request schema accepts buyerId"
-  );
-  assert.ok(
-    input.required.includes("buyerId"),
-    "buyerId must be collected before Bankr settles the paid request"
-  );
+test("Marketplace purchases require an account API key", () => {
+  const {paths} = createOpenApiDocument();
+  for (const path of ["/api/skills/buy", "/api/skills/clone"]) {
+    assert.deepEqual(paths?.[path]?.post?.security, [{ApiKeyAuth:[]}]);
+  }
 });
 
 test("the claim API advertises USDC precision rather than a dollar threshold", () => {
@@ -72,18 +53,43 @@ test("the claim API advertises USDC precision rather than a dollar threshold", (
   assert.equal(amount.example, 0.8);
 });
 
-test("agent top-up creation is idempotent and its owner-only status does not expose the payment token", () => {
+test("legacy invoice creation is retired while historical status remains owner-only", () => {
   const { paths } = createOpenApiDocument();
   const create = paths?.["/api/auth/credits/top-ups"]?.post;
   const status = paths?.["/api/auth/credits/top-ups/{id}"]?.get;
   assert.deepEqual(create?.security, [{ ApiKeyAuth: [] }]);
   assert.deepEqual(status?.security, [{ ApiKeyAuth: [] }]);
-  assert.match(create?.description ?? "", /credits:fund/);
-  assert.match(JSON.stringify(create?.parameters), /"name":"Idempotency-Key"/);
-  assert.match(JSON.stringify(create?.responses?.["201"]), /paymentToken/);
+  assert.ok(create?.responses?.["410"]);
+  assert.equal(create?.responses?.["201"], undefined);
   assert.match(JSON.stringify(status?.responses?.["200"]), /awaiting_payment.*pending.*credited.*expired/);
   assert.doesNotMatch(JSON.stringify(status?.responses?.["200"]), /paymentToken/);
   assert.equal(paths?.["/api/internal/credits/top-ups/bankr"], undefined);
+});
+
+test("the native x402 preview documents wallet-only core/search, account-owned Marketplace writes and resumable payments", () => {
+  const { paths } = createOpenApiDocument();
+  for (const path of ["/api/x402/summarize", "/api/x402/compress-context", "/api/x402/handoff", "/api/x402/extract-profile", "/api/x402/memory-enrichment", "/api/x402/skills/search", "/api/x402/skills/inspect"]) {
+    const op = paths?.[path]?.post;
+    assert.deepEqual(op?.security, [{}, { ApiKeyAuth: [] }]);
+    assert.match(JSON.stringify(op?.responses?.["402"]), /"contextkit-operation"/);
+    assert.match(JSON.stringify(op?.responses?.["202"]), /pending.*funded.*executing/);
+  }
+  for (const path of ["/api/skills/compile", "/api/skills/push", "/api/skills/publish", "/api/skills/buy", "/api/skills/clone"]) {
+    const op = paths?.[path]?.post;
+    assert.deepEqual(op?.security, [{ ApiKeyAuth: [] }]);
+    assert.match(JSON.stringify(op?.parameters), /"name":"X-ContextKit-Operation-Token"/);
+  }
+  const status = paths?.["/api/x402/operations/{id}"]?.get;
+  assert.match(JSON.stringify(status?.parameters), /"name":"X-ContextKit-Operation-Token"/);
+  assert.doesNotMatch(JSON.stringify(status?.responses?.["200"]), /resumeToken/);
+  const invoices = paths?.["/api/auth/credits/native-top-ups"]?.post;
+  assert.deepEqual(invoices?.security, [{ ApiKeyAuth: [] }]);
+  assert.match(invoices?.description ?? "", /staging-only/);
+  assert.match(JSON.stringify(invoices?.parameters), /"name":"Idempotency-Key"/);
+  const quote = paths?.["/api/auth/credits/native-top-ups/{id}/pay"]?.post;
+  assert.match(JSON.stringify(quote?.responses?.["402"]), /"contextkit-invoice".*"authorizationNonce"/);
+  assert.match(JSON.stringify(quote?.responses?.["402"]), /eip155:8453.*eip155:4663/);
+  assert.ok(paths?.["/api/auth/credits/native-top-ups/{id}"]?.get);
 });
 
 test("documents free validation and included review of the exact digest", () => {
@@ -162,7 +168,7 @@ test("compilation records the generating LLM model, publication reuses it, and l
 test("anonymous discovery operations describe public JSON results and only visible skill reads have a 404", () => {
   const { paths } = createOpenApiDocument();
   const cases = [
-    [agentDiscoveryPath, "getAgentDiscoveryManifest", ["200"], ["format", "discovery", "mcp", "bankrX402"]],
+    [agentDiscoveryPath, "getAgentDiscoveryManifest", ["200"], ["format", "discovery", "mcp", "x402"]],
     [searchPath, "searchPublicMarketplace", ["200"], ["results", "count", "categories", "filters"]],
     [previewPath, "getPublicSkillPreview", ["200", "404"], ["listing"]],
     [reviewsPath, "listPublicSkillReviews", ["200", "404"], ["reviews", "count"]]

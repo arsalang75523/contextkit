@@ -3,11 +3,10 @@ compatibility_date = "2026-05-29"
 pages_build_output_dir = ".vercel/output/static"
 
 [vars]
-BANKR_LLM_BASE_URL = "https://llm.bankr.bot/v1"
-BANKR_LLM_MODEL = "gemini-3.8-flash"
-BANKR_SKILL_LLM_MODEL = "claude-sonnet-4.6"
-X402_NETWORK = "base"
-X402_FACILITATOR_URL = "https://facilitator.x402.org"
+CONTEXTKIT_COMPUTE_PROVIDER = "virtuals"
+CONTEXTKIT_PAYMENT_PROVIDER = "disabled"
+VIRTUALS_LLM_MODEL = "openai-gpt-54-mini"
+VIRTUALS_SKILL_LLM_MODEL = "claude-sonnet-4-6"
 
 [[kv_namespaces]]
 binding = "CONTEXTKIT_KV"

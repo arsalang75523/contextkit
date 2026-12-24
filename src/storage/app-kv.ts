@@ -9,6 +9,7 @@ const incrementLocks = new Map<string, Promise<void>>();
 const localStoragePath = ".contextkit/local-kv.json";
 
 export type LockedKV = Pick<AppKV, "get" | "getMany" | "set" | "delete">;
+export type KVTransaction = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 
 export class AtomicStorageRequired extends Error {}
 
@@ -17,11 +18,11 @@ export class AppKV {
 
   constructor(private readonly kv?: KVNamespace) {}
 
-  async withLock<T>(key: string, work: (store: LockedKV) => Promise<T>): Promise<T> {
+  async withLock<T>(key: string, work: (store: LockedKV, tx?: KVTransaction) => Promise<T>): Promise<T> {
     return this.withLocks([key], work);
   }
 
-  async withLocks<T>(keys: string[], work: (store: LockedKV) => Promise<T>): Promise<T> {
+  async withLocks<T>(keys: string[], work: (store: LockedKV, tx?: KVTransaction) => Promise<T>): Promise<T> {
     const ordered = [...new Set(keys)].sort();
     if (!this.kv && hasDatabaseUrl()) {
       return db().transaction(async (tx) => {
@@ -29,7 +30,7 @@ export class AppKV {
         for (const key of ordered) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
         const store = new AppKV();
         store.tx = tx;
-        return work(store);
+        return work(store, tx);
       });
     }
     if (process.env.NODE_ENV === "production") throw new AtomicStorageRequired("atomic_storage_required");

@@ -90,7 +90,7 @@ export const skillPublishingGuide = {
   currency: "USDC",
   accountCreditTotalUsd: skillCompilePriceUsd + 2 * skillWritePriceUsd,
   buyerPriceUsd: skillBuyPriceUsd,
-  billing: "Fees shown are for one successful pass with ContextKit account credits. Standard review is included where enabled. Direct Bankr-hosted drafts stay on their original lane with their private publishToken and a paid validation quote; do not mix the two flows.",
+  billing: "Fees shown are for one successful pass with ContextKit account credits. Standard review is included where enabled.",
   bundleChecklist: skillBundleChecklist,
   workspaceLayout: skillWorkspaceLayout,
   preCompileGate: skillPreCompileGate,
@@ -100,7 +100,7 @@ export const skillPublishingGuide = {
     path: "POST /api/skills/repair-evidence",
     feeUsd: 0,
     scope: "Repair test evidence for an existing owned compiled draft before any bundle is stored. The skillId, workflow, name, version and generating LLM stay unchanged. Stored or published versions remain immutable. Evidence repair does not create a new draft or call an LLM.",
-    authentication: "Use the connected ContextKit MCP/account key. For a direct Bankr-hosted draft, call the ContextKit API with Authorization: Bearer <private publishToken>; do not send the token to another host.",
+    authentication: "Use the connected ContextKit MCP/account key. For a legacy draft that already has a publishToken, call the ContextKit API with Authorization: Bearer <private publishToken>; do not send the token to another host.",
     input: "Send skillId, messages containing only original tool outputs, and a complete testCases array with at least three independent tests. Each case needs name, concrete input, expectedOutcome, successCriteria and a zero-based sourceMessageIndex in messages. Include the actual command and explicit exit code 0 in each tool message.",
     proof: "For Node TAP, use the actual printed test name and the full successful TAP report in its source message; the server derives the proof. For other output, include a single command labeled Command: (or prefixed with $), actual exit code 0, a concrete named successful result line, and that exact line as evidenceExcerpt. Never submit invented logs, generic summaries, repeated cases or failed executions as proof.",
     result: "Check repaired and validation. If repaired is false, the original draft is unchanged; fix the reported tests and retry repair for free. If true, replace local SKILL.md with the returned experience.skill.skillMarkdown, then validate the exact files again. Do not pay to Compile again or push a stale copy of SKILL.md."

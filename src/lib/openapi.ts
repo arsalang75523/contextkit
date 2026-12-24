@@ -29,11 +29,11 @@ import {
   webhookReplaySchema
 } from "@/types/api";
 import { endpointPricing, usdcQuantum } from "@/lib/pricing";
-import { bankrOutputIssues } from "@/lib/bankr-response";
+import { llmOutputIssues } from "@/lib/llm-response";
 import { skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
 import {
   agentTopUpCreateResponseSchema, agentTopUpCreateSchema, agentTopUpIdempotencyKeySchema,
-  agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema
+  agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema, agentTopUpWalletSchema
 } from "@/lib/agent-credit-topup";
 import { skillPreCompileGate, skillPublishingGuideUrl, skillPublishingSteps } from "@/content/skill-publishing";
 
@@ -51,7 +51,7 @@ registry.registerComponent("securitySchemes", "HostedDraftToken", {
   type: "http",
   scheme: "bearer",
   bearerFormat: "ContextKit private publishToken",
-  description: "The capability returned with a direct Bankr-hosted compiled draft. Keep it private."
+  description: "A private capability from a legacy compiled draft. Keep it private."
 });
 
 registry.registerComponent("securitySchemes", "X402Payment", {
@@ -80,10 +80,52 @@ const errorSchema = z.object({
     code: z.string(),
     message: z.string(),
     requestId: z.string(),
-    reason: z.enum([...bankrOutputIssues, "inference_deadline"]).optional(),
+    reason: z.enum([...llmOutputIssues, "inference_deadline"]).optional(),
     details: z.unknown().optional()
   })
 });
+
+const nativeNetwork = z.enum(["eip155:8453", "eip155:4663"]);
+const nativeChain = z.enum(["base", "robinhood"]);
+const nativeAsset = z.enum(["USDC", "USDG"]);
+const nativeRequirement = z.object({
+  scheme: z.literal("exact"), network: nativeNetwork, asset: agentTopUpWalletSchema,
+  amount: z.string().regex(/^[1-9]\d*$/), payTo: agentTopUpWalletSchema, maxTimeoutSeconds: z.number().int().positive(),
+  extra: z.object({ name: z.string(), version: z.string(), assetTransferMethod: z.literal("eip3009") })
+});
+const nativeQuote = z.object({
+  x402Version: z.literal(2), resource: z.object({ url: z.string().url(), description: z.string(), mimeType: z.string() }),
+  accepts: z.array(nativeRequirement)
+});
+const nativeOperationId = z.string().regex(/^xop_[a-f0-9]{32}$/);
+const nativeOperationToken = z.string().min(1).max(4096);
+const nativeOperationQuote = nativeQuote.extend({ extensions: z.object({ "contextkit-operation": z.object({ info: z.object({
+  id: nativeOperationId, token: nativeOperationToken, statusPath: z.string()
+}) }) }) });
+const nativeOperationStatus = z.object({
+  id: nativeOperationId, status: z.enum(["pending", "funded", "executing", "completed", "credited", "expired", "needs_review"]),
+  network: nativeNetwork, asset: nativeAsset, amountUsd: z.number(), payer: agentTopUpWalletSchema,
+  transactionHash: z.string().optional(), purchaseId: z.string().optional(), reconciliationRequired: z.literal(true).optional(),
+  statusPath: z.string(), resultAvailable: z.boolean().optional(), resumeToken: nativeOperationToken.optional(), message: z.string()
+});
+const nativeDirectHeaders = z.object({
+  "Payment-Signature": z.string().optional().describe("Base64 x402 v2 authorization. Send only once for a new quoted operation."),
+  "X-ContextKit-Operation-Token": nativeOperationToken.optional().describe("Private token for resuming the unchanged body; never combine with a new payment."),
+  "X-ContextKit-Payment-Mode": z.enum(["credit", "x402"]).optional().describe("In native mode explicitly choose account credit or direct wallet payment."),
+  "Idempotency-Key": z.string().optional().describe("For account-credit execution, reuse the original key when retrying the same body.")
+});
+const nativeInvoiceId = z.string().regex(/^ntop_[a-f0-9]{32}$/);
+const nativeInvoiceNonce = z.string().regex(/^0x[a-f0-9]{64}$/i);
+const nativeInvoiceAmount = z.union([z.literal(5), z.literal(10)]);
+const nativeInvoice = z.object({
+  id: nativeInvoiceId, status: z.enum(["awaiting_payment", "pending", "credited", "expired"]), chain: nativeChain, network: nativeNetwork,
+  asset: nativeAsset, amountUsd: nativeInvoiceAmount, creditUsd: nativeInvoiceAmount, expiresAt: z.string(),
+  transactionHash: z.string().optional(), creditedAt: z.string().optional(), reconciliationRequired: z.literal(true).optional(),
+  paymentUrl: z.string().url().optional(), authorizationNonce: nativeInvoiceNonce.optional(), requirement: nativeRequirement.optional()
+});
+const nativeInvoiceQuote = nativeQuote.extend({ extensions: z.object({ "contextkit-invoice": z.object({ info: z.object({
+  id: nativeInvoiceId, authorizationNonce: nativeInvoiceNonce
+}) }) }) });
 
 const healthResponse = z.object({
   name: z.literal("ContextKit"),
@@ -101,11 +143,19 @@ const readinessResponse = z.object({
       message: z.string().optional()
     }),
     configuration: z.object({
-      bankrLlm: z.boolean(),
-      internalAuth: z.boolean(),
+      compute: z.boolean(),
+
+
       webhookSigning: z.boolean(),
-      x402Wallet: z.boolean()
-    })
+      paymentProvider: z.boolean(),
+
+
+      nativeCreditStorage: z.boolean().optional(),
+      nativeDirectX402: z.boolean().optional(),
+      nativePayoutNetworks: z.boolean().optional()
+    }),
+    computeProvider: z.enum(["virtuals", "openrouter", "unconfigured"]),
+    paymentProvider: z.enum(["native", "unconfigured"])
   }),
   latencyMs: z.number(),
   time: z.string()
@@ -120,6 +170,7 @@ const payoutRecordSchema = z.object({
   status: z.enum(["requested", "approved", "rejected", "paid"]),
   automatic: z.object({ phase: z.enum(["queued", "sending", "confirming", "review", "complete"]),
     afterBlock: z.string().optional(), dispatchedAt: z.string().optional() }).optional(),
+  nativeSettlement: z.object({ chain: z.enum(["base", "robinhood"]), asset: z.string(), sender: z.string(), afterBlock: z.string().optional() }).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   approvedAt: z.string().optional(),
@@ -415,19 +466,72 @@ registry.registerPath({
   summary: "Read the ContextKit agent discovery manifest",
   description: "Free project-specific metadata. Reading the catalog does not invoke MCP tools or paid services.",
   responses: {
-    200: response("Public discovery links, authenticated MCP tool names and Bankr service prices.", z.object({
+    200: response("Public discovery, authenticated MCP tool names and the live payment catalog.", z.object({
       format: z.literal("contextkit-agent-discovery"), version: z.number().int(), name: z.string(),
       discovery: z.object({
         manifest: z.string().url(), authentication: z.literal("none"), paymentRequired: z.literal(false)
       }).passthrough(),
       mcp: z.object({ url: z.string().url(), tools: z.array(z.string()) }).passthrough(),
-      bankrX402: z.object({
-        network: z.string(), currency: z.string(), paymentRequired: z.literal(true),
-        services: z.array(z.object({ name: z.string(), price: z.string() }).passthrough())
-      }).passthrough()
+      x402: z.object({ protocolVersion: z.literal(2), catalog: z.string().url(), guide: z.string().url(),
+        networks: z.array(z.string()), availability: z.string() }).passthrough()
     }).passthrough())
   }
 });
+
+registry.registerPath({
+  ...publicDiscoveryGet,
+  path: "/api/public/native-x402",
+  operationId: "getNativeX402Catalog",
+  summary: "Read native dual-chain payment availability and service prices",
+  description: "Free discovery. The native payment preview is disabled unless the deployment has explicit configuration; reading this catalog does not initiate a quote or payment.",
+  responses: { 200: response("Native service availability, canonical assets, authentication rules and prices.", z.object({
+    activePaymentProvider: z.enum(["native", "unconfigured"]), provider: z.literal("contextkit-native"),
+    status: z.enum(["disabled", "staging-preview"]), acceptingPayments: z.boolean(), networks: z.array(z.object({
+      chainId: z.number(), network: z.string(), symbol: z.string(), asset: z.string(), decimals: z.number()
+    })), services: z.array(z.object({ name: z.string(), path: z.string(), priceUsd: z.number(), accountRequired: z.boolean() }).passthrough())
+  }).passthrough()) }
+});
+
+registry.registerPath({
+  method: "get", path: "/api/x402/operations/{id}", tags: ["Native x402 preview"],
+  summary: "Poll a native x402 operation without paying again",
+  description: "Free, private status lookup. Supply the original operation token and, if the operation was authenticated, a live key for the same account. When funded, resume the unchanged POST with the token instead of a payment signature. This is a staging-only payment protocol.",
+  security: [{}, { ApiKeyAuth: [] }],
+  request: { params: z.object({ id: nativeOperationId }), headers: z.object({ "X-ContextKit-Operation-Token": nativeOperationToken }) },
+  responses: {
+    200: response("Operation status; the original token is not returned.", nativeOperationStatus.omit({ resumeToken: true })),
+    202: response("Payment or execution is still pending. Do not send another payment.", nativeOperationStatus.omit({ resumeToken: true })),
+    401: response("Missing private token or invalid account API key.", errorSchema),
+    403: response("Account key does not have the required environment or scope.", errorSchema),
+    404: response("No operation is available to this token and identity.", errorSchema),
+    503: response("Durable operation storage is unavailable.", errorSchema)
+  }
+});
+
+for (const [path, summary, requestSchema, resultSchema, price] of [
+  ...routes.map(([path, summary, resultSchema, price]) => [`/api/x402/${path.slice(5)}`, summary, conversationRequestSchema, resultSchema, price] as const),
+  ["/api/x402/skills/search", "Search skill previews", experienceSearchSchema, z.record(z.unknown()), endpointPricing["experience-search"]],
+  ["/api/x402/skills/inspect", "Inspect a skill repository", experienceSearchSchema, z.record(z.unknown()), endpointPricing["experience-search"]]
+] as const) {
+  registry.registerPath({
+    method: "post", path, summary: `${summary} with a direct wallet payment`, tags: ["Native x402 preview"],
+    description: `Native preview: pay ${formatUsd(price)} in Base USDC or Robinhood USDG. No account is required; any supplied API key is authenticated. Check /api/public/native-x402 for availability. Save the original request body and private operation token, then poll and resume it rather than paying again.`,
+    security: [{}, { ApiKeyAuth: [] }],
+    request: { headers: nativeDirectHeaders, body: { required: true, content: { "application/json": { schema: requestSchema } } } },
+    responses: {
+      200: response("Operation result after verified settlement and execution.", resultSchema),
+      202: response("Awaiting settlement or execution of the original operation.", nativeOperationStatus),
+      400: response("Invalid request or conflicting payment headers.", errorSchema),
+      401: response("Invalid supplied account key.", errorSchema),
+      402: response("Native x402 v2 quote; keep the quote extension and token.", z.union([nativeOperationQuote, errorSchema])),
+      403: response("The supplied account cannot use this operation.", errorSchema),
+      404: response("No matching operation exists for the provided token and unchanged request.", errorSchema),
+      409: response("Original operation cannot be replayed; check its status, do not pay twice.", z.union([nativeOperationStatus, errorSchema])),
+      422: response("The payment does not match the quote or has invalid terms.", errorSchema),
+      503: response("Native preview unavailable or a dependency is not ready.", errorSchema)
+    }
+  });
+}
 
 registry.registerPath({
   ...publicDiscoveryGet,
@@ -482,7 +586,7 @@ registry.registerPath({
   method: "post",
   path: "/api/context/upload",
   summary: "Upload long context for contextId-based calls",
-  description: "Stores long message payloads temporarily and returns a small contextId that can be sent to paid endpoints, including Bankr-hosted x402 services.",
+  description: "Stores long message payloads temporarily and returns a small contextId that can be sent to paid endpoints, including enabled native x402 routes.",
   request: {
     body: {
       content: {
@@ -505,7 +609,7 @@ registry.registerPath({
   method: "post",
   path: "/api/context/upload-text",
   summary: "Upload plain-text long context",
-  description: "Accepts a plain text body, precomputes the requested endpoint, and returns a contextId for hosted Bankr x402 calls. Query params: endpoint=summarize|compress-context|handoff|extract-profile|memory-enrichment and mode=micro|compact|extended|debug|extract-profile|memory-enrichment.",
+  description: "Accepts a plain text body and returns a contextId for the requested ContextKit operation. Query params: endpoint=summarize|compress-context|handoff|extract-profile|memory-enrichment and mode=micro|compact|extended|debug|extract-profile|memory-enrichment.",
   request: {
     body: {
       content: {
@@ -529,9 +633,10 @@ routes.forEach(([path, summary, responseSchema, price]) => {
     method: "post",
     path,
     summary,
-    description: `Requires Bearer API key with context:write scope and x402 payment of ${formatUsd(price)}.`,
-    security: [{ ApiKeyAuth: [], X402Payment: [] }],
+    description: `Requires a Bearer API key with context:write scope and ${formatUsd(price)} in account credits or verified x402 payment. In the native staging preview, use the direct-payment and resume headers, or use account credits without an x402 signature. Check /api/public/native-x402 for availability.`,
+    security: [{ ApiKeyAuth: [] }],
     request: {
+      headers: nativeDirectHeaders,
       body: {
         content: {
           "application/json": {
@@ -545,8 +650,9 @@ routes.forEach(([path, summary, responseSchema, price]) => {
         description: "Successful context operation.",
         content: { "application/json": { schema: responseSchema } }
       },
+      202: response("Native x402 operation pending. Resume using its private token.", nativeOperationStatus),
       401: response("Invalid API key.", errorSchema),
-      402: response("x402 payment required or verification failed.", errorSchema),
+      402: response("Insufficient credits, payment required or native x402 quote.", z.union([errorSchema, nativeOperationQuote])),
       422: response("Validation failed.", errorSchema),
       502: response("Model gateway returned an invalid structured response (llm_invalid_response).", errorSchema),
       503: response("Model gateway could not reserve inference credits or reached its spend limit. Do not retry payment to fix this.", errorSchema)
@@ -595,7 +701,7 @@ registry.registerPath({
   method: "post",
   path: "/api/skills/repair-evidence",
   summary: "Repair test evidence on an owned compiled draft (free)",
-  description: "No payment or model call. Submit three or more independent real test results with their original tool outputs for the same unpushed compiled draft. The server checks executed proof and regenerates SKILL.md, preserving the draft ID, workflow, name, version and LLM. Invalid evidence leaves the draft unchanged. Authenticate with a context:write account key or, for a direct Bankr-hosted draft, its private publishToken as a Bearer credential.",
+  description: "No payment or model call. Submit three or more independent real test results with their original tool outputs for the same unpushed compiled draft. The server checks executed proof and regenerates SKILL.md, preserving the draft ID, workflow, name, version and LLM. Invalid evidence leaves the draft unchanged. Authenticate with a context:write account key or, for a legacy hosted draft, its private publishToken as a Bearer credential.",
   tags: ["Verified Skills"],
   externalDocs: { description: "Skill publishing and free evidence repair instructions", url: skillPublishingGuideUrl },
   security: [{ ApiKeyAuth: [] }, { HostedDraftToken: [] }],
@@ -632,11 +738,12 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
     method: "post",
     path,
     summary,
-    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. A newly compiled saved skill must include llmModel, the actual generating LLM model name; an unsaved preview or legacy private background capture may omit it. ${path === "/api/skills/compile" ? "For marketplace publishing: " + skillPreCompileGate + " If a draft was saved but needs corrected test evidence, use the free POST /api/skills/repair-evidence before pushing instead of paying to recompile. " : ""}Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle. Publish reuses llmModel saved during compile; provide it only if the legacy draft has no recorded model. Existing creator objects remain accepted as a legacy format.`,
+    description: `Requires a Bearer API key with context:write scope${price ? ` and ${formatUsd(price)} in account credits or verified x402 payment. Native direct payment is a staging-only option; keep the ContextKit key on ContextKit and use the original operation token to resume` : "; no payment is required"}. Private skill writes require source-grounded PASS evidence. A newly compiled saved skill must include llmModel, the actual generating LLM model name; an unsaved preview or legacy private background capture may omit it. ${path === "/api/skills/compile" ? "For marketplace publishing: " + skillPreCompileGate + " If a draft was saved but needs corrected test evidence, use the free POST /api/skills/repair-evidence before pushing instead of paying to recompile. " : ""}Repository pushes are immutable and SHA-256 addressed; the API rejects unsafe paths, credentials, incomplete source/tests/examples and identity mismatches. Publishing requires three grounded PASS results, a score of at least 75, an executable validated bundle, userApproved=true and, where Public Skill Review is enabled, an approved report for the exact bundle. Publish reuses llmModel saved during compile; provide it only if the legacy draft has no recorded model. Existing creator objects remain accepted as a legacy format.`,
     tags: ["Verified Skills"],
     ...(publishing && { externalDocs: { description: "Skill publishing checklist", url: skillPublishingGuideUrl } }),
-    security: price ? [{ ApiKeyAuth: [], X402Payment: [] }] : [{ ApiKeyAuth: [] }],
+    security: [{ ApiKeyAuth: [] }],
     request: {
+      ...(price ? { headers: nativeDirectHeaders } : {}),
       body: {
         content: {
           "application/json": { schema: requestSchema }
@@ -652,7 +759,8 @@ skillRoutes.forEach(([path, summary, requestSchema, price]) => {
       201: response(path === "/api/skills/push" ? "Bundle stored. When review is enabled, check review.publishApproved before publishing, or inspect review.reason / review.report.findings." : "Skill draft or public listing created.", publishing ? publishingResponse : z.record(z.unknown())),
       ...((path === "/api/skills/compile" || path === "/api/skills/publish") ? { 400: response("Invalid or missing LLM model for a saved skill; no account credit was charged.", errorSchema) } : {}),
       401: response("Invalid API key.", errorSchema),
-      ...(price ? { 402: response("Credits or x402 payment required.", errorSchema) } : {}),
+      ...(price ? { 202: response("Native payment operation pending. Resume using its token.", nativeOperationStatus),
+        402: response("Credits or x402 payment required; native mode may return a quote.", z.union([errorSchema, nativeOperationQuote])) } : {}),
       403: response("Ownership or publish capability check failed.", errorSchema),
       ...(path === "/api/skills/publish" ? { 409: response("The supplied model conflicts with the model already recorded on the draft or version.", errorSchema) } : {}),
       422: path === "/api/skills/validate"
@@ -900,7 +1008,7 @@ registry.registerPath({
   method: "post",
   path: "/api/dashboard/payout/request",
   summary: "Request seller settlement in Base USDC",
-  description: "Requires a same-origin account session and a verified receiver. No business minimum: any positive available USDC amount with up to six decimal places can be claimed, subject to payout caps. Manual by default. For automatic claims, send amountUsd, expectedDestination and a UUID claimId; retry the identical intent with the same claimId. The worker pays from the pinned Bankr treasury using confirmed sale earnings only. A 201 reserves funds; only status=paid means the Base transfer was verified.",
+  description: "Reserve a manual payout on a configured Base or Robinhood treasury. Send the amount, network, verified destination and a UUID claimId; retry the identical intent with the same claimId. Only status=paid means the exact transfer has been verified.",
   tags: ["Seller Payouts"],
   security: [{ DashboardSession: [] }],
   request: {
@@ -925,14 +1033,14 @@ registry.registerPath({
 registry.registerPath({
   method: "get",
   path: "/api/admin/payouts/preflight",
-  summary: "Check automatic payout credentials and treasury funding without spending",
-  description: "Read-only; works while dispatch is disabled. Verifies the configured source via Bankr Wallet Info and checks for positive native USDC and gas balances on Base. Dispatch checks the actual claim amount. This does not test write permissions or guarantee sufficient gas.",
+  summary: "Check configured manual payout networks without spending",
+  description: "Read-only check of the configured native treasury networks. It does not submit a transaction or verify the funds available.",
   tags: ["Marketplace Administration"],
   security: [{ AdminToken: [] }],
   responses: {
-    200: response("Preflight passed.", z.object({ enabled: z.boolean(), ready: z.boolean(), source: z.string(), reason: z.string() })),
+    200: response("Preflight passed.", z.object({ ready: z.boolean(), mode: z.literal("manual"), networks: z.array(z.object({ chain: z.enum(["base", "robinhood"]), symbol: z.string(), network: z.string() })), reason: z.string() })),
     401: response("Admin bearer token required.", errorSchema),
-    503: response("Preflight unavailable or treasury not ready.", z.object({ enabled: z.boolean(), ready: z.boolean(), source: z.string(), reason: z.string() }).or(errorSchema))
+    503: response("Preflight unavailable or treasury not ready.", z.object({ ready: z.boolean(), mode: z.literal("manual"), networks: z.array(z.object({ chain: z.enum(["base", "robinhood"]), symbol: z.string(), network: z.string() })), reason: z.string() }).or(errorSchema))
   }
 });
 
@@ -1036,22 +1144,10 @@ registry.registerPath({
   method: "post",
   path: `/api${agentTopUpRoute}`,
   tags: ["Authentication"],
-  summary: "Create a 5 or 10 USDC agent credit top-up invoice",
-  description: "Staging/feature-flagged. Free to create; requires an account-owned live key with credits:fund. Choose amountUsdc 5 or 10. Send only paymentToken to the returned Bankr URL. Never forward the ContextKit API key. Retry creation with the same Idempotency-Key, payer, and amount after an ambiguous response.",
+  summary: "Retired credit invoice creation route",
+  description: "Use POST /api/auth/credits/native-top-ups for new invoices. Historical invoice status is still available.",
   security: [{ ApiKeyAuth: [] }],
-  request: {
-    headers: z.object({ "Idempotency-Key": agentTopUpIdempotencyKeySchema }),
-    body: { required: true, content: { "application/json": { schema: agentTopUpCreateSchema } } }
-  },
-  responses: {
-    201: response("New, unpaid invoice.", agentTopUpCreateResponseSchema),
-    200: response("Existing invoice. A payment token is returned only while awaiting payment.", agentTopUpCreateResponseSchema),
-    400: response("Invalid payer, top-up amount, or idempotency key.", errorSchema),
-    401: response("Invalid API key.", errorSchema),
-    403: response("A scoped, account-owned live key is required.", errorSchema),
-    409: response("This idempotency key is already associated with another payer or amount.", errorSchema),
-    503: response("Agent top-ups are not enabled or configured.", errorSchema)
-  }
+  responses: { 410: response("Use the native funding endpoint.", errorSchema.passthrough()) }
 });
 
 registry.registerPath({
@@ -1068,6 +1164,60 @@ registry.registerPath({
     403: response("A scoped, account-owned live key is required.", errorSchema),
     404: response("Invoice not found for this account.", errorSchema),
     503: response("PostgreSQL storage is not available.", errorSchema)
+  }
+});
+
+const nativeTopUpPath = "/api/auth/credits/native-top-ups";
+const nativeFundingErrors = {
+  401: response("Invalid API key.", errorSchema),
+  403: response("A live account-owned key with credits:fund scope is required.", errorSchema),
+  503: response("Native funding preview or durable storage is unavailable.", errorSchema)
+};
+
+registry.registerPath({
+  method: "post", path: nativeTopUpPath, tags: ["Native x402 preview"],
+  summary: "Create a native five or ten dollar credit invoice",
+  description: "Free, staging-only, idempotent creation. Choose Base USDC or Robinhood USDG. The same account owns the invoice and receives the credits. A normal random-nonce x402 client cannot pay this invoice; it must sign the returned authorizationNonce exactly. Never forward the account key or another credential to the facilitator.",
+  security: [{ ApiKeyAuth: [] }],
+  request: { headers: z.object({ "Idempotency-Key": agentTopUpIdempotencyKeySchema }), body: { required: true,
+    content: { "application/json": { schema: z.object({ chain: nativeChain, payer: agentTopUpWalletSchema, amountUsd: nativeInvoiceAmount }).strict() } } } },
+  responses: {
+    200: response("Existing invoice with the same terms. Payment details appear only while awaiting payment.", nativeInvoice),
+    201: response("Created unpaid invoice.", nativeInvoice),
+    400: response("Invalid invoice request or idempotency key.", errorSchema),
+    409: response("The idempotency key belongs to a different invoice.", errorSchema),
+    ...nativeFundingErrors
+  }
+});
+
+registry.registerPath({
+  method: "post", path: `${nativeTopUpPath}/{id}/pay`, tags: ["Native x402 preview"],
+  summary: "Quote or pay the original native credit invoice",
+  description: "Send no Payment-Signature to obtain the invoice-specific 402 quote. Sign exactly the quoted chain, asset, amount, payer, recipient and authorizationNonce, then return the proof once. The initial result is normally pending. Only a verified canonical receipt credits the account. Poll instead of paying again.",
+  security: [{ ApiKeyAuth: [] }],
+  request: { params: z.object({ id: nativeInvoiceId }), headers: z.object({ "Payment-Signature": z.string().optional() }) },
+  responses: {
+    200: response("The original invoice has been credited.", nativeInvoice),
+    202: response("The original settlement is being reconciled.", nativeInvoice),
+    402: response("Invoice-specific x402 v2 quote.", nativeInvoiceQuote),
+    404: response("No invoice for this account.", errorSchema),
+    409: response("The invoice payment has already started. Do not send another payment.", errorSchema),
+    410: response("Invoice expired.", errorSchema),
+    422: response("Authorization does not match the invoice or is invalid.", errorSchema),
+    ...nativeFundingErrors
+  }
+});
+
+registry.registerPath({
+  method: "get", path: `${nativeTopUpPath}/{id}`, tags: ["Native x402 preview"],
+  summary: "Check the original native credit invoice",
+  description: "Owner-only status. Do not pay again while pending. The credited state means the account's USD credit ledger was funded exactly once after settlement. This status remains available while new native invoices are disabled.",
+  security: [{ ApiKeyAuth: [] }],
+  request: { params: z.object({ id: nativeInvoiceId }) },
+  responses: {
+    200: response("Invoice status. Nonce and payment URL appear only while awaiting payment.", nativeInvoice),
+    404: response("No invoice for this account.", errorSchema),
+    ...nativeFundingErrors
   }
 });
 
@@ -1112,7 +1262,7 @@ export function createOpenApiDocument() {
     info: {
       title: "ContextKit API",
       version: "0.1.0",
-      description: "Context Infrastructure and Verified Skill Registry for AI Agents. Bankr-native context operations plus portable SKILL.md compilation, validation, search, and purchase with x402 payments."
+      description: "Context Infrastructure and Verified Skill Registry for AI Agents. Context operations, portable SKILL.md compilation, validation, search, and purchase with account credits or x402. Native dual-chain charges are available only in explicitly configured deployments."
     },
     servers: [{ url: "https://contextkit.pro" }, { url: "http://localhost:3000" }],
     tags: [
@@ -1123,6 +1273,7 @@ export function createOpenApiDocument() {
       { name: "Seller Payouts" },
       { name: "Marketplace Administration" },
       { name: "Authentication" },
+      { name: "Native x402 preview" },
       { name: "Analytics" },
       { name: "Operations" },
       { name: "Tokens" },

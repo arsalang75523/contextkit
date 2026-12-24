@@ -21,7 +21,7 @@ const footerLinks = [
   ["/examples", "Examples"],
   ["/benchmarks", "Benchmarks"],
   ["/marketplace", "Marketplace"],
-  ["/x402", "Bankr x402"]
+  ["/x402", "x402"]
 ] as const;
 const displayFace = localFont({ src: "./fonts/bricolage-grotesque.woff2", weight: "200 800", variable: "--ck-display-face", display: "swap" });
 const bodyFace = localFont({ src: "./fonts/instrument-sans.woff2", weight: "400 700", variable: "--ck-body-face", display: "swap" });
@@ -47,7 +47,6 @@ export const metadata: Metadata = {
     "context compression",
     "token optimization",
     "x402 APIs",
-    "Bankr ecosystem",
     "agent handoff",
     "verified agent skills",
     "AI skill marketplace",

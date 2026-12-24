@@ -323,7 +323,7 @@ test("caller-declared buyer prefixes do not create verified sale identities", as
   );
 });
 
-test("Bankr duplicate access does not record a second hosted payment", async () => {
+test("the retired checkout cannot record any hosted payment", async () => {
   const kv = memoryNamespace();
   const env = {
     CONTEXTKIT_KV: kv,
@@ -350,13 +350,10 @@ test("Bankr duplicate access does not record a second hosted payment", async () 
     })
   }, env);
 
-  assert.equal((await request()).status, 200);
-  assert.equal((await request()).status, 409);
-  assert.equal(
-    await kv.get("analytics:payment-count", "json"),
-    1,
-    "A duplicate access request must be rejected before recording another paid Bankr operation"
-  );
+  assert.equal((await request()).status, 404);
+  assert.equal((await request()).status, 404);
+  assert.equal(await kv.get("analytics:payment-count", "json"), null);
+  assert.equal((await kv.get(`experience:${record.id}`, "json") as ExperienceRecord).sales, 0);
 });
 
 test("numeric purchase claims reject a second ledger write before sales mutate", async () => {

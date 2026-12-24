@@ -25,16 +25,16 @@ import { AnalyticsService } from "@/services/analytics-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService } from "@/services/skill-review-service";
-import { bankrCheckoutReceipt, SkillSaleSettlementService } from "@/services/skill-sale-settlement";
-import { PaymentService } from "@/services/payment-service";
 import { AppKV } from "@/storage/app-kv";
-import { x402PaymentRequired } from "@/middleware/x402";
-import { acceptHostedDelegation, requireApiKey, requireInternalToken } from "@/middleware/auth";
+import { requireApiKey } from "@/middleware/auth";
 import { apiKeyRateLimit } from "@/middleware/rate-limit";
 import { dispatchWebhook } from "@/webhooks/dispatcher";
 import { createId } from "@/utils/id";
-import { endpointPricing, usdcMicros } from "@/lib/pricing";
-import { callBankrForCreditRequest, type BankrProxyMode } from "@/lib/bankr-credit-proxy";
+import { endpointPricing } from "@/lib/pricing";
+import { paymentProvider } from "@/lib/payment-provider";
+import { finalizeNativeResult, nativeCreditPaymentRequired } from "@/middleware/native-credit";
+import { NativeCreditExecutionError } from "@/services/native-credit-execution";
+import { nativeDirectEnabled, nativeDirectPaymentRequired, nativeDirectRequested } from "@/middleware/native-x402-operation";
 import { log } from "@/lib/logger";
 import { declaredSkillModel, isPrivateAutoCapture, skillModelInputHint, type SkillModelInput } from "@/lib/skill-attribution";
 import { hasDatabaseUrl } from "@/db/client";
@@ -80,18 +80,6 @@ const validateSkillCompile = zValidator("json", experienceConsiderSchema, (resul
     if (invalid || (result.data.autoSave && !model && !isPrivateAutoCapture(result.data.metadata))) {
       return invalidModel(c, skillModelInputHint + " Include llmModel when compiling a new skill; no credits have been charged.");
     }
-  }
-});
-
-const validateHostedSkillCompile = zValidator("json", experienceConsiderSchema, async (result, c: Context<AppBindings>) => {
-  if (!result.success && result.error.issues.some(({ path }) => ["llmModel", "creator"].includes(String(path[0])))) return invalidModel(c);
-  if (result.success) {
-    const { model, invalid } = modelInput(result.data);
-    if (invalid) return invalidModel(c);
-    if (!result.data.autoSave || model || isPrivateAutoCapture(result.data.metadata)) return;
-    // Existing account auto-capture via /experience/consider uses this same hosted callback.
-    const legacyAccountCapture = c.get("delegatedOwnerId") && (await c.req.json<{ mode?: string }>()).mode === "experience-consider";
-    if (!legacyAccountCapture) return invalidModel(c, skillModelInputHint + " Include llmModel when compiling a new skill.");
   }
 });
 
@@ -245,12 +233,12 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceSaveSchema),
-  apiCreditOrX402PaymentRequired("experience-save", "experience-save"),
+  apiCreditOrX402PaymentRequired("experience-save"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceContext(c, body);
     const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).save(body, context));
-    await completeOperation(c, "/experience/save", body, JSON.stringify(result), c.get("payment")?.paymentId);
+    await completeOperation(c, "/experience/save", body, JSON.stringify(result), c.get("payment")?.paymentId, 201);
     return c.json(result, 201);
   }
 );
@@ -260,7 +248,7 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceConsiderSchema),
-  apiCreditOrX402PaymentRequired("skill-compile", "experience-consider"),
+  apiCreditOrX402PaymentRequired("skill-compile"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceConsiderContext(c, body);
@@ -275,12 +263,12 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   validateExperiencePublish,
-  apiCreditOrX402PaymentRequired("experience-publish", "experience-publish"),
+  apiCreditOrX402PaymentRequired("experience-publish"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceContext(c, body);
     const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).publish(body, context));
-    await completeOperation(c, "/experience/publish", body, JSON.stringify(result), c.get("payment")?.paymentId);
+    await completeOperation(c, "/experience/publish", body, JSON.stringify(result), c.get("payment")?.paymentId, 201);
     return c.json(result, 201);
   }
 );
@@ -290,7 +278,7 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceSearchSchema),
-  apiCreditOrX402PaymentRequired("experience-search", "skill-search"),
+  apiCreditOrX402PaymentRequired("experience-search"),
   async (c) => {
     const body = c.req.valid("json");
     const result = await new ExperienceService(c.env ?? {}).search(body, accountOwnerId(c));
@@ -305,7 +293,7 @@ contextRoutes.post(
   apiKeyRateLimit(),
   zValidator("json", experienceBuySchema),
   purchasePreflight(),
-  apiCreditOrX402PaymentRequired("experience-buy", "skill-buy"),
+  apiCreditOrX402PaymentRequired("experience-buy"),
   async (c) => {
     const body = c.req.valid("json");
     const result = await runExperienceBuy(c, body);
@@ -315,13 +303,13 @@ contextRoutes.post(
 );
 
 // Verified Skill Registry aliases. Legacy /experience/* paths remain stable for
-// deployed MCP and Bankr x402 clients while new integrations use skill terms.
+// deployed MCP and HTTP clients while new integrations use skill terms.
 contextRoutes.post(
   "/skills/compile",
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   validateSkillCompile,
-  apiCreditOrX402PaymentRequired("skill-compile", "skill-compile"),
+  apiCreditOrX402PaymentRequired("skill-compile"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceConsiderContext(c, body);
@@ -377,12 +365,12 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   validateExperiencePublish,
-  apiCreditOrX402PaymentRequired("experience-publish", "skill-repository-publish"),
+  apiCreditOrX402PaymentRequired("experience-publish"),
   async (c) => {
     const body = c.req.valid("json");
     const context = await resolveExperienceContext(c, body);
     const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).publish(body, context));
-    await completeOperation(c, "/skills/publish", body, JSON.stringify(result), c.get("payment")?.paymentId);
+    await completeOperation(c, "/skills/publish", body, JSON.stringify(result), c.get("payment")?.paymentId, 201);
     return c.json(result, 201);
   }
 );
@@ -397,11 +385,11 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", skillBundlePushSchema),
-  apiCreditOrX402PaymentRequired("experience-save", "skill-push"),
+  apiCreditOrX402PaymentRequired("experience-save"),
   async (c) => {
     const body = { ...c.req.valid("json"), mode: "skill-push" as const };
     const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).pushBundle(body, skillBundleContext(c, body)));
-    await completeOperation(c, "/skills/push", body, JSON.stringify(result), c.get("payment")?.paymentId);
+    await completeOperation(c, "/skills/push", body, JSON.stringify(result), c.get("payment")?.paymentId, 201);
     return c.json(result, 201);
   }
 );
@@ -482,7 +470,7 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceSearchSchema),
-  apiCreditOrX402PaymentRequired("experience-search", "skill-search"),
+  apiCreditOrX402PaymentRequired("experience-search"),
   async (c) => {
     const body = c.req.valid("json");
     const result = await new ExperienceService(c.env ?? {}).search({ ...body, verifiedOnly: true }, accountOwnerId(c));
@@ -496,7 +484,7 @@ contextRoutes.post(
   requireApiKey("context:write"),
   apiKeyRateLimit(),
   zValidator("json", experienceSearchSchema),
-  apiCreditOrX402PaymentRequired("experience-search", "skill-inspect"),
+  apiCreditOrX402PaymentRequired("experience-search"),
   async (c) => {
     const body = { ...c.req.valid("json"), mode: "skill-inspect" as const };
     const result = await new ExperienceService(c.env ?? {}).search({ ...body, verifiedOnly: true }, accountOwnerId(c));
@@ -511,7 +499,7 @@ contextRoutes.post(
   apiKeyRateLimit(),
   zValidator("json", experienceBuySchema),
   purchasePreflight(),
-  apiCreditOrX402PaymentRequired("experience-buy", "skill-buy"),
+  apiCreditOrX402PaymentRequired("experience-buy"),
   async (c) => {
     const body = c.req.valid("json");
     const result = await runExperienceBuy(c, body);
@@ -526,7 +514,7 @@ contextRoutes.post(
   apiKeyRateLimit(),
   zValidator("json", experienceBuySchema),
   purchasePreflight(),
-  apiCreditOrX402PaymentRequired("experience-buy", "skill-clone"),
+  apiCreditOrX402PaymentRequired("experience-buy"),
   async (c) => {
     const body = { ...c.req.valid("json"), mode: "skill-clone" as const };
     const result = await runExperienceBuy(c, body);
@@ -561,7 +549,7 @@ contextRoutes.post(
   }
 );
 
-contextRoutes.post("/x402/memory-enrichment", x402PaymentRequired("memory-enrichment"), zValidator("json", conversationRequestSchema), async (c) => {
+contextRoutes.post("/x402/memory-enrichment", nativeDirectPaymentRequired("memory-enrichment"), zValidator("json", conversationRequestSchema), async (c) => {
   const request = await resolveConversationRequest(c, c.req.valid("json"));
   const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
   const result = cachedResult<MemoryEnrichmentResponse>(request, "memory-enrichment") ?? await service.memoryEnrichment(request);
@@ -569,7 +557,7 @@ contextRoutes.post("/x402/memory-enrichment", x402PaymentRequired("memory-enrich
   return c.json(result);
 });
 
-contextRoutes.post("/x402/summarize", x402PaymentRequired("summarize"), zValidator("json", conversationRequestSchema), async (c) => {
+contextRoutes.post("/x402/summarize", nativeDirectPaymentRequired("summarize"), zValidator("json", conversationRequestSchema), async (c) => {
   const request = await resolveConversationRequest(c, c.req.valid("json"));
   const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
   const result = cachedResult<SummarizeResponse>(request, "summarize") ?? await service.summarize(request);
@@ -580,7 +568,7 @@ contextRoutes.post("/x402/summarize", x402PaymentRequired("summarize"), zValidat
 
 contextRoutes.post(
   "/x402/compress-context",
-  x402PaymentRequired("compress-context"),
+  nativeDirectPaymentRequired("compress-context"),
   zValidator("json", conversationRequestSchema),
   async (c) => {
     const request = await resolveConversationRequest(c, c.req.valid("json"));
@@ -592,7 +580,7 @@ contextRoutes.post(
   }
 );
 
-contextRoutes.post("/x402/handoff", x402PaymentRequired("handoff"), zValidator("json", conversationRequestSchema), async (c) => {
+contextRoutes.post("/x402/handoff", nativeDirectPaymentRequired("handoff"), zValidator("json", conversationRequestSchema), async (c) => {
   const request = await resolveConversationRequest(c, c.req.valid("json"));
   const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
   const result = cachedResult<HandoffResponse>(request, "handoff") ?? await service.handoff(request);
@@ -603,7 +591,7 @@ contextRoutes.post("/x402/handoff", x402PaymentRequired("handoff"), zValidator("
 
 contextRoutes.post(
   "/x402/extract-profile",
-  x402PaymentRequired("extract-profile"),
+  nativeDirectPaymentRequired("extract-profile"),
   zValidator("json", conversationRequestSchema),
   async (c) => {
     const request = await resolveConversationRequest(c, c.req.valid("json"));
@@ -615,116 +603,18 @@ contextRoutes.post(
   }
 );
 
-contextRoutes.post("/internal/summarize", requireInternalToken(), acceptHostedDelegation(), zValidator("json", conversationRequestSchema), async (c) => {
-  const request = await resolveConversationRequest(c, c.req.valid("json"));
-  await markHostedPayment(c, "summarize", "/internal/summarize");
-  const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const result = cachedResult<SummarizeResponse>(request, "summarize") ?? await service.summarize(request);
-  await complete(c, "/internal/summarize", request, JSON.stringify(result));
-  await service.emitCompleted(request, "summarization.completed", result);
-  return c.json(result);
-});
-
-contextRoutes.post("/internal/compress-context", requireInternalToken(), acceptHostedDelegation(), zValidator("json", conversationRequestSchema), async (c) => {
-  const request = await resolveConversationRequest(c, c.req.valid("json"));
-  await markHostedPayment(c, "compress-context", "/internal/compress-context");
-  const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const result = cachedResult<CompressContextResponse>(request, "compress-context") ?? await service.compress(request);
-  await complete(c, "/internal/compress-context", request, JSON.stringify(result));
-  await service.emitCompleted(request, "context.compressed", result);
-  return c.json(result);
-});
-
-contextRoutes.post("/internal/handoff", requireInternalToken(), acceptHostedDelegation(), zValidator("json", conversationRequestSchema), async (c) => {
-  const request = await resolveConversationRequest(c, c.req.valid("json"));
-  await markHostedPayment(c, "handoff", "/internal/handoff");
-  const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const result = cachedResult<HandoffResponse>(request, "handoff") ?? await service.handoff(request);
-  await complete(c, "/internal/handoff", request, JSON.stringify(result));
-  await service.emitCompleted(request, "handoff.generated", result);
-  return c.json(result);
-});
-
-contextRoutes.post("/internal/extract-profile", requireInternalToken(), acceptHostedDelegation(), zValidator("json", conversationRequestSchema), async (c) => {
-  const request = await resolveConversationRequest(c, c.req.valid("json"));
-  await markHostedPayment(c, "extract-profile", "/internal/extract-profile");
-  const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const { result, eventType } = await runProfileMode(service, request);
-  await complete(c, "/internal/extract-profile", request, JSON.stringify(result));
-  if (eventType) await service.emitCompleted(request, eventType, result);
-  return c.json(result);
-});
-
-contextRoutes.post("/internal/memory-enrichment", requireInternalToken(), acceptHostedDelegation(), zValidator("json", conversationRequestSchema), async (c) => {
-  const request = await resolveConversationRequest(c, c.req.valid("json"));
-  await markHostedPayment(c, "memory-enrichment", "/internal/memory-enrichment");
-  const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const result = cachedResult<MemoryEnrichmentResponse>(request, "memory-enrichment") ?? await service.memoryEnrichment(request);
-  await complete(c, "/internal/memory-enrichment", request, JSON.stringify(result));
-  return c.json(result);
-});
-
-contextRoutes.post("/internal/experience/save", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experienceSaveSchema), async (c) => {
+contextRoutes.post("/x402/skills/search", nativeDirectPaymentRequired("experience-search"), zValidator("json", experienceSearchSchema), async c => {
   const body = c.req.valid("json");
-  await markHostedPayment(c, "experience-save", "/internal/experience/save");
-  const context = await resolveExperienceContext(c, body);
-  const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).save(body, context));
-  await completeOperation(c, "/internal/experience/save", body, JSON.stringify(result));
-  return c.json(result, 201);
-});
-
-contextRoutes.post("/internal/experience/consider", requireInternalToken(), acceptHostedDelegation(), validateHostedSkillCompile, async (c) => {
-  const body = c.req.valid("json");
-  await markHostedPayment(c, "skill-compile", "/internal/experience/consider");
-  const context = await resolveExperienceConsiderContext(c, body);
-  const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).consider(body, context));
-  await completeOperation(c, "/internal/experience/consider", body, JSON.stringify(result));
+  const result = await new ExperienceService(c.env ?? {}).search({ ...body, verifiedOnly: true }, accountOwnerId(c));
+  await completeOperation(c, "/x402/skills/search", body, JSON.stringify(result), c.get("payment")?.paymentId);
   return c.json(result);
 });
 
-contextRoutes.post("/internal/experience/publish", requireInternalToken(), acceptHostedDelegation(), validateExperiencePublish, async (c) => {
-  const body = c.req.valid("json");
-  const context = await resolveExperienceContext(c, body);
-  const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).publish(body, context));
-  await markHostedPayment(c, "experience-publish", "/internal/experience/publish");
-  await completeOperation(c, "/internal/experience/publish", body, JSON.stringify(result));
-  return c.json(result, 201);
-});
-
-contextRoutes.post("/internal/experience/search", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experienceSearchSchema), async (c) => {
-  const body = c.req.valid("json");
-  await markHostedPayment(c, "experience-search", "/internal/experience/search");
-  const result = await new ExperienceService(c.env ?? {}).search(body, accountOwnerId(c));
-  await completeOperation(c, "/internal/experience/search", body, JSON.stringify(result));
+contextRoutes.post("/x402/skills/inspect", nativeDirectPaymentRequired("experience-search"), zValidator("json", experienceSearchSchema), async c => {
+  const body = { ...c.req.valid("json"), mode: "skill-inspect" as const };
+  const result = await new ExperienceService(c.env ?? {}).search({ ...body, verifiedOnly: true }, accountOwnerId(c));
+  await completeOperation(c, "/x402/skills/inspect", body, JSON.stringify(result), c.get("payment")?.paymentId);
   return c.json(result);
-});
-
-contextRoutes.post("/internal/experience/buy", requireInternalToken(), acceptHostedDelegation(), zValidator("json", experienceBuySchema), async (c) => {
-  const body = c.req.valid("json");
-  await preflightExperienceBuy(c, body);
-  const payer = c.req.header("X-ContextKit-X402-Payer");
-  if (c.req.header("X-ContextKit-X402-Hosted") !== "bankr" || !payer || !/^0x[0-9a-f]{40}$/i.test(payer)) {
-    throw new HTTPException(503, { message: "Bankr checkout is missing a verified payer. No purchase was recorded." });
-  }
-  const authorization = c.get("saleAuthorization");
-  if (authorization && authorization.payer.toLowerCase() !== payer.toLowerCase()) {
-    throw new HTTPException(409, { message: "Bankr checkout payer differs from the signed authorization." });
-  }
-  if (process.env.NODE_ENV === "production" && !SkillSaleSettlementService.configured(c.env ?? {})) {
-    throw new HTTPException(503, { message: "Bankr checkout settlement is not configured. No purchase was recorded." });
-  }
-  await markHostedPayment(c, "experience-buy", "/internal/experience/buy");
-  const result = await runExperienceBuy(c, body, payer.toLowerCase());
-  await completeOperation(c, "/internal/experience/buy", body, JSON.stringify(result));
-  return c.json(result);
-});
-
-contextRoutes.post("/internal/skills/push", requireInternalToken(), acceptHostedDelegation(), zValidator("json", skillBundlePushSchema), async (c) => {
-  const body = c.req.valid("json");
-  await markHostedPayment(c, "experience-save", "/internal/skills/push");
-  const result = await runExperienceWrite(() => new ExperienceService(c.env ?? {}).pushBundle(body, skillBundleContext(c, body)));
-  await completeOperation(c, "/internal/skills/push", body, JSON.stringify(result));
-  return c.json(result, body.mode === "skill-push" ? 201 : 200);
 });
 
 async function resolveExperienceContext(
@@ -786,20 +676,17 @@ async function resolveExperienceConsiderContext(c: Context<AppBindings>, body: E
   };
 }
 
-async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInput, hostedPayer?: string) {
+async function runExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInput) {
   try {
-    const buyerId = purchaseBuyerId(c, body);
-    const amountUsd = c.get("payment")?.amountUsd ?? c.get("creditCharge")?.amountUsd ?? endpointPricing["experience-buy"];
-    return await new ExperienceService(c.env ?? {}).buy(
-      body,
-      buyerId,
-      amountUsd,
-      purchaseIdentityStrength(c),
-      hostedPayer,
-      hostedPayer ? c.get("saleAuthorization") : undefined,
-      hostedPayer ? c.get("delegatedCheckoutRequestId") : undefined
-    );
+    const buyerId = purchaseBuyerId(c);
+    const nativeCredit = c.get("nativeCredit");
+    if (!nativeCredit) throw new HTTPException(503, { message: "Purchase accounting is unavailable." });
+    return await new ExperienceService(c.env ?? {}).buy(body, buyerId, nativeCredit.amountUsd, "account",
+      undefined, undefined, undefined, nativeCredit.id);
   } catch (error) {
+    if (error instanceof Error && error.message === "insufficient_credits" && c.get("nativeCredit")) {
+      throw new NativeCreditExecutionError("insufficient_credits", 402, "Not enough ContextKit credits for this purchase.");
+    }
     if (error instanceof Error && error.message === "experience_not_found") {
       throw new HTTPException(404, { message: "Experience record was not found or is not published." });
     }
@@ -826,7 +713,7 @@ function purchasePreflight() {
 
 async function preflightExperienceBuy(c: Context<AppBindings>, body: ExperienceBuyInput) {
   try {
-    await new ExperienceService(c.env ?? {}).preflightBuy(body, purchaseBuyerId(c, body));
+    await new ExperienceService(c.env ?? {}).preflightBuy(body, purchaseBuyerId(c));
   } catch (error) {
     if (error instanceof HTTPException) throw error;
     if (error instanceof Error && error.message === "experience_not_found") {
@@ -845,26 +732,10 @@ async function preflightExperienceBuy(c: Context<AppBindings>, body: ExperienceB
   }
 }
 
-function purchaseBuyerId(c: Context<AppBindings>, body: ExperienceBuyInput) {
-  const authenticatedOwner = accountOwnerId(c);
-  const paymentPayer = c.get("payment")?.payer;
-  if (!authenticatedOwner && body.buyerId?.startsWith("acct_")) {
-    throw new HTTPException(422, { message: "Account buyer IDs can only come from an authenticated API key." });
-  }
-  const buyerId = authenticatedOwner
-    ?? (paymentPayer && paymentPayer !== "bankr-hosted" ? `wallet:${paymentPayer.toLowerCase()}` : undefined)
-    ?? body.buyerId;
-  if (!buyerId) {
-    throw new HTTPException(422, { message: "Bankr purchases require a stable buyerId so ownership and permanent access can be preserved." });
-  }
-  return buyerId;
-}
-
-function purchaseIdentityStrength(c: Context<AppBindings>) {
-  if (accountOwnerId(c)) return "account" as const;
-  const paymentPayer = c.get("payment")?.payer;
-  if (paymentPayer && paymentPayer !== "bankr-hosted") return "wallet" as const;
-  return "declared" as const;
+function purchaseBuyerId(c: Context<AppBindings>) {
+  const ownerId = c.get("apiKey")?.ownerId;
+  if (!ownerId) throw new HTTPException(403, { message: "Purchases require an account-owned ContextKit API key." });
+  return ownerId;
 }
 
 async function runExperienceWrite<T>(operation: () => Promise<T>) {
@@ -881,7 +752,7 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
       throw new HTTPException(404, { message: "Experience record was not found." });
     }
     if (error instanceof Error && error.message === "experience_forbidden") {
-      throw new HTTPException(403, { message: "You can only publish your own skill draft. Bankr-hosted drafts also require the publishToken returned during compilation." });
+      throw new HTTPException(403, { message: "You can only publish your own skill draft. Legacy drafts also require the private publishToken returned during compilation." });
     }
     if (error instanceof Error && error.message === "skill_required_for_publish") {
       throw new HTTPException(422, { message: "Public listings must contain a compiled ContextKit Verified Skill. Run experience-consider or contextkit_skill_compile first." });
@@ -954,8 +825,6 @@ async function runExperienceWrite<T>(operation: () => Promise<T>) {
 }
 
 function accountOwnerId(c: Context<AppBindings>) {
-  const delegatedOwnerId = c.get("delegatedOwnerId");
-  if (delegatedOwnerId) return delegatedOwnerId;
   const apiKey = c.get("apiKey");
   return apiKey?.ownerId ?? (apiKey ? `api-key:${apiKey.id}` : undefined);
 }
@@ -1018,172 +887,24 @@ function parseSummaryMode(value?: string): ConversationRequestInput["mode"] {
   throw new HTTPException(422, { message: "Invalid mode query parameter." });
 }
 
-async function markHostedPayment(c: Context<AppBindings>, endpoint: keyof typeof endpointPricing, route: string) {
-  if (c.req.header("x-contextkit-x402-hosted") !== "bankr") return;
-
-  const amountUsd = endpointPricing[endpoint];
-  if (endpoint !== "experience-save" && endpoint !== "experience-publish"
-    && c.req.header("X-ContextKit-X402-Amount-Micros") !== String(usdcMicros(amountUsd))) {
-    throw new HTTPException(503, { message: "Hosted payment quote does not match the current price. No payment was accepted." });
-  }
-  const paymentId = c.req.header("x-contextkit-x402-payment-id") ?? createId("hosted_pay");
-  const payment = {
-    route,
-    amountUsd,
-    paymentId,
-    payer: "bankr-hosted"
-  };
-
-  c.set("payment", payment);
-  await new PaymentService(c.env ?? {}).recordPayment({
-    ...payment,
-    requestId: c.get("requestId"),
-    facilitatorResponse: {
-      provider: "bankr-hosted",
-      service: c.req.header("x-contextkit-x402-service") ?? endpoint,
-      source: "x402.bankr.bot"
-    }
-  });
-}
-
-const creditProxyLocks = new Map<string, Promise<void>>();
-
-function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing, mode?: BankrProxyMode) {
+function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing) {
+  const marketplace = endpoint === "skill-compile" || endpoint === "experience-save" ||
+    endpoint === "experience-publish" || endpoint === "experience-buy";
   return async (c: Context<AppBindings>, next: () => Promise<void>) => {
-    const apiKey = c.get("apiKey");
-    if (apiKey) {
-      const ownerId = apiKey.ownerId ?? `api-key:${apiKey.id}`;
-      const amountUsd = endpointPricing[endpoint];
-      const credits = new CreditService(c.env ?? {});
-      if (await credits.canDebit(ownerId, amountUsd)) {
-        return withCreditProxyLock(ownerId, async () => {
-          if (endpoint === "experience-buy") await preflightExperienceBuy(c, await c.req.json<ExperienceBuyInput>());
-          if (!await credits.canDebit(ownerId, amountUsd)) {
-            return x402PaymentRequired(endpoint)(c, next);
-          }
-
-          const requestId = c.get("requestId");
-          // A caller-supplied trace ID must not be used to bind a debit to a purchase.
-          const checkoutRequestId = endpoint === "experience-buy" ? createId("req") : requestId;
-          const route = c.req.path.replace(/^\/api/, "") || `/${endpoint}`;
-          const charge = { ownerId, apiKeyId: apiKey.id, route, amountUsd, requestId: checkoutRequestId };
-          const rawBody = await c.req.text();
-          const requiresSavedDraft = endpoint === "skill-compile" && (await c.req.json<{ autoSave?: boolean }>()).autoSave !== false;
-          await credits.debit(charge);
-
-          let response: Response;
-          let refundNote: string | undefined;
-          try {
-            const result = await callBankrForCreditRequest(c.env ?? {}, {
-              endpoint,
-              mode,
-              rawBody,
-              ownerId,
-              apiKeyId: apiKey.id,
-              requestId: checkoutRequestId
-            });
-
-            let responseBody = result.body;
-            if (result.status < 200 || result.status >= 300) {
-              refundNote = `Bankr x402 returned HTTP ${result.status}.`;
-            } else if (endpoint === "skill-compile") {
-              refundNote = compileRefundNote(result.body, requiresSavedDraft);
-            } else if (endpoint === "experience-buy") {
-              const receipt = bankrCheckoutReceipt(result.body, result.paymentResponse, result.legacyPaymentResponse);
-              if (receipt) {
-                const { purchaseId, txHash } = receipt;
-                if (!txHash) log("info", "Bankr checkout returned no usable settlement receipt", { requestId, checkoutRequestId, purchaseId });
-                const settled = await new SkillSaleSettlementService(c.env ?? {}).observeCheckout(purchaseId, txHash, { buyerId: ownerId, requestId: checkoutRequestId })
-                  .catch(() => { log("warn", "Checkout settlement check unavailable", { requestId, checkoutRequestId, purchaseId }); return false; });
-                const output = JSON.parse(result.body);
-                output.purchase.settlement = settled ? "settled" : "pending";
-                if (!settled) output.purchase.accessPath = "/api/skills/access";
-                responseBody = JSON.stringify(output);
-              }
-            }
-            const headers = new Headers({
-              "Content-Type": result.contentType,
-              "X-ContextKit-Paid-Via": "bankr-x402",
-              "X-ContextKit-Credit-Charged": refundNote ? "0" : amountUsd.toFixed(6)
-            });
-            if (result.paymentResponse) headers.set("Payment-Response", result.paymentResponse);
-            response = new Response(responseBody, { status: result.status, headers });
-          } catch (error) {
-            await credits.refund({
-              ...charge,
-              note: "Bankr x402 forwarding failed before a successful response."
-            });
-            log("error", "Credit-backed Bankr x402 forwarding failed", {
-              requestId,
-              endpoint,
-              mode,
-              error: String(error)
-            });
-            const configurationError = error instanceof Error && [
-              "bankr_x402_payer_not_configured",
-              "hosted_delegation_secret_not_configured"
-            ].includes(error.message);
-            c.header("X-ContextKit-Paid-Via", "bankr-x402");
-            c.header("X-ContextKit-Credit-Charged", "0");
-            return c.json({
-              error: {
-                code: configurationError ? "bankr_proxy_not_configured" : "bankr_proxy_failed",
-                message: configurationError
-                  ? "Credit-backed Bankr x402 forwarding is not configured."
-                  : "Bankr x402 could not complete the paid request; account credits were refunded.",
-                requestId
-              }
-            }, configurationError ? 503 : 502);
-          }
-
-          if (refundNote) await credits.refund({ ...charge, note: refundNote });
-          if (response.ok) {
-            await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, refundNote ? 0 : amountUsd).catch(() =>
-              log("warn", "Paid request usage recording failed", { requestId, route }));
-          }
-          return response;
-        });
-      }
+    const key = c.get("apiKey");
+    if (marketplace && (!key?.ownerId || key.environment !== "live")) {
+      return c.json({ error: { code: "account_required", message: "Use a live ContextKit API key owned by your Marketplace account.", requestId: c.get("requestId") } }, 403);
     }
-
-    return x402PaymentRequired(endpoint)(c, next);
+    if (paymentProvider(c.env ?? {}) !== "native") {
+      return c.json({ error: { code: "payment_provider_unconfigured", message: "ContextKit credit execution is not enabled on this deployment.", requestId: c.get("requestId") } }, 503);
+    }
+    if (nativeDirectRequested(c)) return nativeDirectPaymentRequired(endpoint)(c, next);
+    if (key && c.req.header("X-ContextKit-Payment-Mode") !== "credit" && nativeDirectEnabled(c.env ?? {}) &&
+      !await new CreditService(c.env ?? {}).canDebit(key.ownerId ?? `api-key:${key.id}`, endpointPricing[endpoint])) {
+      return nativeDirectPaymentRequired(endpoint)(c, next);
+    }
+    return nativeCreditPaymentRequired(endpoint)(c, next);
   };
-}
-
-function compileRefundNote(body: string, requiresSavedDraft: boolean) {
-  let result: unknown;
-  try {
-    result = JSON.parse(body);
-  } catch {
-    throw new Error("invalid_bankr_compile_result");
-  }
-  if (!result || typeof result !== "object" || !("shouldSave" in result) || typeof result.shouldSave !== "boolean") {
-    throw new Error("invalid_bankr_compile_result");
-  }
-  if (!result.shouldSave) return "Skill compile did not produce an eligible private draft.";
-  const draft = "experience" in result ? result.experience : undefined;
-  if (!draft || typeof draft !== "object") return "Skill compile returned no private draft.";
-  if (requiresSavedDraft && (!("id" in draft) || typeof draft.id !== "string" || !/^exp_[a-f0-9]{24}$/.test(draft.id)
-    || !("visibility" in draft) || draft.visibility !== "private")) {
-    return "Skill compile did not save a private draft.";
-  }
-  return undefined;
-}
-
-async function withCreditProxyLock<T>(ownerId: string, operation: () => Promise<T>) {
-  const previous = creditProxyLocks.get(ownerId) ?? Promise.resolve();
-  let release = () => {};
-  const current = new Promise<void>((resolve) => { release = resolve; });
-  const tail = previous.then(() => current);
-  creditProxyLocks.set(ownerId, tail);
-  await previous;
-
-  try {
-    return await operation();
-  } finally {
-    release();
-    if (creditProxyLocks.get(ownerId) === tail) creditProxyLocks.delete(ownerId);
-  }
 }
 
 async function complete(
@@ -1195,35 +916,31 @@ async function complete(
 ) {
   const requestId = c.get("requestId");
   const payment = c.get("payment");
-  const creditCharge = c.get("creditCharge");
   const apiKey = c.get("apiKey");
   const ownerId = apiKey?.ownerId ?? (apiKey ? `api-key:${apiKey.id}` : undefined);
-  if (creditCharge) {
-    await new CreditService(c.env ?? {}).debit({
-      ...creditCharge,
-      requestId
-    });
-  }
+  const nativeAmount = await finalizeNativeResult(c, output, 200);
+  if (c.get("nativeAnonymousOperation")) c.set("nativeAnonymousResult", { status: 200, body: output, contentType: "application/json" });
+  const actualAmount = nativeAmount ?? payment?.amountUsd;
 
-  await new AnalyticsService(c.env ?? {}).recordRequest({
+  await completionSideEffect(c, () => new AnalyticsService(c.env ?? {}).recordRequest({
     requestId,
     route,
     latencyMs: Date.now() - c.get("startedAt"),
     inputTokens: estimateTokens(request.messages as ConversationMessage[]),
     outputTokens: estimateTokens(output),
     paymentId,
-    apiKeyId: apiKey?.id ?? c.get("delegatedApiKeyId"),
+    apiKeyId: apiKey?.id,
     ownerId,
-    amountUsd: payment?.amountUsd ?? creditCharge?.amountUsd,
+    amountUsd: actualAmount,
     status: "success"
-  });
+  }));
 
   if (apiKey) {
-    await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, payment?.amountUsd ?? creditCharge?.amountUsd ?? 0);
+    await completionSideEffect(c, () => new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, actualAmount ?? 0));
   }
 
   if (payment) {
-    await dispatchWebhook({
+    await completionSideEffect(c, () => dispatchWebhook({
       url: request.webhookUrl,
       context: { env: c.env ?? {} },
       event: {
@@ -1233,10 +950,10 @@ async function complete(
         requestId,
         data: payment
       }
-    });
+    }));
   }
 
-  await dispatchWebhook({
+  await completionSideEffect(c, () => dispatchWebhook({
     url: request.webhookUrl,
     context: { env: c.env ?? {} },
     event: {
@@ -1246,7 +963,7 @@ async function complete(
       requestId,
       data: { route, paymentId }
     }
-  });
+  }));
 }
 
 async function completeOperation(
@@ -1254,35 +971,38 @@ async function completeOperation(
   route: string,
   input: unknown,
   output: string,
-  paymentId?: string
+  paymentId?: string,
+  responseStatus = 200
 ) {
   const requestId = c.get("requestId");
   const payment = c.get("payment");
-  const creditCharge = c.get("creditCharge");
   const apiKey = c.get("apiKey");
   const ownerId = accountOwnerId(c);
+  const nativeAmount = await finalizeNativeResult(c, output, responseStatus);
+  if (c.get("nativeAnonymousOperation")) c.set("nativeAnonymousResult", { status: responseStatus, body: output, contentType: "application/json" });
+  const actualAmount = nativeAmount ?? payment?.amountUsd;
 
-  if (creditCharge) {
-    await new CreditService(c.env ?? {}).debit({
-      ...creditCharge,
-      requestId
-    });
-  }
 
-  await new AnalyticsService(c.env ?? {}).recordRequest({
+  await completionSideEffect(c, () => new AnalyticsService(c.env ?? {}).recordRequest({
     requestId,
     route,
     latencyMs: Date.now() - c.get("startedAt"),
     inputTokens: estimateTokens(JSON.stringify(input)),
     outputTokens: estimateTokens(output),
     paymentId,
-    apiKeyId: apiKey?.id ?? c.get("delegatedApiKeyId"),
+    apiKeyId: apiKey?.id,
     ownerId,
-    amountUsd: payment?.amountUsd ?? creditCharge?.amountUsd,
+    amountUsd: actualAmount,
     status: "success"
-  });
+  }));
 
   if (apiKey) {
-    await new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, payment?.amountUsd ?? creditCharge?.amountUsd ?? 0);
+    await completionSideEffect(c, () => new ApiKeyService(c.env ?? {}).recordUsage(apiKey.hash, route, actualAmount ?? 0));
   }
+}
+
+async function completionSideEffect(c: Context<AppBindings>, action: () => Promise<unknown>) {
+  if (!c.get("nativeCredit") && !c.get("nativeAnonymousOperation")) return action();
+  try { return await action(); }
+  catch { log("warn", "Completed native operation could not record auxiliary telemetry", { requestId: c.get("requestId") }); }
 }

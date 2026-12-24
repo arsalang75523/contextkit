@@ -87,6 +87,26 @@ test("transient retries reuse the existing payment without paying again", async 
   assert.equal(payments, 1);
 });
 
+test("account credit retries use one generated idempotency key and a later call uses a fresh key", async () => {
+  const ids: Array<string | null> = [];
+  const client = new ContextKit({ apiKey: "test", retries: 1, fetch: async (_url, init) => {
+    ids.push(new Headers(init?.headers).get("Idempotency-Key"));
+    return ids.length === 1 ? new Response("temporary", { status: 503 }) : Response.json({ summary: "done" });
+  } });
+  await client.summarize(request);
+  await client.summarize(request);
+  assert.match(ids[0] ?? "", /^[A-Za-z0-9_-]{16,128}$/);
+  assert.equal(ids[1], ids[0]);
+  assert.notEqual(ids[2], ids[0]);
+});
+
+test("a native x402 challenge never reaches the legacy payment handler", async () => {
+  const client = new ContextKit({ apiKey: "test", fetch: async () => Response.json({ x402Version: 2,
+    extensions: { "contextkit-operation": { info: { token: "fixture" } } } }, { status: 402 }),
+    x402: async () => assert.fail("Native quotes have a resumable payment protocol") });
+  await assert.rejects(client.summarize(request), /NativeX402Client/);
+});
+
 test("without a payment handler a 402 remains a typed API error", async () => {
   let calls = 0;
   const client = new ContextKit({ apiKey: "test", fetch: async () => {

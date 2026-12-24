@@ -30,8 +30,7 @@ test("micro accepts an LLM-generated action-led goal for a short task", async ()
     const service = new ContextService({
       requestId: "req_micro_smoke",
       env: {
-        BANKR_LLM_KEY: "bk_test_server_only",
-        BANKR_LLM_BASE_URL: "https://llm.test/v1"
+        VIRTUALS_API_KEY: "bk_test_server_only"
       }
     });
     const result = await service.summarize({
@@ -63,7 +62,7 @@ test("micro retains a single short user's explicit schedule and budget when mode
   }));
   const service = new ContextService({
     requestId: "req_micro_short_budget",
-    env: { BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" }
+    env: { VIRTUALS_API_KEY: "fixture" }
   });
   const result = await service.summarize({
     mode: "micro",
@@ -84,7 +83,7 @@ test("micro does not turn a question about a date or an amount into a fact", asy
   }));
   const service = new ContextService({
     requestId: "req_micro_source_questions",
-    env: { BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" }
+    env: { VIRTUALS_API_KEY: "fixture" }
   });
   const result = await service.summarize({
     mode: "micro",

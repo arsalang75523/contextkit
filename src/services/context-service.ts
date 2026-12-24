@@ -1,4 +1,4 @@
-import { BankrLlmClient } from "@/lib/bankr-llm";
+import { LlmClient } from "@/lib/llm-client";
 import { dispatchWebhook } from "@/webhooks/dispatcher";
 import { createId } from "@/utils/id";
 import { estimateReduction, estimateTokens } from "@/utils/tokens";
@@ -26,7 +26,7 @@ export class ContextService {
   async summarize(request: ConversationRequest): Promise<SummarizeResponse> {
     const startedAt = Date.now();
     const mode = summarizeMode(request.mode);
-    const llm = new BankrLlmClient({ env: this.serviceContext.env ?? {} });
+    const llm = new LlmClient({ env: this.serviceContext.env ?? {} });
     let output = await llm.generateJson("summarize", request.messages, mode);
     output = await repairMissingSummaryGoal(llm, output, request.messages);
     const inputTokens = estimateTokens(request.messages);
@@ -330,7 +330,7 @@ export class ContextService {
   }
 
   private async generate(endpoint: ContextEndpoint, request: ConversationRequest) {
-    return new BankrLlmClient({ env: this.serviceContext.env ?? {} }).generateJson(endpoint, request.messages);
+    return new LlmClient({ env: this.serviceContext.env ?? {} }).generateJson(endpoint, request.messages);
   }
 
 }
@@ -384,7 +384,7 @@ function llmGeneratedGoal(output: Record<string, unknown>) {
 }
 
 async function repairMissingSummaryGoal(
-  llm: BankrLlmClient,
+  llm: LlmClient,
   output: Record<string, unknown>,
   messages: ConversationRequest["messages"]
 ) {

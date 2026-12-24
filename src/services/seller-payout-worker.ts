@@ -1,10 +1,9 @@
 import { and, like, sql } from "drizzle-orm";
 import { db, hasDatabaseUrl } from "@/db/client";
 import { kvStore } from "@/db/schema";
-import { assertTreasuryIdentity, automaticClaimsEnabled, payoutConfig, payoutTreasury, payoutUsdc, transferPayout, validReceiver } from "@/lib/bankr-payout";
-import { fundedPayoutCheckpoint, inspectPayoutReceipt, normalizeTxHash } from "@/lib/base-usdc";
+import { payoutTreasury, payoutUsdc, validReceiver } from "@/lib/legacy-payout-proof";
+import { inspectPayoutReceipt, normalizeTxHash } from "@/lib/base-usdc";
 import { log } from "@/lib/logger";
-import { positiveUsdcMicros } from "@/lib/pricing";
 import { AppKV, type LockedKV } from "@/storage/app-kv";
 import { payoutKey, payoutLock, savePayout, workPrefix } from "./payout-ledger";
 import type { SellerPayoutRecord as Payout } from "./seller-payout-service";
@@ -60,11 +59,11 @@ export async function reconcilePayout(id: string, txHash: string) {
 }
 
 export async function processPayout(id: string) {
-  if (!automaticClaimsEnabled() || !hasDatabaseUrl()) return;
+  if (!hasDatabaseUrl()) return;
   const p = await kv.get<Payout>(payoutKey(id));
   if (!p?.automatic || p.status !== "approved") return;
   if (p.automatic.phase === "sending") {
-    // The process may have crashed after Bankr accepted the transfer but before persisting its hash.
+    // The process may have crashed after the previous dispatcher accepted the transfer but before persisting its hash.
     if (Date.parse(p.automatic.dispatchedAt!) + 120_000 <= Date.now()) {
       await change(id, async (s, v) => {
         if (v.automatic!.phase === "sending") await review(s, v, "Submission outcome unknown. Do not send again.");
@@ -83,64 +82,18 @@ export async function processPayout(id: string) {
     });
     return;
   }
-  if (p.automatic.phase !== "queued") return;
-  let config: ReturnType<typeof payoutConfig>, block: string;
-  try {
-    config = payoutConfig();
-    await assertTreasuryIdentity(config.key);
-    block = await fundedPayoutCheckpoint(rpc(), payoutTreasury, payoutUsdc, p.amountUnits);
-  } catch (e) {
-    await change(id, async (s, v) => {
-      if (v.automatic!.phase === "queued") await s.set(workPrefix + id, { due: later(300_000).toISOString() });
+  if (p.automatic.phase === "queued") {
+    // Never submit a historical queued claim. Only an operator can release
+    // the reservation after confirming it was never dispatched.
+    await change(id, async (store, current) => {
+      if (current.automatic!.phase === "queued") await store.delete(workPrefix + id);
     });
-    log("warn", "Payout preflight blocked", { payoutId: id, reason:
-      e instanceof Error && ["payout_wrong_treasury", "payout_treasury_unfunded"].includes(e.message) ? e.message : "configuration_or_network" });
-    return;
   }
-  const dispatch = await change(id, async (s, v) => {
-    if (v.automatic!.phase !== "queued" || v.status !== "approved" || !automaticClaimsEnabled()) return;
-    const units = positiveUsdcMicros(v.amountUsd);
-    const wallet = await s.get<{address: string}>(`seller-payout-wallet:${v.ownerId}`);
-    const now = new Date().toISOString();
-    if (!validReceiver(v.destination) || wallet?.address.toLowerCase() !== v.destination.toLowerCase()
-      || units === null || String(units) !== v.amountUnits || units > config.maxUnits) {
-      await savePayout(s, { ...v, status: "rejected", rejectedAt: now, updatedAt: now, automatic: { phase: "complete" },
-        note: "Wallet or limit changed before submission; reservation released." }, "payout.not_dispatched");
-      return;
-    }
-    const day = now.slice(0, 10), dailyKey = "seller-payout-dispatch-units:" + day;
-    const spent = (await s.get<number>(dailyKey)) ?? 0;
-    if (!Number.isSafeInteger(spent) || spent < 0 || spent + units > config.dailyUnits) {
-      await s.set(workPrefix + id, { due: new Date(Date.parse(day + "T00:00:00Z") + 86_400_000).toISOString() });
-      return;
-    }
-    await s.set(dailyKey, spent + units);
-    return savePayout(s, { ...v, updatedAt: now, automatic: { phase: "sending", dispatchedAt: now, afterBlock: block } },
-      "payout.dispatch_authorized", later(120_000));
-  });
-  if (!dispatch) return;
-  let hash: string;
-  try { hash = await transferPayout(config.key, dispatch.destination, dispatch.amountUnits); }
-  catch {
-    await change(id, async (s, v) => {
-      if (v.automatic!.phase === "sending") await review(s, v, "Bankr did not confirm submission. Do not send again.");
-    });
-    log("warn", "Payout requires Bankr history reconciliation", { payoutId: id });
-    return;
-  }
-  await change(id, async (s, v) => {
-    if (v.status !== "approved" || v.txHash || !["review", "sending"].includes(v.automatic!.phase)) return;
-    const assigned = await s.get(transferKey(hash));
-    if (assigned !== null && assigned !== id) { await review(s, v, "Transaction already assigned; reconciliation required."); return; }
-    await s.set(transferKey(hash), id);
-    await savePayout(s, { ...v, txHash: hash, updatedAt: new Date().toISOString(),
-      automatic: { ...v.automatic, phase: "confirming" } }, "payout.submitted", new Date());
-  });
 }
 
 let started = false;
 export function startSellerPayoutWorker() {
-  if (started || !automaticClaimsEnabled()) return;
+  if (started || process.env.CONTEXTKIT_SETTLEMENT_WORKER_ENABLED !== "true") return;
   started = true;
   const tick = async () => {
     try {

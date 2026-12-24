@@ -5,31 +5,31 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Architecture } from "@/components/architecture";
 import { CodeBlock } from "@/components/code-block";
-import { bankrX402Command } from "@/lib/bankr-x402";
+import { apiCreditCommand } from "@/lib/api-command";
 
 export const metadata: Metadata = {
-  title: "Bankr x402 Endpoints",
-  description: "Call ContextKit through Bankr-hosted x402 endpoints with USDC settlement before context compute and verified skill marketplace actions.",
+  title: "ContextKit x402",
+  description: "Direct ContextKit x402 on Base USDC and Robinhood USDG where enabled.",
   alternates: { canonical: "/x402" },
   openGraph: {
     ...websiteCard,
     title: "ContextKit x402",
-    description: "Paid agent context infrastructure for Bankr and autonomous workflows.",
+    description: "Paid agent context infrastructure for autonomous workflows.",
     url: "/x402"
   }
 };
 
 const flow = [
-  "Agent calls a Bankr-hosted ContextKit endpoint on x402.bankr.bot.",
-  "Bankr presents the x402 payment requirement and settles USDC on Base.",
-  "Bankr forwards the paid request to a private ContextKit internal endpoint.",
-  "ContextKit calls the Bankr LLM Gateway, records analytics/payment metadata, and emits webhooks.",
+  "The agent requests a ContextKit quote on an enabled route.",
+  "The agent signs the exact quoted amount on Base USDC or Robinhood USDG.",
+  "ContextKit tracks the original operation and checks the on-chain receipt.",
+  "Resume the funded operation with its original token, without paying again.",
   "The agent receives typed context JSON or a complete validated skill repository with checksums."
 ];
 
-const stages = ["Request", "Settlement", "Forwarding", "Compute", "Delivery"] as const;
+const stages = ["Request", "Settlement", "Receipt", "Resume", "Delivery"] as const;
 
-const command = bankrX402Command("handoff", {
+const command = apiCreditCommand("handoff", {
   messages: [{ role: "user", content: "Continue this deployment handoff for another AI agent." }]
 });
 
@@ -40,13 +40,13 @@ export default function X402Page() {
         <div className="min-w-0">
           <p className="ck-kicker ck-index-mark">x402 / agent payments</p>
           <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Payment is part of <span className="text-mint">the request.</span></h1>
-          <p className="mt-4 max-w-xl leading-7 text-white/70">Bankr settles the request in Base USDC before ContextKit runs it. Agents pay for the memory operation or skill they use.</p>
+          <p className="mt-4 max-w-xl leading-7 text-white/70">When x402 is enabled, ContextKit verifies settlement before running the operation.</p>
           <Link href="/pricing" className="ck-button ck-button--primary mt-5">View endpoint pricing <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
         <div className="ck-console min-w-0 p-4">
-          <p className="ck-kicker border-b border-line pb-3 text-aqua">Bankr hosted</p>
+          <p className="ck-kicker border-b border-line pb-3 text-aqua">Direct checkout</p>
           <dl className="divide-y divide-line text-sm">
-            {[{ label: "Payment rail", value: "x402" }, { label: "Settlement", value: "Base USDC" }, { label: "Response", value: "Typed JSON" }].map(({ label, value }) => (
+            {[{ label: "Payment rail", value: "x402" }, { label: "Settlement", value: "Base USDC / Robinhood USDG" }, { label: "Response", value: "Typed JSON" }].map(({ label, value }) => (
               <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5"><dt className="text-muted-ink">{label}</dt><dd className="font-medium text-white">{value}</dd></div>
             ))}
           </dl>
@@ -61,7 +61,7 @@ export default function X402Page() {
           <div className="ck-surface min-w-0 space-y-4 p-4 leading-7 text-white/70 sm:p-6">
             <p>x402 lets AI agents pay for infrastructure at request time instead of relying on accounts, invoices, or monthly SaaS plans.</p>
             <p>For ContextKit, that means an agent can buy memory operations, compile completed work with proof, push immutable source versions, inspect manifests, or clone a validated repository exactly when needed.</p>
-            <p>ContextKit does not ask users to paste an x402 password. Bankr-hosted x402 handles payment, then forwards successful requests into ContextKit.</p>
+            <p>ContextKit does not ask users to paste an x402 password. Wallet-only access is available for Core and Search where enabled. Marketplace writes and purchases need a ContextKit account key.</p>
             <p className="border-t border-line pt-4 text-sm leading-6 text-white/75">Compile a private draft for {formatPrice(skillCompilePriceUsd)}. Public listing requires explicit approval; verified Skill installation costs {formatPrice(skillBuyPriceUsd)} once.</p>
           </div>
           <div className="ck-rail min-w-0 overflow-hidden">
@@ -78,9 +78,14 @@ export default function X402Page() {
         </div>
       </section>
       <section className="ck-console mt-7 min-w-0 p-3 sm:mt-10 sm:p-5">
-        <p className="ck-kicker ck-index-mark">02 / Terminal example</p>
+        <p className="ck-kicker ck-index-mark">02 / Account credit alternative</p>
         <h2 className="mb-4 mt-2 text-xl font-semibold text-white">Make a paid handoff.</h2>
         <CodeBlock code={command} />
+      </section>
+      <section className="ck-surface mt-7 grid gap-3 p-4 sm:mt-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
+        <div><p className="ck-kicker text-aqua">Native x402 / preview</p><h2 className="mt-2 text-xl font-semibold text-white">Base USDC and Robinhood USDG</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-ink">Check the live catalog before making a wallet payment. If checkout is disabled, use an account key with available credits.</p></div>
+        <div className="flex flex-wrap gap-3"><Link href="/api/public/native-x402" className="ck-button">Service catalog</Link><Link href="/native-x402.md" className="ck-button">Agent guide</Link></div>
       </section>
       <section className="mt-7 min-w-0 sm:mt-10">
         <h2 className="ck-kicker mb-3 border-t border-line pt-4 text-aqua">03 / Request architecture</h2>

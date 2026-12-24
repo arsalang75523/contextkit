@@ -12,7 +12,7 @@ test("MCP reports known failures without provider text, unverified refunds or au
   const privateText = "private-fixture-do-not-echo";
   for (const [status, code, reason] of [
     [502, "llm_invalid_response", "model_refused"], [504, "llm_timeout", "inference_deadline"],
-    [503, "llm_credits_unavailable", undefined], [502, "bankr_proxy_failed", undefined]
+    [503, "llm_credits_unavailable", undefined], [503, "llm_gateway_unavailable", undefined]
   ] as const) {
     const failure = mcpUpstreamFailure(requestId, new Response(null, { status }),
       { error: { code, reason, requestId: privateText, message: privateText, details: [privateText] } });

@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { app } from "@/app-api";
+import { Hono } from "hono";
+import { errorHandler } from "@/middleware/error-handler";
 import type { AppBindings } from "@/types/bindings";
-import { BankrLlmClient, BankrLlmGatewayError } from "./bankr-llm";
+import { LlmClient, LlmGatewayError } from "./llm-client";
 import { ExperienceService } from "@/services/experience-service";
 
 const messages = [{ role: "user", content: "The launch is Monday. Keep the budget under $500." }] as const;
-const fixture = { BANKR_LLM_KEY: "fixture", BANKR_LLM_BASE_URL: "https://llm.test/v1" };
+const fixture = { VIRTUALS_API_KEY: "fixture" };
 
 function reply(content: string) {
   return Response.json({ choices: [{ message: { content } }] });
@@ -20,13 +21,13 @@ function testKv() {
   } as unknown as KVNamespace;
 }
 
-test("Bankr inference always sends an output cap, including short goal repair", async (t) => {
+test("Provider inference always sends an output cap, including short goal repair", async (t) => {
   const maxTokens: number[] = [];
   t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
     maxTokens.push(JSON.parse(String(init?.body)).max_tokens);
     return reply('{"goal":"Launch on Monday"}');
   });
-  const client = new BankrLlmClient({ env: fixture });
+  const client = new LlmClient({ env: fixture });
   await client.generateJson("summarize", [...messages], "micro");
   await client.generateJson("summarize", [...messages], "debug");
   await client.generateJson("handoff", [...messages]);
@@ -35,13 +36,27 @@ test("Bankr inference always sends an output cap, including short goal repair", 
   assert.deepEqual(maxTokens, [2_048, 3_072, 2_048, 128, 1_200]);
 });
 
+test("the explicitly selected alternative receives only its own key and model", async (t) => {
+  const fetcher = t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+    assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer openrouter-fixture");
+    assert.equal(init?.redirect, "error");
+    assert.equal(JSON.parse(String(init?.body)).model, "fixture/model");
+    return reply('{"goal":"Launch on Monday"}');
+  });
+  const client = new LlmClient({ env: { ...fixture, CONTEXTKIT_COMPUTE_PROVIDER: "openrouter",
+    OPENROUTER_LLM_MODEL: "fixture/model", OPENROUTER_API_KEY: "openrouter-fixture" } });
+  assert.deepEqual(await client.generateSummaryGoal([...messages]), { goal: "Launch on Monday" });
+  assert.equal(fetcher.mock.callCount(), 1);
+});
+
 test("malformed JSON still retries with the same bounded output", async (t) => {
   const bodies: Array<{ max_tokens: number; messages: Array<{ content: string }> }> = [];
   t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
     return reply(bodies.length === 1 ? "not JSON" : '{"goal":"Launch on Monday"}');
   });
-  const client = new BankrLlmClient({ env: fixture });
+  const client = new LlmClient({ env: fixture });
   assert.deepEqual(await client.generateSummaryGoal([...messages]), { goal: "Launch on Monday" });
   assert.equal(bodies.length, 2);
   assert.equal(bodies[1].max_tokens, 128);
@@ -55,15 +70,10 @@ test("an upstream 402 is a safe 503, not another x402 payment challenge or retry
     }, { status: 402 })
   );
   const logs = t.mock.method(console, "error", () => {});
-  const internal = "llm-fixture-only-internal-token";
-  const env = {
-    ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: internal
-  } satisfies AppBindings["Bindings"];
-  const response = await app.request("/api/internal/summarize", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${internal}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "micro", messages })
-  }, env);
+  const env = { ...fixture, CONTEXTKIT_KV: testKv() };
+  const app = new Hono<AppBindings>().onError(errorHandler);
+  app.post("/summarize", async c => c.json(await new LlmClient({ env: c.env }).generateSummaryGoal([...messages])));
+  const response = await app.request("/summarize", { method: "POST" }, env);
   assert.equal(response.status, 503);
   const raw = await response.text();
   assert.equal(JSON.parse(raw).error.code, "llm_credits_unavailable");
@@ -80,14 +90,14 @@ test("skill compilation does not try a different model after a credit refusal", 
   const fetcher = t.mock.method(globalThis, "fetch", async () =>
     Response.json({ error: { type: "daily_budget_exceeded" } }, { status: 402 })
   );
-  const service = new ExperienceService({ ...fixture, BANKR_LLM_MODEL: "primary", BANKR_SKILL_LLM_MODEL: "compiler" });
+  const service = new ExperienceService({ ...fixture, VIRTUALS_LLM_MODEL: "primary", VIRTUALS_SKILL_LLM_MODEL: "compiler" });
   await assert.rejects(() => service.consider({
     messages: [...messages],
     minConfidence: 0.72,
     autoSave: false,
     priceUsd: 0.99
   }, { ownerId: "test-owner" }), (error: unknown) =>
-    error instanceof BankrLlmGatewayError && error.upstreamStatus === 402 && error.upstreamType === "daily_budget_exceeded");
+    error instanceof LlmGatewayError && error.upstreamStatus === 402 && error.upstreamType === "daily_budget_exceeded");
   assert.equal(fetcher.mock.callCount(), 1);
 });
 
@@ -96,17 +106,17 @@ test("a trailing model comma can be discarded without rewriting any quoted evide
   const valid = JSON.stringify({ evidence, checks: [evidence] });
   const withCommas = valid.slice(0, -2) + ",],}";
   const fetcher = t.mock.method(globalThis, "fetch", async () => reply("```json\n" + withCommas + "\n```"));
-  assert.deepEqual(await new BankrLlmClient({ env: fixture }).generateSummaryGoal([...messages]), {
+  assert.deepEqual(await new LlmClient({ env: fixture }).generateSummaryGoal([...messages]), {
     evidence, checks: [evidence]
   });
   assert.equal(fetcher.mock.callCount(), 1);
 });
 
-test("unusable Bankr outputs fail closed without leaking raw JSON into logs or errors", async (t) => {
+test("unusable Provider outputs fail closed without leaking raw JSON into logs or errors", async (t) => {
   let next: () => Response;
   t.mock.method(globalThis, "fetch", async () => next());
   const logs = t.mock.method(console, "warn", () => {});
-  const client = new BankrLlmClient({ env: fixture });
+  const client = new LlmClient({ env: fixture });
   const sentinel = "private-fixture-not-for-logs";
   const cases: Array<[string, () => Response]> = [
     ["invalid_gateway_json", () => new Response(sentinel)],
@@ -134,7 +144,7 @@ test("the compiler repairs a malformed answer once even when both models are the
     return reply(calls.length === 1 ? '{"save":true,"e":{"reason":"partial-only"}' :
       '{"save":false,"confidence":0.1,"reason":"No completed work."}');
   });
-  const service = new ExperienceService({ ...fixture, BANKR_LLM_MODEL: "one", BANKR_SKILL_LLM_MODEL: "one" });
+  const service = new ExperienceService({ ...fixture, VIRTUALS_LLM_MODEL: "one", VIRTUALS_SKILL_LLM_MODEL: "one" });
   const result = await service.consider({ messages: [...messages], minConfidence: 0.72, autoSave: true, priceUsd: 0.99 }, { ownerId: "fixture" });
   assert.equal(result.shouldSave, false);
   assert.deepEqual(calls.map(x => [x.model, x.max_tokens]), [["one", 1200], ["one", 1200]]);
@@ -153,19 +163,13 @@ test("compile with the same model keeps the whole budget and reports the termina
     timer.abort();
     throw new Error("cancelled");
   });
-  const token = "compile-timeout-internal-fixture";
-  const env = { ...fixture, CONTEXTKIT_KV: testKv(), CONTEXTKIT_INTERNAL_TOKEN: token, BANKR_LLM_MODEL: "one", BANKR_SKILL_LLM_MODEL: "one" };
-  const input = { messages: [...messages, { role: "assistant", content: "No actions taken." }] };
-  const missingModel = await app.request("/api/internal/experience/consider", {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(input)
-  }, env);
-  assert.equal(missingModel.status, 400);
-  assert.equal(fetcher.mock.callCount(), 0);
-  const result = await app.request("/api/internal/experience/consider", {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, llmModel: "Fixture Model" })
-  }, env);
+  const env = { ...fixture, CONTEXTKIT_KV: testKv(), VIRTUALS_LLM_MODEL: "one", VIRTUALS_SKILL_LLM_MODEL: "one" };
+  const app = new Hono<AppBindings>().onError(errorHandler);
+  app.post("/compile", async c => c.json(await new ExperienceService(c.env).consider({
+    messages: [...messages, { role: "assistant", content: "No actions taken." }], minConfidence: 0.72,
+    autoSave: false, priceUsd: 0.99
+  }, { ownerId: "fixture" })));
+  const result = await app.request("/compile", { method: "POST" }, env);
   assert.equal(result.status, 504);
   assert.equal((await result.json() as { error: { code: string } }).error.code, "llm_timeout");
   assert.equal(fetcher.mock.callCount(), 1);
@@ -193,7 +197,7 @@ test("a late answer from a preempted primary cannot become a draft or shape the 
     assert.equal(init?.signal?.aborted, false);
     return reply('{"save":false,"confidence":0}');
   });
-  const result = await new BankrLlmClient({ env: fixture }).generateJsonFromPrompt("skill-compile", messages, {
+  const result = await new LlmClient({ env: fixture }).generateJsonFromPrompt("skill-compile", messages, {
     model: "primary", fallbackModel: "fallback", timeoutMs: 25_000, firstAttemptTimeoutMs: 13_000
   });
   assert.deepEqual(result, { save: false, confidence: 0 });
@@ -209,7 +213,7 @@ test("a refusal or an insufficient retry window does not spend another inference
   const fetcher = t.mock.method(globalThis, "fetch", async () => refused ? Response.json({
     choices: [{ finish_reason: "content_filter", message: { content: null } }]
   }) : reply("invalid"));
-  const client = new BankrLlmClient({ env: fixture });
+  const client = new LlmClient({ env: fixture });
   await assert.rejects(() => client.generateJsonFromPrompt("skill-compile", messages, { fallbackModel: "other" }),
     (e: unknown) => e instanceof Error && "reason" in e && e.reason === "model_refused");
   refused = false;

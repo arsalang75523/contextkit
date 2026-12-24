@@ -7,5 +7,5 @@ export const requestContext: MiddlewareHandler<AppBindings> = async (c, next) =>
   c.set("requestId", requestId);
   c.set("startedAt", Date.now());
   await next();
-  c.header("x-request-id", requestId);
+  c.header("x-request-id", c.get("requestId"));
 };

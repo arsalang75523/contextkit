@@ -226,7 +226,8 @@ export const payoutWalletVerifySchema = z.object({
 export const payoutRequestSchema = z.object({
   amountUsd: z.number().min(usdcQuantum).multipleOf(usdcQuantum).max(1_000_000).optional(),
   expectedDestination: payoutWalletChallengeSchema.shape.address.optional(),
-  claimId: z.string().uuid().optional()
+  claimId: z.string().uuid().optional(),
+  chain: z.enum(["base", "robinhood"]).optional()
 });
 
 export const payoutAdminActionSchema = z.object({

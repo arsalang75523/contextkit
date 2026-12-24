@@ -18,7 +18,7 @@ const telegramHref = "https://t.me/Arsalang75";
 
 const contacts = [
   { index: "01", label: "Founder signal", value: "@chefmfer", href: "https://x.com/chefmfer", description: "Build notes, sharp takes, and direct project conversation.", icon: Fingerprint, tone: "aqua" },
-  { index: "02", label: "Onchain frequency", value: "arsalang.eth", href: "https://farcaster.xyz/arsalang.eth", description: "Bankr, Base, and autonomous-agent ecosystem threads.", icon: BadgeCheck, tone: "amber" },
+  { index: "02", label: "Onchain frequency", value: "arsalang.eth", href: "https://farcaster.xyz/arsalang.eth", description: "Base and autonomous-agent ecosystem threads.", icon: BadgeCheck, tone: "amber" },
   { index: "03", label: "Fast lane", value: "@Arsalang75", href: telegramHref, description: "Direct integration questions and urgent collaboration.", icon: MessageCircle, tone: "coral" }
 ] as const;
 
@@ -38,7 +38,7 @@ export default function ContactDevPage() {
               <a href={telegramHref} target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-mint/30 bg-mint/[0.09] px-3 py-2 text-center text-sm text-mint transition hover:border-mint hover:bg-mint/15 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-mint sm:mt-7 sm:w-auto sm:px-4">
                 <Send className="h-4 w-4 shrink-0" /> Fastest response: Telegram
               </a>
-              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-ink sm:mt-8 sm:gap-x-6 sm:gap-y-3 sm:tracking-[0.17em]"><span>Independent builder</span><span className="text-mint">ContextKit founder</span><span>Bankr native</span></div>
+              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-ink sm:mt-8 sm:gap-x-6 sm:gap-y-3 sm:tracking-[0.17em]"><span>Independent builder</span><span className="text-mint">ContextKit founder</span></div>
             </div>
             <div className="contact-monogram relative flex min-w-0 flex-col justify-between gap-6 overflow-hidden border-t border-white/10 p-5 [container-type:inline-size] sm:min-h-[360px] sm:p-7 lg:border-l lg:border-t-0 lg:p-10">
               <div aria-hidden="true" className="contact-rings pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
@@ -54,7 +54,7 @@ export default function ContactDevPage() {
           <div className="min-w-0 lg:pt-5">
             <p className="ck-index-mark font-mono text-[10px] uppercase tracking-[0.18em]">Choose a channel</p>
             <h2 className="mt-3 max-w-sm text-balance text-3xl font-semibold leading-[1.02] tracking-[-0.045em] text-white sm:mt-4 md:text-4xl">Bring a difficult workflow. Leave with a sharper system.</h2>
-            <p className="mt-4 max-w-sm leading-7 text-muted-ink sm:mt-5">SDK integrations, Bankr-hosted x402, API credit flows, MCP connections, or a strange agent problem worth solving.</p>
+            <p className="mt-4 max-w-sm leading-7 text-muted-ink sm:mt-5">SDK integrations, direct x402, API credit flows, MCP connections, or a strange agent problem worth solving.</p>
           </div>
           <div className="min-w-0 divide-y divide-line border-y border-line">
             {contacts.map((contact) => {

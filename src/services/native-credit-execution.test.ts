@@ -1,0 +1,151 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
+import { db } from "@/db/client";
+import { kvStore } from "@/db/schema";
+import { app } from "@/app-api";
+import { AppKV } from "@/storage/app-kv";
+import { ApiKeyService } from "@/services/api-key-service";
+import { CreditService } from "@/services/credit-service";
+import { ExperienceService, type ExperienceRecord } from "@/services/experience-service";
+import { SellerPayoutService } from "@/services/seller-payout-service";
+import { renderSkillMarkdown, validateSkill, type VerifiedSkillDraft } from "@/services/skill-validation";
+import { createId } from "@/utils/id";
+import type { SkillSaleRecord } from "@/services/skill-sale-settlement";
+import { nativeX402Chains } from "@/lib/native-x402";
+
+const dbUrl = process.env.NATIVE_PAYMENT_TEST_DATABASE_URL;
+const config = { CONTEXTKIT_PAYMENT_PROVIDER: "native", CONTEXTKIT_COMPUTE_PROVIDER: "virtuals", VIRTUALS_API_KEY: "test-only", CONTEXTKIT_NATIVE_PAYOUTS_ENABLED: "true",
+  CONTEXTKIT_NATIVE_BASE_PAYOUT_FROM: `0x${"a1".repeat(20)}`, CONTEXTKIT_NATIVE_ROBINHOOD_PAYOUT_FROM: `0x${"b2".repeat(20)}`,
+  CREDIT_BASE_RPC_URL: "https://base.fixture/", CONTEXTKIT_ROBINHOOD_RPC_URL: "https://robinhood.fixture/" };
+
+function skillFixture(name: string): VerifiedSkillDraft {
+  const draft: Omit<VerifiedSkillDraft, "skillMarkdown"> = {
+    name, description: "Diagnose an API gateway failure and verify a repaired public response contract.", version: "1.0.0", license: "Apache-2.0",
+    ecosystem: "software-development", compatibility: ["codex", "claude-code"], trigger: "Use when a gateway response fails but the origin is reachable.",
+    prerequisites: ["A test origin and gateway", "A sanitized request"], inputs: ["Origin URL", "Gateway URL"], outputs: ["Verified recovery recipe"],
+    steps: ["Call the authenticated origin and capture its response status and keys.", "Compare the gateway status and response with the origin.", "Apply the scoped fix and compare both successful response contracts."],
+    verification: ["Both routes return HTTP 200 with the expected keys."], failureHandling: ["Stop and repair origin authentication if it returns HTTP 401."],
+    doNotUseWhen: ["The payload contains credentials."], rollback: ["Remove the temporary test configuration."], tags: ["api", "gateway", "testing"],
+    testCases: [
+      { name: "origin baseline", input: "Authenticated origin with sanitized request.", expectedOutcome: "Origin returns HTTP 200 with expected keys.",
+        successCriteria: ["Origin returns HTTP 200"], testMethod: "Called origin and captured response status.", observedOutcome: "Origin returned HTTP 200 with expected keys.",
+        evidenceType: "http-response", evidenceExcerpt: "Origin returned HTTP 200 with expected keys.", evidenceVerified: true, sourceMessageIndex: 0, passed: true },
+      { name: "gateway recovery", input: "Paid gateway with the same sanitized request.", expectedOutcome: "Gateway returns HTTP 200 after the fix.",
+        successCriteria: ["Gateway returns HTTP 200"], testMethod: "Called the repaired gateway and recorded HTTP status.", observedOutcome: "Gateway returned HTTP 200 after recovery.",
+        evidenceType: "http-response", evidenceExcerpt: "Gateway returned HTTP 200 after recovery.", evidenceVerified: true, sourceMessageIndex: 1, passed: true },
+      { name: "contract comparison", input: "Successful origin and gateway response fields.", expectedOutcome: "Required response keys are unchanged.",
+        successCriteria: ["Contract check passes"], testMethod: "Ran the automated response contract comparison.", observedOutcome: "Response contract comparison passed with zero missing fields.",
+        evidenceType: "test-log", evidenceExcerpt: "Contract comparison passed with zero missing fields.", evidenceVerified: true, sourceMessageIndex: 2, passed: true }
+    ], evidence: { userRequest: "Repair the paid gateway without removing response fields.", agentMethod: "Compared the origin and gateway before applying a scoped fix.",
+      outcome: "Both endpoints returned HTTP 200 and contract comparison passed.", reusableLesson: "Separate origin behavior from gateway failures before changing routing." }
+  };
+  return { ...draft, skillMarkdown: renderSkillMarkdown(draft) };
+}
+
+test("native API credits, compile refunds, and purchase + seller obligation are atomic and never contact Bankr", { skip: !dbUrl }, async t => {
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));
+  const old = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = dbUrl;
+  t.after(() => { if (old === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = old; });
+  const owner = `acct_${randomUUID()}`, seller = `acct_${randomUUID()}`, other = `acct_${randomUUID()}`;
+  const kv = new AppKV();
+  await db().insert(kvStore).values([owner, seller, other].map(id => ({ key: `account:${id}`, value: { id, name: "Fixture" } })));
+  const keyService = new ApiKeyService();
+  const key = (await keyService.create({ name: "Native buyer", environment: "live", scopes: ["context:write"] }, owner)).key;
+  const otherKey = (await keyService.create({ name: "Other buyer", environment: "live", scopes: ["context:write"] }, other)).key;
+  const credits = new CreditService();
+  await credits.grant({ ownerId: owner, amountUsd: 2 });
+  await credits.grant({ ownerId: other, amountUsd: 0.5 });
+  const post = (path: string, body: unknown, idem = randomUUID(), auth = key) => app.request(path, { method: "POST", headers: {
+    "Content-Type": "application/json", Authorization: `Bearer ${auth}`, "Idempotency-Key": idem }, body: JSON.stringify(body) }, config);
+
+  const inference = t.mock.method(globalThis, "fetch", async (url: unknown) => {
+    assert.equal(String(url), "https://compute.virtuals.io/v1/chat/completions");
+    return Response.json({ choices: [{ message: { content: '{"save":false,"confidence":0.1,"reason":"No completed work"}' } }] });
+  });
+  const retiredConfig = { ...config, CONTEXTKIT_PAYMENT_PROVIDER: "bankr", BANKR_LLM_KEY: "stale-key-must-not-be-used" };
+  const oldProvider = await app.request("/api/summarize", { method: "POST", headers: {
+    Authorization: `Bearer ${key}`, "Content-Type": "application/json"
+  }, body: JSON.stringify({ messages: [{ role: "user", content: "Fixture" }] }) }, retiredConfig);
+  assert.equal(oldProvider.status, 503);
+  assert.equal(oldProvider.headers.get("Payment-Required"), null);
+  assert.equal(await credits.balance(owner), 2);
+  assert.equal(inference.mock.callCount(), 0);
+  const compileId = randomUUID(), compileBody = { llmModel: "Fixture", messages: [{ role: "user", content: "Plan the task" }, { role: "assistant", content: "No work executed" }] };
+  const compile = await post("/api/skills/compile", compileBody, compileId);
+  assert.equal(compile.status, 200, await compile.clone().text());
+  assert.equal(compile.headers.get("X-ContextKit-Credit-Charged"), "0.000000");
+  assert.equal(await credits.balance(owner), 2);
+  const replay = await post("/api/skills/compile", compileBody, compileId);
+  assert.equal(replay.status, 200);
+  assert.deepEqual(await replay.json(), await compile.json());
+  assert.equal(inference.mock.callCount(), 1);
+  const searchId = randomUUID();
+  const searched = await post("/api/skills/search", { query: "gateway" }, searchId);
+  assert.equal(searched.status, 200, await searched.clone().text());
+  assert.equal(searched.headers.get("X-ContextKit-Credit-Charged"), "0.050000");
+  assert.equal((await post("/api/skills/search", { query: "gateway" }, searchId)).status, 200);
+  assert.equal((await post("/api/skills/search", { query: "different" }, searchId)).status, 409);
+  assert.equal(await credits.balance(owner), 1.95);
+
+  const id = createId("exp"), skill = skillFixture(`native-test-${id.slice(4)}`), validation = validateSkill(skill);
+  assert.equal(validation.eligible, true, validation.findings.join(" "));
+  const now = new Date().toISOString();
+  const listing: ExperienceRecord = { id, ownerId: seller, title: skill.name, summary: skill.description, content: skill.skillMarkdown,
+    constraints: [], decisions: [], tags: skill.tags, confidence: 0.95, source: "native-test", visibility: "public", priceUsd: 0.99,
+    sales: 0, earnedUsd: 0, createdAt: now, updatedAt: now, publishedAt: now, kind: "verified-skill", skill, validation };
+  await kv.set(`experience:${id}`, listing);
+  await kv.set(`experience-owner:${seller}:${id}`, { id });
+  await kv.set(`experience-public:${id}`, { id });
+  assert.equal((await post("/api/skills/buy", { skillId: id }, randomUUID(), otherKey)).status, 402);
+  assert.equal(await credits.balance(other), 0.5);
+  const responses = await Promise.all([post("/api/skills/buy", { skillId: id }), post("/api/skills/clone", { skillId: id })]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+  assert.equal(await credits.balance(owner), 0.96);
+  const sales = await kv.getMany<SkillSaleRecord>(`seller-sale:${seller}:`);
+  assert.equal(sales.length, 1);
+  assert.match(sales[0].nativeCreditDebitId ?? "", /^cred_[a-f0-9]{24}$/);
+  assert.equal(sales[0].bankrPayer, undefined);
+  assert.equal((await kv.get<ExperienceRecord>(`experience:${id}`))?.earnedUsd, 0.8);
+  assert.equal((await new ExperienceService(config).buyerLibrary(owner)).count, 1);
+  assert.equal((await new ExperienceService(config).access({ skillId: id }, owner)).access, "permanent");
+  assert.equal(inference.mock.callCount(), 1);
+
+  const payouts = new SellerPayoutService(config);
+  assert.equal((await payouts.summary(seller)).availableUsd, 0.8);
+  const receiver = privateKeyToAccount(generatePrivateKey());
+  const challenge = await payouts.createWalletChallenge(seller, receiver.address);
+  await payouts.verifyWallet(seller, receiver.address, await receiver.signMessage({ message: challenge.message }));
+  const [base, rh] = await Promise.allSettled([payouts.request(seller, 0.8, receiver.address, randomUUID(), "base"),
+    payouts.request(seller, 0.8, receiver.address, randomUUID(), "robinhood")]);
+  assert.equal([base, rh].filter(r => r.status === "fulfilled").length, 1);
+  const reservation = [base, rh].find((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof payouts.request>>> => r.status === "fulfilled")!.value;
+  assert.equal((await payouts.summary(seller)).reservedUsd, 0.8);
+  assert.equal(reservation.automatic, undefined);
+  assert.equal((await payouts.summary(seller)).availableUsd, 0);
+  const chain = reservation.nativeSettlement!.chain, network = nativeX402Chains[chain];
+  const txHash = `0x${"c3".repeat(32)}`, blockHash = `0x${"d4".repeat(32)}`;
+  const topic = (address: string) => `0x${address.toLowerCase().slice(2).padStart(64, "0")}`;
+  let wrong = true;
+  inference.mock.mockImplementation(async (url: unknown, init?: RequestInit) => {
+    assert.equal(String(url), chain === "base" ? config.CREDIT_BASE_RPC_URL : config.CONTEXTKIT_ROBINHOOD_RPC_URL);
+    const { method, params } = JSON.parse(String(init?.body));
+    const values: Record<string, unknown> = {
+      eth_chainId: `0x${network.chainId.toString(16)}`,
+      eth_getBlockByNumber: { number: params[0] === "latest" ? "0x10" : params[0] === "safe" ? "0x20" : params[0], timestamp: "0x100", hash: blockHash },
+      eth_getTransactionReceipt: { status: "0x1", transactionHash: txHash, blockHash, blockNumber: "0x12", logs: [{ address: network.asset,
+        topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", topic(reservation.nativeSettlement!.sender), topic(receiver.address)],
+        data: `0x${(wrong ? 800001 : 800000).toString(16).padStart(64, "0")}` }] }
+    };
+    return Response.json({ result: values[method] });
+  });
+  const approved = await payouts.approve(reservation.id);
+  assert.equal(approved.nativeSettlement?.afterBlock, "0x10");
+  await assert.rejects(payouts.markPaid(reservation.id, txHash), /not_verified/);
+  wrong = false;
+  assert.equal((await payouts.markPaid(reservation.id, txHash)).status, "paid");
+  const summary = await payouts.summary(seller);
+  assert.deepEqual([summary.availableUsd, summary.reservedUsd, summary.paidOutUsd], [0, 0, 0.8]);
+});
