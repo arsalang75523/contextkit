@@ -428,9 +428,10 @@ test("two accounts publish, buy with native account credits, and install a verif
       return true;
     });
     const available = m.mock.method(SkillReviewService, "available", () => true);
-    const submit = m.mock.method(SkillReviewService.prototype, "submit", async (..._args: Parameters<SkillReviewService["submit"]>) => {
+    const failReview: SkillReviewService["submit"] = async () => {
       throw new Error("skill_review_worker_failed");
-    });
+    };
+    const submit = m.mock.method(SkillReviewService.prototype, "submit", failReview);
     const input = { skillId, repository, version, files: bundleFiles };
     await underReview.pushBundle({ ...input, mode: "skill-validate" }, live);
     assert.equal(available.mock.callCount(), 0);
@@ -441,7 +442,7 @@ test("two accounts publish, buy with native account credits, and install a verif
     assert.equal(submit.mock.callCount(), 1);
     assert.equal(push.stored, true);
     assert.ok("review" in push);
-    const [target, digest] = submit.mock.calls[0].arguments as Parameters<SkillReviewService["submit"]>;
+    const [target, digest] = submit.mock.calls[0].arguments;
     assert.equal(target.ownerId, seller.id);
     assert.equal(digest, push.repository.digest);
     assert.equal(target.bundle.manifest.digest, digest);

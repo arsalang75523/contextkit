@@ -32,8 +32,7 @@ import { endpointPricing, usdcQuantum } from "@/lib/pricing";
 import { llmOutputIssues } from "@/lib/llm-response";
 import { skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
 import {
-  agentTopUpCreateResponseSchema, agentTopUpCreateSchema, agentTopUpIdempotencyKeySchema,
-  agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema, agentTopUpWalletSchema
+  agentTopUpIdempotencyKeySchema, agentTopUpIdSchema, agentTopUpRoute, agentTopUpStatusSchema, agentTopUpWalletSchema
 } from "@/lib/agent-credit-topup";
 import { skillPreCompileGate, skillPublishingGuideUrl, skillPublishingSteps } from "@/content/skill-publishing";
 

@@ -19,7 +19,6 @@ const conversationInput = {
   contextId: z.string().regex(/^ctx_[a-f0-9]{24}$/).optional()
 };
 
-const captureMetadataInput = z.record(z.string(), z.unknown()).optional();
 
 const skillBundleFileInput = z.object({
   path: z.string().min(1).max(240),

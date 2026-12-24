@@ -9,7 +9,7 @@ import { MobileDocToc } from "@/components/mobile-doc-toc";
 import { billingLanes, endpoints } from "@/content/docs";
 import { mcpToolNames } from "@/content/mcp-tools";
 import { skillModelExample, skillPublishingGuidePath } from "@/content/skill-publishing";
-import { apiEndpointUrl, apiCreditCommand } from "@/lib/api-command";
+import { apiCreditCommand } from "@/lib/api-command";
 
 export const metadata: Metadata = {
   title: "Docs: Build With ContextKit",

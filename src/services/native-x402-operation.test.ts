@@ -65,7 +65,11 @@ for (const { chain, accountMode, core } of [
   const client = new x402Client();
   registerExactEvmScheme(client, { signer, networks: [asset.network] });
   const payload = await client.createPaymentPayload(required);
-  assert.equal((payload.extensions as any)["contextkit-operation"].info.token, token);
+  const extension = payload.extensions?.["contextkit-operation"];
+  assert.ok(extension && typeof extension === "object" && "info" in extension);
+  const { info } = extension;
+  assert.ok(info && typeof info === "object" && "token" in info);
+  assert.equal(info.token, token);
   const proof = Buffer.from(JSON.stringify(payload)).toString("base64");
   let signed = payload.payload.authorization as { from: string; to: string; nonce: string; validBefore: string };
   const payer = signer.address.toLowerCase(), receiver = signed.to.toLowerCase();
