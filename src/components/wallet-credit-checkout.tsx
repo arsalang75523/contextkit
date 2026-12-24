@@ -1,10 +1,15 @@
 "use client";
 
 import { Check, ExternalLink, LoaderCircle, LogOut, ShieldCheck, Wallet, Zap } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BaseError, erc20Abi, type Address, type Hash, type Hex, isAddress } from "viem";
 import { useConnect, useConnection, useDisconnect, usePublicClient, useSignMessage, useSwitchChain, useWriteContract } from "wagmi";
-import { base } from "wagmi/chains";
+import {
+  dashboardTopUpChainConfig,
+  dashboardTopUpDisplayName,
+  dashboardTopUpExplorerTxUrl,
+  type DashboardTopUpChain
+} from "@/lib/dashboard-credit-topup";
 
 export type CreditInvoicePayload = {
   invoice: {
@@ -13,19 +18,35 @@ export type CreditInvoicePayload = {
     amountUnits: string;
     payTo: string;
     tokenContract: string;
+    network?: DashboardTopUpChain;
+    asset?: "USDC" | "USDG";
+    chainId?: number;
   };
 };
-export type PrepareCreditInvoice = (payer: Address, sign: (message: string) => Promise<Hex>) => Promise<CreditInvoicePayload>;
+export type PrepareCreditInvoice = (payer: Address, chain: DashboardTopUpChain, sign: (message: string) => Promise<Hex>) => Promise<CreditInvoicePayload>;
+
+type CheckoutChainOption = {
+  chain: DashboardTopUpChain;
+  chainId: number;
+  network: string;
+  asset: string;
+  available: boolean;
+};
 
 type PaymentState =
   | { phase: "idle" }
   | { phase: "preparing" }
   | { phase: "authorizing" }
   | { phase: "signing" }
-  | { phase: "confirming"; hash: Hash; invoiceId: string }
-  | { phase: "verifying"; hash: Hash; invoiceId: string }
-  | { phase: "complete"; hash: Hash }
-  | { phase: "error"; message: string; hash?: Hash; invoiceId?: string };
+  | { phase: "confirming"; hash: Hash; invoiceId: string; chain: DashboardTopUpChain }
+  | { phase: "verifying"; hash: Hash; invoiceId: string; chain: DashboardTopUpChain }
+  | { phase: "complete"; hash: Hash; chain: DashboardTopUpChain }
+  | { phase: "error"; message: string; hash?: Hash; invoiceId?: string; chain?: DashboardTopUpChain };
+
+const defaultChains: CheckoutChainOption[] = [
+  { chain: "base", chainId: 8453, network: "Base", asset: "USDC", available: true },
+  { chain: "robinhood", chainId: 4663, network: "Robinhood Chain", asset: "USDG", available: true }
+];
 
 export function WalletCreditCheckout({
   amount,
@@ -44,39 +65,64 @@ export function WalletCreditCheckout({
   const { switchChainAsync } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
   const { writeContractAsync } = useWriteContract();
-  const publicClient = usePublicClient({ chainId: base.id });
+  const [selectedChain, setSelectedChain] = useState<DashboardTopUpChain>("base");
+  const [chainOptions, setChainOptions] = useState<CheckoutChainOption[]>(defaultChains);
+  const selected = chainOptions.find((option) => option.chain === selectedChain) ?? defaultChains[0];
+  const publicClient = usePublicClient({ chainId: selected.chainId });
   const [payment, setPayment] = useState<PaymentState>({ phase: "idle" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/dashboard/credits/checkout", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const payload = await response.json() as { defaultChain?: DashboardTopUpChain; chains?: CheckoutChainOption[] };
+        if (!Array.isArray(payload.chains) || !payload.chains.length) return;
+        setChainOptions(payload.chains);
+        const preferred = payload.chains.find((option) => option.chain === (payload.defaultChain ?? "base") && option.available)
+          ?? payload.chains.find((option) => option.available)
+          ?? payload.chains[0];
+        if (preferred) setSelectedChain(preferred.chain);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   const numericAmount = Number(amount);
   const busy = ["preparing", "authorizing", "signing", "confirming", "verifying"].includes(payment.phase);
   const awaitingVerification = payment.phase === "error" && Boolean(payment.hash);
-  const onBase = chainId === base.id;
+  const onSelectedChain = chainId === selected.chainId;
   const walletConnector = connectors.find((connector) => connector.type === "injected") ?? connectors[0];
+  const selectedConfig = dashboardTopUpChainConfig(selected.chain);
 
-  async function verify(invoiceId: string, hash: Hash) {
-    setPayment({ phase: "verifying", invoiceId, hash });
+  async function verify(invoiceId: string, hash: Hash, chain: DashboardTopUpChain) {
+    setPayment({ phase: "verifying", invoiceId, hash, chain });
     try {
       await onVerifyPayment(invoiceId, hash);
-      setPayment({ phase: "complete", hash });
+      setPayment({ phase: "complete", hash, chain });
     } catch (error) {
-      setPayment({ phase: "error", message: errorMessage(error), invoiceId, hash });
+      setPayment({ phase: "error", message: errorMessage(error), invoiceId, hash, chain });
     }
   }
 
   async function pay() {
     if (!isConnected || !address) return;
+    if (!selected.available) {
+      setPayment({ phase: "error", message: `${selected.network} checkout is not configured.` });
+      return;
+    }
     if (!Number.isFinite(numericAmount) || numericAmount < 1) {
-      setPayment({ phase: "error", message: "Minimum credit purchase is 1 USDC." });
+      setPayment({ phase: "error", message: `Minimum credit purchase is 1 ${selected.asset}.` });
       return;
     }
 
-    let submitted: { hash: Hash; invoiceId: string } | undefined;
+    let submitted: { hash: Hash; invoiceId: string; chain: DashboardTopUpChain } | undefined;
     try {
       setPayment({ phase: "preparing" });
-      if (!onBase) await switchChainAsync({ chainId: base.id });
-      if (!publicClient) throw new Error("Base RPC is unavailable. Retry in a moment.");
+      if (!onSelectedChain) await switchChainAsync({ chainId: selected.chainId });
+      if (!publicClient) throw new Error(`${selected.network} RPC is unavailable. Retry in a moment.`);
 
-      const payload = await onCreateInvoice(address, (message) => {
+      const payload = await onCreateInvoice(address, selected.chain, (message) => {
         setPayment({ phase: "authorizing" });
         return signMessageAsync({ account: address, message });
       });
@@ -84,6 +130,9 @@ export function WalletCreditCheckout({
       if (!invoice?.id || !isAddress(invoice.payTo) || !isAddress(invoice.tokenContract) || !/^\d+$/.test(invoice.amountUnits)) {
         throw new Error("The payment invoice returned invalid onchain details.");
       }
+      const invoiceChain = invoice.network === "robinhood" ? "robinhood" : selected.chain;
+      const invoiceChainId = invoice.chainId ?? dashboardTopUpChainConfig(invoiceChain).chainId;
+      if (invoiceChainId !== selected.chainId) throw new Error("The invoice network does not match the selected checkout chain.");
 
       setPayment({ phase: "signing" });
       const hash = await writeContractAsync({
@@ -92,14 +141,14 @@ export function WalletCreditCheckout({
         address: invoice.tokenContract as Address,
         functionName: "transfer",
         args: [invoice.payTo as Address, BigInt(invoice.amountUnits)],
-        chainId: base.id
+        chainId: invoiceChainId
       });
 
-      submitted = { invoiceId: invoice.id, hash };
+      submitted = { invoiceId: invoice.id, hash, chain: invoiceChain };
       setPayment({ phase: "confirming", ...submitted });
       const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: 1 });
-      if (receipt.status !== "success") throw new Error("The USDC transfer reverted on Base.");
-      await verify(invoice.id, hash);
+      if (receipt.status !== "success") throw new Error(`The ${invoice.asset ?? selected.asset} transfer reverted on ${dashboardTopUpDisplayName(invoiceChain)}.`);
+      await verify(invoice.id, hash, invoiceChain);
     } catch (error) {
       setPayment({ phase: "error", message: errorMessage(error), ...submitted });
     }
@@ -114,9 +163,9 @@ export function WalletCreditCheckout({
               <Wallet className="h-5 w-5" />
             </span>
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Direct Base checkout</p>
-              <h2 className="mt-2 text-xl font-semibold text-white">Connect wallet. Pay USDC. Credits activate automatically.</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-ink">Sign a message to authorize your wallet, then confirm the exact USDC transfer on Base. ContextKit verifies the receipt before adding credits.</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mint">Direct wallet checkout</p>
+              <h2 className="mt-2 text-xl font-semibold text-white">Connect wallet. Pay USDC or USDG. Credits activate automatically.</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-ink">Sign a message to authorize your wallet, then confirm the exact transfer on Base or Robinhood Chain. ContextKit verifies the receipt before adding credits.</p>
             </div>
           </div>
           <div className="flex shrink-0">
@@ -150,8 +199,8 @@ export function WalletCreditCheckout({
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2">
-          <span className={`rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${onBase ? "border-mint/25 bg-mint/10 text-mint" : "border-amber-400/25 bg-amber-400/10 text-amber-300"}`}>
-            {onBase ? "Base / ready" : "Wrong network"}
+          <span className={`rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${onSelectedChain ? "border-mint/25 bg-mint/10 text-mint" : "border-amber-400/25 bg-amber-400/10 text-amber-300"}`}>
+            {onSelectedChain ? `${selected.network} / ready` : "Wrong network"}
           </span>
           <button type="button" onClick={() => disconnect()} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line text-muted-ink transition hover:border-coral/40 hover:text-coral" aria-label="Disconnect wallet">
             <LogOut className="h-4 w-4" />
@@ -162,6 +211,23 @@ export function WalletCreditCheckout({
       <div className="grid grid-cols-1 gap-4 p-4 sm:gap-6 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)] lg:p-6">
         <div>
           <fieldset className="min-w-0">
+            <legend className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">Choose network</legend>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {chainOptions.map((option) => (
+                <button
+                  key={option.chain}
+                  type="button"
+                  aria-pressed={selectedChain === option.chain}
+                  disabled={busy || !option.available}
+                  onClick={() => setSelectedChain(option.chain)}
+                  className={`min-h-11 rounded-lg border px-3 text-left font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${selectedChain === option.chain ? "border-mint/50 bg-mint/10 text-mint" : "border-line bg-ink/50 text-muted-ink hover:border-white/20 hover:text-white"}`}
+                >
+                  {option.network} · {option.asset}{option.available ? "" : " · unavailable"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="mt-4 min-w-0">
             <legend className="font-mono text-[10px] uppercase tracking-[0.16em] text-aqua">Choose credit amount</legend>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[5, 10, 25, 50].map((value) => (
@@ -172,16 +238,16 @@ export function WalletCreditCheckout({
             </div>
           </fieldset>
           <label className="mt-4 block">
-            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Custom amount / USDC</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Custom amount / {selected.asset}</span>
             <span className="mt-2 flex h-12 items-center rounded-xl border border-line bg-ink/70 px-3 focus-within:border-mint/50 sm:px-4">
               <span aria-hidden="true" className="shrink-0 font-mono text-sm text-mint">$</span>
               <input type="number" min="1" step="0.01" inputMode="decimal" disabled={busy} value={amount} onChange={(event) => onAmountChange(event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-2 text-lg font-semibold text-white outline-none disabled:opacity-50" />
-              <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-ink">USDC</span>
+              <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-ink">{selected.asset}</span>
             </span>
           </label>
-          <button type="button" disabled={busy || awaitingVerification || numericAmount < 1} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
+          <button type="button" disabled={busy || awaitingVerification || numericAmount < 1 || !selected.available} onClick={() => void pay()} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-mint px-3 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 sm:px-5">
             {busy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Zap className="h-4 w-4 shrink-0" />}
-            <span>{paymentLabel(payment, numericAmount, onBase)}</span>
+            <span>{paymentLabel(payment, numericAmount, onSelectedChain, selected)}</span>
           </button>
         </div>
 
@@ -189,28 +255,28 @@ export function WalletCreditCheckout({
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">Settlement path</p>
           <div className="mt-4 space-y-3">
             <CheckoutStep done={isConnected} label="Wallet connected" />
-            <CheckoutStep done={onBase} label="Base network selected" />
-            <CheckoutStep done={payment.phase === "complete"} active={["signing", "confirming", "verifying"].includes(payment.phase)} label="USDC verified onchain" />
+            <CheckoutStep done={onSelectedChain} label={`${selected.network} selected`} />
+            <CheckoutStep done={payment.phase === "complete"} active={["signing", "confirming", "verifying"].includes(payment.phase)} label={`${selected.asset} verified onchain`} />
           </div>
           <div className="mt-5 rounded-lg border border-aqua/20 bg-aqua/[0.06] p-3 text-xs leading-5 text-muted-ink">
             <span className="inline-flex items-center gap-1.5 font-semibold text-aqua"><ShieldCheck className="h-3.5 w-3.5" /> Non-custodial</span>
-            <p className="mt-1">ContextKit never receives your wallet key and grants credits only after the Base USDC Transfer event is confirmed.</p>
+            <p className="mt-1">ContextKit never receives your wallet key and grants credits only after the {selected.network} {selected.asset} Transfer event is confirmed. Token {selectedConfig.asset}.</p>
           </div>
         </div>
       </div>
 
       {payment.phase === "complete" ? (
-        <PaymentNotice hash={payment.hash} text="Payment verified. Your ContextKit credit balance is active." />
+        <PaymentNotice hash={payment.hash} chain={payment.chain} text="Payment verified. Your ContextKit credit balance is active." />
       ) : null}
       {payment.phase === "error" ? (
         <div className="border-t border-coral/20 bg-coral/[0.06] px-4 py-4 text-sm text-coral sm:px-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p role="alert" className="min-w-0">{payment.message}</p>
-            {payment.hash && payment.invoiceId ? (
-              <button type="button" onClick={() => void verify(payment.invoiceId!, payment.hash!)} className="min-h-11 shrink-0 rounded-lg border border-coral/35 px-3 text-sm font-semibold transition hover:bg-coral/10">Retry verification</button>
+            {payment.hash && payment.invoiceId && payment.chain ? (
+              <button type="button" onClick={() => void verify(payment.invoiceId!, payment.hash!, payment.chain!)} className="min-h-11 shrink-0 rounded-lg border border-coral/35 px-3 text-sm font-semibold transition hover:bg-coral/10">Retry verification</button>
             ) : null}
           </div>
-          {payment.hash ? <TransactionLink hash={payment.hash} /> : null}
+          {payment.hash ? <TransactionLink hash={payment.hash} chain={payment.chain ?? selected.chain} /> : null}
         </div>
       ) : null}
     </div>
@@ -228,28 +294,28 @@ function CheckoutStep({ done, active = false, label }: { done: boolean; active?:
   );
 }
 
-function PaymentNotice({ hash, text }: { hash: Hash; text: string }) {
+function PaymentNotice({ hash, chain, text }: { hash: Hash; chain: DashboardTopUpChain; text: string }) {
   return (
     <div className="border-t border-mint/20 bg-mint/[0.07] px-4 py-4 text-sm text-mint sm:px-5">
       <p role="status" className="flex items-center gap-2 font-semibold"><Check className="h-4 w-4 shrink-0" /> {text}</p>
-      <TransactionLink hash={hash} />
+      <TransactionLink hash={hash} chain={chain} />
     </div>
   );
 }
 
-function TransactionLink({ hash }: { hash: Hash }) {
-  return <a href={`https://basescan.org/tx/${hash}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 font-mono text-xs text-aqua hover:text-white">View transaction <ExternalLink className="h-3 w-3 shrink-0" /></a>;
+function TransactionLink({ hash, chain }: { hash: Hash; chain: DashboardTopUpChain }) {
+  return <a href={dashboardTopUpExplorerTxUrl(chain, hash)} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 font-mono text-xs text-aqua hover:text-white">View transaction <ExternalLink className="h-3 w-3 shrink-0" /></a>;
 }
 
-function paymentLabel(payment: PaymentState, amount: number, onBase: boolean) {
+function paymentLabel(payment: PaymentState, amount: number, onSelectedChain: boolean, selected: CheckoutChainOption) {
   if (payment.phase === "preparing") return "Preparing secure invoice";
   if (payment.phase === "authorizing") return "Authorize wallet in your wallet app";
   if (payment.phase === "error" && payment.hash) return "Verify existing transfer";
   if (payment.phase === "signing") return "Confirm in wallet";
-  if (payment.phase === "confirming") return "Confirming on Base";
+  if (payment.phase === "confirming") return `Confirming on ${selected.network}`;
   if (payment.phase === "verifying") return "Activating credits";
-  if (!onBase) return "Switch to Base and pay";
-  return `Pay ${Number.isFinite(amount) ? amount.toFixed(2) : "0.00"} USDC`;
+  if (!onSelectedChain) return `Switch to ${selected.network} and pay`;
+  return `Pay ${Number.isFinite(amount) ? amount.toFixed(2) : "0.00"} ${selected.asset}`;
 }
 
 function shortAddress(address?: Address) {

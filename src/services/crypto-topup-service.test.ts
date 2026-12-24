@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test, { type TestContext } from "node:test";
+import postgres from "postgres";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { verifyBaseUsdcTopUp } from "@/lib/base-usdc";
+import { verifyBaseUsdcTopUp, verifyCreditTopUp } from "@/lib/base-usdc";
+import { nativeX402Chains } from "@/lib/native-x402-chains";
 import { CreditService } from "@/services/credit-service";
 import { CryptoTopUpService } from "@/services/crypto-topup-service";
 
@@ -67,9 +69,64 @@ test("top-up proof accepts exactly the authorized wallet, Base, time window and 
   assert.equal(await verifyBaseUsdcTopUp(input), false);
 });
 
+test("Robinhood top-up proof accepts USDG on chain 4663 and rejects a Base receipt", async (t) => {
+  const payer = privateKeyToAccount(generatePrivateKey()).address;
+  const robinhoodPayTo = "0x0000000000000000000000000000000000000031";
+  const chain = {
+    id: "0x1237",
+    timestamp: startedAt,
+    receiptBlock: "0x3",
+    sender: payer,
+    amount: 1_000_000n
+  };
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, rpcUrl);
+    const { method } = JSON.parse(String(init.body));
+    const results: Record<string, unknown> = {
+      eth_chainId: chain.id,
+      eth_blockNumber: "0x2",
+      eth_getBlockByHash: { timestamp: `0x${chain.timestamp.toString(16)}` },
+      eth_getTransactionReceipt: {
+        status: "0x1", transactionHash: txHash, blockHash, blockNumber: chain.receiptBlock,
+        logs: [{
+          address: nativeX402Chains.robinhood.asset,
+          topics: [transfer, topic(chain.sender), topic(robinhoodPayTo)],
+          data: `0x${chain.amount.toString(16).padStart(64, "0")}`
+        }]
+      }
+    };
+    return Response.json({ result: results[method] });
+  });
+  const input = {
+    rpcUrl, txHash, payer, payTo: robinhoodPayTo, tokenContract: nativeX402Chains.robinhood.asset, amountUnits: 1_000_000n,
+    authorizedAt: new Date((startedAt - 2) * 1000).toISOString(),
+    expiresAt: new Date((startedAt + 300) * 1000).toISOString(),
+    authorizedAfterBlock: "0x2",
+    chainId: nativeX402Chains.robinhood.chainId
+  };
+  assert.equal(await verifyCreditTopUp(input), true);
+  assert.equal(await verifyCreditTopUp({ ...input, tokenContract: tokenContract }), false);
+  chain.id = "0x2105";
+  assert.equal(await verifyCreditTopUp(input), false);
+});
+
 test("top-up maintenance switch prevents invoice creation", async () => {
   const checkout = new CryptoTopUpService({ CONTEXTKIT_CREDIT_TOPUPS_PAUSED: "true" });
   await assert.rejects(checkout.createInvoice({ ownerId: "test", amountUsd: 1, payer: payTo }, origin), /topup_paused/);
+  await assert.rejects(checkout.createInvoice({ ownerId: "test", amountUsd: 1, payer: payTo, chain: "robinhood" }, origin), /topup_paused/);
+});
+
+test("checkout options keep Base as the default dashboard rail", () => {
+  const checkout = new CryptoTopUpService({
+    X402_PAY_TO: payTo,
+    CREDIT_USDC_CONTRACT: tokenContract,
+    CREDIT_ROBINHOOD_PAY_TO: "0x0000000000000000000000000000000000000031",
+    CREDIT_USDG_CONTRACT: nativeX402Chains.robinhood.asset
+  });
+  const options = checkout.checkoutOptions();
+  assert.equal(options.defaultChain, "base");
+  assert.deepEqual(options.chains.map((chain) => chain.chain), ["base", "robinhood"]);
+  assert.equal(options.chains.every((chain) => chain.available), true);
 });
 
 test("authorized checkout commits one grant and repeated confirmations return the same invoice",
@@ -99,6 +156,78 @@ test("authorized checkout commits one grant and repeated confirmations return th
       const ledger = await new CreditService().summary(ownerId);
       assert.equal(ledger.balanceUsd, 1);
       assert.equal(ledger.events.filter(event => event.type === "grant").length, 1);
+      assert.equal(invoice.network, "base");
+      assert.equal(invoice.asset, "USDC");
+    } finally {
+      if (previous === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previous;
+    }
+  });
+
+test("Robinhood dashboard checkout credits USDG once and keeps Base claim keys separate",
+  { skip: !process.env.TOPUP_TEST_DATABASE_URL }, async (t) => {
+    const url = process.env.TOPUP_TEST_DATABASE_URL!;
+    const host = new URL(url).hostname;
+    assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(host)
+      || (!host && process.env.PGHOST?.startsWith("/private/tmp/")), "Use a disposable LOCAL database only");
+    const previous = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = url;
+    const payer = privateKeyToAccount(generatePrivateKey());
+    const robinhoodPayTo = "0x0000000000000000000000000000000000000031";
+    const chain = {
+      id: "0x1237",
+      timestamp: startedAt,
+      receiptBlock: "0x3",
+      sender: payer.address,
+      amount: 1_000_000n
+    };
+    t.mock.method(globalThis, "fetch", async (requestUrl: string, init: RequestInit) => {
+      assert.equal(requestUrl, rpcUrl);
+      const { method } = JSON.parse(String(init.body));
+      const results: Record<string, unknown> = {
+        eth_chainId: chain.id,
+        eth_blockNumber: "0x2",
+        eth_getBlockByHash: { timestamp: `0x${chain.timestamp.toString(16)}` },
+        eth_getTransactionReceipt: {
+          status: "0x1", transactionHash: txHash, blockHash, blockNumber: chain.receiptBlock,
+          logs: [{
+            address: nativeX402Chains.robinhood.asset,
+            topics: [transfer, topic(chain.sender), topic(robinhoodPayTo)],
+            data: `0x${chain.amount.toString(16).padStart(64, "0")}`
+          }]
+        }
+      };
+      return Response.json({ result: results[method] });
+    });
+    const ownerId = crypto.randomUUID();
+    const checkout = new CryptoTopUpService({
+      X402_PAY_TO: payTo,
+      CREDIT_ROBINHOOD_PAY_TO: robinhoodPayTo,
+      CONTEXTKIT_ROBINHOOD_RPC_URL: rpcUrl,
+      CREDIT_USDG_CONTRACT: nativeX402Chains.robinhood.asset
+    });
+    try {
+      const { invoice, authorizationMessage } = await checkout.createInvoice({
+        ownerId, amountUsd: 1, payer: payer.address, chain: "robinhood"
+      }, origin);
+      assert.equal(invoice.network, "robinhood");
+      assert.equal(invoice.asset, "USDG");
+      assert.equal(invoice.chainId, 4663);
+      assert.match(authorizationMessage, /Network: Robinhood Chain \(4663\)/);
+      const signature = await payer.signMessage({ message: authorizationMessage });
+      const authorized = await checkout.authorizeInvoice({ ownerId, invoiceId: invoice.id, signature }, origin);
+      chain.timestamp = Math.ceil(Date.parse(authorized.authorizedAt!) / 1000) + 1;
+      const paid = await checkout.verifyInvoice({ ownerId, invoiceId: invoice.id, txHash });
+      assert.equal(paid.status, "paid");
+      const ledger = await new CreditService().summary(ownerId);
+      assert.equal(ledger.balanceUsd, 1);
+      const sql = postgres(url, { max: 1 });
+      try {
+        const claims = await sql<{ key: string }[]>`select key from kv_store where key like ${"credit-topup-tx:%"}`;
+        assert.equal(claims.some((row) => row.key === `credit-topup-tx:eip155:4663:${txHash}`), true);
+      } finally {
+        await sql.end();
+      }
     } finally {
       if (previous === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = previous;

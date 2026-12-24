@@ -17,6 +17,7 @@ import { SellerPurchaseCounts } from "@/components/seller-purchase-counts";
 import { SkillShareButton } from "@/components/skill-share-button";
 import { WorkspaceCreditHistory, WorkspaceCreditSummary } from "@/components/workspace-credit-summary";
 import { WalletCreditCheckout, type CreditInvoicePayload, type PrepareCreditInvoice } from "@/components/wallet-credit-checkout";
+import type { DashboardTopUpChain } from "@/lib/dashboard-credit-topup";
 import { WalletProvider } from "@/components/wallet-provider";
 import { DashboardDataCache, pendingDashboardData, type DashboardData } from "@/lib/dashboard-data-cache";
 import { knownSkillModel } from "@/lib/skill-attribution";
@@ -345,8 +346,8 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
     });
   }
 
-  const createTopUpInvoice: PrepareCreditInvoice = async (payer, sign) => {
-    const challenge = await post("/api/dashboard/credits/top-up", { amountUsd: Number(topUpAmount), payer }, "Credit invoice request failed.");
+  const createTopUpInvoice: PrepareCreditInvoice = async (payer, chain: DashboardTopUpChain, sign) => {
+    const challenge = await post("/api/dashboard/credits/top-up", { amountUsd: Number(topUpAmount), payer, chain }, "Credit invoice request failed.");
     const pending = challenge.invoice && typeof challenge.invoice === "object" ? challenge.invoice as Record<string, unknown> : null;
     if (typeof pending?.id !== "string" || typeof challenge.authorizationMessage !== "string") {
       throw new Error("Credit invoice did not provide a wallet authorization message.");

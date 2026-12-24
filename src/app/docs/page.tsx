@@ -549,10 +549,10 @@ export default function DocsPage() {
               </p>
               <CodeBlock code={creditsCurl} />
               <p className="mt-3">
-                Users can buy credits from <code>/dashboard/credits</code>. Connect a browser wallet, choose an amount, and approve the exact USDC transfer on Base. The dashboard waits for confirmation and verifies the transaction automatically; no transaction-hash copy/paste is required.
+                Users can buy credits from <code>/dashboard/credits</code>. Connect a browser wallet, choose Base USDC or Robinhood USDG, choose an amount, and approve the exact transfer. The dashboard waits for confirmation and verifies the transaction automatically; no transaction-hash copy/paste is required.
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {["Connects through Wagmi without custody", "Verifies the Base USDC Transfer event", "Requires recipient and amount to match the invoice", "Blocks reused transaction hashes"].map((item) => (
+                {["Connects through Wagmi without custody", "Verifies the Base USDC or Robinhood USDG Transfer event", "Requires recipient and amount to match the invoice", "Blocks reused transaction hashes"].map((item) => (
                   <div key={item} className="rounded-md border border-line bg-white/[0.035] p-3 text-sm text-muted-ink">
                     {item}
                   </div>
@@ -681,7 +681,7 @@ curl https://contextkit.pro/api/public/metrics`} />
                   "Top up API credits before SDK paid endpoint calls.",
                   "Use <CONTEXTKIT_API_KEY> placeholders in public docs and repos.",
                   "Use /dashboard/keys for key creation and revocation.",
-                  "Use /dashboard/credits for USDC credit purchases.",
+                  "Use /dashboard/credits for USDC or USDG credit purchases.",
                   "Use SDK only when building a TypeScript integration.",
                   "Configure webhook secrets before production webhooks.",
                   "Validate before push; push before skill-repository-publish; never reuse a published semantic version for different bytes.",

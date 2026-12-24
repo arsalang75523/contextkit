@@ -3,13 +3,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { createConfig, http, injected, WagmiProvider } from "wagmi";
-import { base } from "wagmi/chains";
+import { base, robinhood } from "wagmi/chains";
 
 const wagmiConfig = createConfig({
-  chains: [base],
+  chains: [base, robinhood],
   connectors: [injected({ shimDisconnect: true })],
   transports: {
-    [base.id]: http()
+    [base.id]: http(),
+    [robinhood.id]: http()
   },
   ssr: true
 });
