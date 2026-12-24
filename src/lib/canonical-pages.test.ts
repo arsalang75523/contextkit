@@ -35,7 +35,7 @@ test("behind TLS termination both hops keep the public hostname and the post-log
 test("protocol, callback, payment, discovery and static resource routes have no alias redirect", () => {
   for (const path of ["/mcp", "/oauth/authorize", "/oauth/token", "/oauth/register",
     "/.well-known/oauth-protected-resource/mcp", "/api/dashboard/auth/google/callback",
-    "/api/dashboard/credits/top-up", "/api/dashboard/credits/authorize", "/api/dashboard/credits/verify",
+    "/api/dashboard/credits/checkout", "/api/dashboard/credits/top-up", "/api/dashboard/credits/authorize", "/api/dashboard/credits/verify",
     "/api/skills/compile", "/marketplace/exp_demo/share.png", "/_next/static/file.js", "/openapi.json"]) {
     assert.equal(matches({ config, url: alias + path }), false, path);
   }

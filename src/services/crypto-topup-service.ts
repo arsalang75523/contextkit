@@ -7,7 +7,16 @@ import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 import { createId } from "@/utils/id";
 import { mutatePostgresCredits } from "@/services/credit-service";
-import { baseTopUpCheckpoint, isEvmAddress, normalizeTxHash, verifyBaseUsdcTopUp } from "@/lib/base-usdc";
+import { chainTopUpCheckpoint, isEvmAddress, normalizeTxHash, verifyCreditTopUp } from "@/lib/base-usdc";
+import {
+  dashboardTopUpChainConfig,
+  dashboardTopUpCheckoutOptions,
+  dashboardTopUpTxKey,
+  dashboardTopUpWalletMessage,
+  normalizeDashboardTopUpInvoice,
+  parseDashboardTopUpChain,
+  type DashboardTopUpChain
+} from "@/lib/dashboard-credit-topup";
 
 export type CreditTopUpInvoice = {
   id: string;
@@ -15,8 +24,9 @@ export type CreditTopUpInvoice = {
   amountUsd: number;
   amountUsdc: string;
   amountUnits: string;
-  network: "base";
-  asset: "USDC";
+  network: DashboardTopUpChain;
+  asset: "USDC" | "USDG";
+  chainId: number;
   payTo: string;
   tokenContract: string;
   status: "pending" | "paid";
@@ -36,17 +46,28 @@ export class CryptoTopUpService {
     this.kv = new AppKV(env.CONTEXTKIT_KV);
   }
 
-  async createInvoice(input: { ownerId: string; amountUsd: number; payer: string }, origin: string) {
+  checkoutOptions() {
+    const rails = this.rails();
+    return dashboardTopUpCheckoutOptions({
+      basePayTo: rails.base.payTo,
+      robinhoodPayTo: rails.robinhood.payTo,
+      usdcContract: rails.base.tokenContract,
+      usdgContract: rails.robinhood.tokenContract
+    });
+  }
+
+  async createInvoice(input: { ownerId: string; amountUsd: number; payer: string; chain?: string }, origin: string) {
     this.assertAvailable();
-    const env = readEnv({ env: this.env });
+    const chain = parseDashboardTopUpChain(input.chain);
+    const rail = this.rail(chain);
     const amountUsd = normalizeAmount(input.amountUsd);
     const amountUnits = Math.round(amountUsd * 1_000_000);
     if (amountUsd < 1 || !Number.isSafeInteger(amountUnits)) throw new Error("invalid_topup_amount");
     if (!isEvmAddress(input.payer) || /^0x0{40}$/i.test(input.payer)) throw new Error("invalid_payer");
-    if (!isEvmAddress(env.x402PayTo) || /^0x0{40}$/i.test(env.x402PayTo)) {
+    if (!isEvmAddress(rail.payTo) || /^0x0{40}$/i.test(rail.payTo)) {
       throw new Error("topup_wallet_not_configured");
     }
-    if (!isEvmAddress(env.creditUsdcContract)) throw new Error("topup_token_not_configured");
+    if (!isEvmAddress(rail.tokenContract)) throw new Error("topup_token_not_configured");
 
     const invoice: CreditTopUpInvoice = {
       id: createId("inv"),
@@ -54,10 +75,11 @@ export class CryptoTopUpService {
       amountUsd,
       amountUsdc: amountUsd.toFixed(2),
       amountUnits: String(amountUnits),
-      network: "base",
-      asset: "USDC",
-      payTo: env.x402PayTo,
-      tokenContract: env.creditUsdcContract,
+      network: chain,
+      asset: rail.asset,
+      chainId: rail.chainId,
+      payTo: rail.payTo,
+      tokenContract: rail.tokenContract,
       payer: input.payer.toLowerCase(),
       status: "pending",
       createdAt: new Date().toISOString(),
@@ -65,7 +87,7 @@ export class CryptoTopUpService {
     };
 
     await this.kv.set(invoiceKey(invoice.id), invoice, 60 * 60 * 24);
-    return { invoice, authorizationMessage: walletMessage(invoice, origin) };
+    return { invoice, authorizationMessage: dashboardTopUpWalletMessage(invoice, origin) };
   }
 
   async authorizeInvoice(input: { ownerId: string; invoiceId: string; signature: Hex }, origin: string) {
@@ -75,9 +97,9 @@ export class CryptoTopUpService {
     const payer = invoice.payer;
     if (!payer || !isEvmAddress(payer)) throw new Error("invoice_requires_reconciliation");
     if (invoice.authorizedAt && invoice.authorizedAfterBlock) return invoice;
-    const signed = await verifyMessage({ address: payer as Hex, message: walletMessage(invoice, origin), signature: input.signature }).catch(() => false);
+    const signed = await verifyMessage({ address: payer as Hex, message: dashboardTopUpWalletMessage(invoice, origin), signature: input.signature }).catch(() => false);
     if (!signed) throw new Error("invalid_payer_signature");
-    const authorizedAfterBlock = await baseTopUpCheckpoint(readEnv({ env: this.env }).creditBaseRpcUrl);
+    const authorizedAfterBlock = await chainTopUpCheckpoint(this.rail(invoice.network).rpcUrl, invoice.chainId);
 
     return db().transaction(async (tx) => {
       const [row] = await tx.select({ value: kvStore.value }).from(kvStore).where(eq(kvStore.key, key)).for("update");
@@ -98,12 +120,14 @@ export class CryptoTopUpService {
     if (!invoice.payer) throw new Error("invoice_requires_reconciliation");
     if (!invoice.authorizedAt || !invoice.authorizedAfterBlock) throw new Error("invoice_not_authorized");
 
-    const used = await this.kv.get<{ invoiceId: string }>(txKey(txHash));
+    const claimKey = dashboardTopUpTxKey(invoice.network, txHash);
+    const used = await this.kv.get<{ invoiceId: string }>(claimKey);
     if (used) throw new Error("transaction_already_used");
 
-    const env = readEnv({ env: this.env });
-    const verified = await verifyBaseUsdcTopUp({
-      rpcUrl: env.creditBaseRpcUrl,
+    const rail = this.rail(invoice.network);
+    const verified = await verifyCreditTopUp({
+      rpcUrl: rail.rpcUrl,
+      chainId: invoice.chainId,
       txHash,
       payTo: invoice.payTo,
       tokenContract: invoice.tokenContract,
@@ -120,7 +144,7 @@ export class CryptoTopUpService {
       const [row] = await tx.select({ value: kvStore.value }).from(kvStore).where(eq(kvStore.key, key)).for("update");
       const locked = this.requireOwner(row?.value as CreditTopUpInvoice | undefined, input.ownerId);
       if (locked.status === "paid") return matchingPaidInvoice(locked, txHash);
-      const claim = await tx.insert(kvStore).values({ key: txKey(txHash), value: { invoiceId: locked.id } })
+      const claim = await tx.insert(kvStore).values({ key: dashboardTopUpTxKey(locked.network, txHash), value: { invoiceId: locked.id } })
         .onConflictDoNothing().returning({ key: kvStore.key });
       if (!claim.length) throw new Error("transaction_already_used");
       const now = new Date();
@@ -128,7 +152,7 @@ export class CryptoTopUpService {
       await mutatePostgresCredits(tx, {
         ownerId: locked.ownerId, type: "grant", amountUsd: locked.amountUsd, note: `Crypto top-up ${locked.id} ${txHash}`
       });
-      await tx.update(kvStore).set({ value: paid, expiresAt: null, updatedAt: now }).where(eq(kvStore.key, key));
+      await tx.update(kvStore).set({ value: paid, expiresAt: null, updatedAt: new Date() }).where(eq(kvStore.key, key));
       return paid;
     });
   }
@@ -136,7 +160,7 @@ export class CryptoTopUpService {
   private requireOwner(invoice: CreditTopUpInvoice | null | undefined, ownerId: string) {
     if (!invoice || invoice.ownerId !== ownerId) throw new Error("invoice_not_found");
     if (invoice.status !== "paid" && !(Date.parse(invoice.expiresAt) > Date.now())) throw new Error("invoice_expired");
-    return invoice;
+    return normalizeDashboardTopUpInvoice(invoice) as CreditTopUpInvoice;
   }
 
   private assertAvailable() {
@@ -145,6 +169,30 @@ export class CryptoTopUpService {
     }
     if (this.env.CONTEXTKIT_KV || !hasDatabaseUrl()) throw new Error("topup_storage_required");
   }
+
+  private rails() {
+    const env = readEnv({ env: this.env });
+    return {
+      base: this.railFromEnv("base", env.x402PayTo, env.creditUsdcContract, env.creditBaseRpcUrl),
+      robinhood: this.railFromEnv("robinhood", env.creditRobinhoodPayTo || env.x402PayTo, env.creditUsdgContract, env.creditRobinhoodRpcUrl)
+    };
+  }
+
+  private rail(chain: DashboardTopUpChain) {
+    return this.rails()[chain];
+  }
+
+  private railFromEnv(chain: DashboardTopUpChain, payTo: string, tokenContract: string, rpcUrl: string) {
+    const config = dashboardTopUpChainConfig(chain);
+    return {
+      chain,
+      chainId: config.chainId,
+      asset: config.symbol,
+      payTo,
+      tokenContract,
+      rpcUrl: rpcUrl || config.rpcUrl
+    };
+  }
 }
 
 function matchingPaidInvoice(invoice: CreditTopUpInvoice, txHash: string) {
@@ -152,27 +200,8 @@ function matchingPaidInvoice(invoice: CreditTopUpInvoice, txHash: string) {
   return invoice;
 }
 
-function walletMessage(invoice: CreditTopUpInvoice, origin: string) {
-  return [
-    "ContextKit: authorize this wallet for a credit invoice.",
-    "This signature does not transfer funds.",
-    `Origin: ${origin}`,
-    `Invoice: ${invoice.id}`,
-    "Network: Base (8453)",
-    `Wallet: ${invoice.payer}`,
-    `Amount: ${invoice.amountUsdc} USDC`,
-    `Recipient: ${invoice.payTo}`,
-    `Token: ${invoice.tokenContract}`,
-    `Expires: ${invoice.expiresAt}`
-  ].join("\n");
-}
-
 function invoiceKey(id: string) {
   return `credit-topup-invoice:${id}`;
-}
-
-function txKey(txHash: string) {
-  return `credit-topup-tx:${txHash.toLowerCase()}`;
 }
 
 function normalizeAmount(amount: number) {
