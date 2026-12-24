@@ -9,9 +9,9 @@ import { paymentProvider } from "@/lib/payment-provider";
 export const publicRoutes = new Hono<AppBindings>();
 
 publicRoutes.get("/public/native-x402", c => {
-  const { origin, enabled } = new NativeX402OperationService(c.env).publicConfiguration();
+  const { origin, enabled, permit2 } = new NativeX402OperationService(c.env).publicConfiguration();
   c.header("Cache-Control", "no-store");
-  return c.json({ activePaymentProvider: paymentProvider(c.env ?? {}), ...nativeX402Catalog(origin, enabled) });
+  return c.json({ activePaymentProvider: paymentProvider(c.env ?? {}), ...nativeX402Catalog(origin, enabled, permit2) });
 });
 
 publicRoutes.get("/public/metrics", async (c) => {

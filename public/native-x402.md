@@ -7,7 +7,7 @@ This guide describes the dual-chain staging implementation. First read `GET /api
 - Base: `eip155:8453`, USDC at `0x833589fcd6edb6e08f4c7c32d4f71b54bda02913`.
 - Robinhood Chain: `eip155:4663`, USDG at `0x5fc5360d0400a0fd4f2af552add042d716f1d168`.
 
-Both use six atomic decimals. Accept only the exact network, asset, recipient and amount in the ContextKit quote. The preview uses x402 v2 exact with EIP-3009 EOA signatures; do not silently substitute Permit2 or a bridged token.
+Both use six atomic decimals. Accept only the exact network, asset, recipient and amount in the ContextKit quote. The preview uses x402 v2 exact with EIP-3009 EOA signatures by default. Permit2 is advertised only when the isolated deployment sets `CONTEXTKIT_NATIVE_PERMIT2_ENABLED=true`; even then EIP-3009 remains available. Do not silently substitute Permit2, a different spender, or a bridged token. A Permit2 signature must use the canonical Permit2 domain and the quoted `x402ExactPermit2Proxy` spender, and the payer must already have approved Permit2 for the quoted token.
 
 ## Call a paid operation
 
@@ -20,7 +20,7 @@ Both use six atomic decimals. Accept only the exact network, asset, recipient an
 
 MCP remains an authenticated account-credit interface and does not sign wallet payments. Use the HTTP API for direct x402 calls. Local account credits debit directly in native mode; there is no Bankr payment round trip.
 
-The staging SDK source includes `NativeX402Client` for the exact EIP-3009 signature, private operation handle, status polling requests and token-only resume. For a direct operation, call `quoteOperation`, persist its private handle before spending, review the actual recipient and amount against trusted configuration, then call `submitOperation` with the approved chain/amount/recipient and your local signer. Use `operationStatus` and `resumeOperation` for recovery, never another payment. This SDK preview is not yet a published production release.
+The staging SDK source includes `NativeX402Client` for the exact EIP-3009 signature, private operation handle, status polling requests and token-only resume. For a direct operation, call `quoteOperation`, persist its private handle before spending, review the actual recipient and amount against trusted configuration, then call `submitOperation` with the approved chain/amount/recipient and your local signer. Pass `transferMethod: "permit2"` only when the quote advertised Permit2 and you intend to use that method. Use `operationStatus` and `resumeOperation` for recovery, never another payment. This SDK preview is not yet a published production release.
 
 ## Credit invoices
 

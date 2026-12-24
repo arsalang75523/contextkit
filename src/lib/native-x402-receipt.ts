@@ -1,8 +1,9 @@
 import { encodeFunctionData, type Address, type Hex } from "viem";
-import { nativeX402Chains, type NativeAuthorization, type NativeX402Chain } from "@/lib/native-x402";
+import { nativeAuthorizationMethod, nativePermit2Address, nativeX402Chains, type NativeAuthorization, type NativeX402Chain } from "@/lib/native-x402";
 
 const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const usedTopic = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5";
+const permit2NonceTopic = "0x3704902f963766a4e561bbaab6e6cdc1b1dd12f6e9e99648da8843b3f46b918d";
 const word = /^0x[a-f0-9]{64}$/i;
 const quantity = /^0x(0|[1-9a-f][a-f0-9]*)$/i;
 const address = /^0x(?!0{40}$)[a-f0-9]{40}$/i;
@@ -31,6 +32,26 @@ export async function checkpointNativeAuthorization(input: Request): Promise<str
   ]);
   if (chainId !== hex(BigInt(chain.chainId)) || !validBlock(latest) || !validBlock(safe) ||
       BigInt(safe.number) > BigInt(latest.number)) throw new Error("native_rpc_unavailable");
+  if (nativeAuthorizationMethod(a) === "permit2") {
+    const nonce = BigInt(a.nonce);
+    const bitmap = await rpc<string>("eth_call", [{ to: nativePermit2Address, data: encodeFunctionData({
+      abi: [{ type: "function", name: "nonceBitmap", stateMutability: "view",
+        inputs: [{ name: "owner", type: "address" }, { name: "wordPos", type: "uint256" }],
+        outputs: [{ name: "", type: "uint256" }] }],
+      args: [a.payer as Address, nonce >> 8n]
+    }) }, latest.number]);
+    if (typeof bitmap !== "string" || !word.test(bitmap)) throw new Error("native_rpc_unavailable");
+    if (((BigInt(bitmap) >> (nonce & 255n)) & 1n) === 1n) return null;
+    const allowance = await rpc<string>("eth_call", [{ to: chain.asset, data: encodeFunctionData({
+      abi: [{ type: "function", name: "allowance", stateMutability: "view",
+        inputs: [{ name: "owner", type: "address" }, { name: "spender", type: "address" }],
+        outputs: [{ name: "", type: "uint256" }] }],
+      args: [a.payer as Address, nativePermit2Address]
+    }) }, latest.number]);
+    if (typeof allowance !== "string" || !word.test(allowance)) throw new Error("native_rpc_unavailable");
+    if (BigInt(allowance) < BigInt(a.amount)) throw new Error("native_permit2_allowance_required");
+    return safe.number;
+  }
   const data = encodeFunctionData({
     abi: [{ type: "function", name: "authorizationState", stateMutability: "view",
       inputs: [{ name: "authorizer", type: "address" }, { name: "nonce", type: "bytes32" }],
@@ -70,11 +91,17 @@ export async function inspectNativeAuthorization(input: Request & { fromBlock: s
 
     const payer = topic(a.payer), recipient = topic(a.recipient);
     const tokenLogs = receipt.logs.filter(l => l.address?.toLowerCase() === chain.asset && !l.removed && Array.isArray(l.topics));
-    const authorizations = tokenLogs.filter(l => l.topics[0]?.toLowerCase() === usedTopic && l.topics[1]?.toLowerCase() === payer);
     const transfers = tokenLogs.filter(l => l.topics[0]?.toLowerCase() === transferTopic && l.topics[1]?.toLowerCase() === payer);
-    return authorizations.length === 1 && authorizations[0].topics[2]?.toLowerCase() === a.nonce.toLowerCase() &&
-      transfers.length === 1 && transfers[0].topics[2]?.toLowerCase() === recipient && word.test(transfers[0].data) &&
-      BigInt(transfers[0].data) === BigInt(a.amount) ? "confirmed" : "mismatch";
+    const transferred = transfers.length === 1 && transfers[0].topics[2]?.toLowerCase() === recipient && word.test(transfers[0].data) &&
+      BigInt(transfers[0].data) === BigInt(a.amount);
+    if (nativeAuthorizationMethod(a) === "permit2") {
+      const nonce = BigInt(a.nonce), wordPos = nonce >> 8n, bit = 1n << (nonce & 255n);
+      const invalidations = receipt.logs.filter(l => l.address?.toLowerCase() === nativePermit2Address && !l.removed &&
+        l.topics?.[0]?.toLowerCase() === permit2NonceTopic && l.topics[1]?.toLowerCase() === payer);
+      return transferred && invalidations.length === 1 && permit2NonceUsed(invalidations[0].data, wordPos, bit) ? "confirmed" : "mismatch";
+    }
+    const authorizations = tokenLogs.filter(l => l.topics[0]?.toLowerCase() === usedTopic && l.topics[1]?.toLowerCase() === payer);
+    return authorizations.length === 1 && authorizations[0].topics[2]?.toLowerCase() === a.nonce.toLowerCase() && transferred ? "confirmed" : "mismatch";
   };
 
   if (input.txHint && word.test(input.txHint) && await verify(input.txHint) === "confirmed") {
@@ -84,11 +111,17 @@ export async function inspectNativeAuthorization(input: Request & { fromBlock: s
   // Robinhood is a fast L2. A fixed 1,000-block lifetime can miss valid
   // authorizations; page the safe range and persist the returned cursor instead.
   const end = BigInt(safe.number) < BigInt(start) + 499n ? BigInt(safe.number) : BigInt(start) + 499n;
-  const logs = await rpc<Log[]>("eth_getLogs", [{ address: chain.asset, fromBlock: start, toBlock: hex(end),
-    topics: [usedTopic, topic(a.payer), a.nonce.toLowerCase()] }]);
+  const permit2 = nativeAuthorizationMethod(a) === "permit2";
+  const logs = await rpc<Log[]>("eth_getLogs", [permit2
+    ? { address: nativePermit2Address, fromBlock: start, toBlock: hex(end), topics: [permit2NonceTopic, topic(a.payer)] }
+    : { address: chain.asset, fromBlock: start, toBlock: hex(end), topics: [usedTopic, topic(a.payer), a.nonce.toLowerCase()] }]);
   if (!Array.isArray(logs)) throw new Error("native_rpc_unavailable");
-  const matches = logs.filter(l => l.address?.toLowerCase() === chain.asset && !l.removed && l.topics?.[0]?.toLowerCase() === usedTopic &&
-    l.topics[1]?.toLowerCase() === topic(a.payer) && l.topics[2]?.toLowerCase() === a.nonce.toLowerCase());
+  const nonce = permit2 ? BigInt(a.nonce) : 0n, wordPos = nonce >> 8n, bit = 1n << (nonce & 255n);
+  const matches = logs.filter(l => permit2
+    ? l.address?.toLowerCase() === nativePermit2Address && !l.removed && l.topics?.[0]?.toLowerCase() === permit2NonceTopic &&
+      l.topics[1]?.toLowerCase() === topic(a.payer) && permit2NonceUsed(l.data, wordPos, bit)
+    : l.address?.toLowerCase() === chain.asset && !l.removed && l.topics?.[0]?.toLowerCase() === usedTopic &&
+      l.topics[1]?.toLowerCase() === topic(a.payer) && l.topics[2]?.toLowerCase() === a.nonce.toLowerCase());
   if (matches.length > 1 || (matches.length === 1 && !word.test(matches[0].transactionHash ?? ""))) return { status: "mismatch" };
   if (matches.length === 1) {
     const txHash = matches[0].transactionHash!.toLowerCase();
@@ -110,10 +143,17 @@ function validBlock(block: Block | null): block is Block {
 
 function requireAuthorization(a: NativeAuthorization) {
   const chain = nativeX402Chains[a.chain];
+  const permit2 = nativeAuthorizationMethod(a) === "permit2";
+  const nonceOk = permit2 ? /^(0|[1-9]\d{0,77})$/.test(a.nonce) && BigInt(a.nonce) < 2n ** 256n : word.test(a.nonce);
   if (!chain || !address.test(a.payer) || !address.test(a.recipient) || a.payer.toLowerCase() === a.recipient.toLowerCase() ||
-    !word.test(a.nonce) || !/^[1-9]\d{0,15}$/.test(a.amount) || !Number.isSafeInteger(a.validAfter) ||
+    !nonceOk || !/^[1-9]\d{0,15}$/.test(a.amount) || !Number.isSafeInteger(a.validAfter) ||
     !Number.isSafeInteger(a.validBefore) || a.validAfter < 0 || a.validAfter >= a.validBefore) throw new Error("invalid_native_authorization");
   return chain;
+}
+
+function permit2NonceUsed(data: string, wordPos: bigint, bit: bigint) {
+  if (!/^0x[a-f0-9]{128}$/i.test(data)) return false;
+  return BigInt(`0x${data.slice(2, 66)}`) === wordPos && (BigInt(`0x${data.slice(66)}`) & bit) === bit;
 }
 
 function nativeRpc(url: string, fetcher = fetch) {

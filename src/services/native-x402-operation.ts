@@ -4,7 +4,7 @@ import { db, hasDatabaseUrl } from "@/db/client";
 import { kvStore } from "@/db/schema";
 import { readEnv } from "@/lib/env";
 import { paymentProvider } from "@/lib/payment-provider";
-import { nativeAuthorizationKey, nativeChargeUsd, nativePaymentQuote, nativeX402Chains, parseNativePayment,
+import { nativeAuthorizationKey, nativeChargeUsd, nativePaymentQuote, nativePermit2Enabled, nativeX402Chains, parseNativePayment,
   type NativeAuthorization, type NativeX402Chain } from "@/lib/native-x402";
 import { NativeFacilitator } from "@/lib/native-x402-facilitator";
 import { checkpointNativeAuthorization, inspectNativeAuthorization } from "@/lib/native-x402-receipt";
@@ -35,7 +35,7 @@ type Operation = Omit<QuoteClaims, "expiresAt" | "termsDigest"> & {
 };
 
 export class NativeOperationError extends Error {
-  constructor(readonly code: string, readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 410 | 422 | 503, message: string) { super(message); }
+  constructor(readonly code: string, readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 410 | 412 | 422 | 503, message: string) { super(message); }
 }
 const unavailable = () => new NativeOperationError("native_x402_unavailable", 503, "Native x402 direct payment is not available on this deployment.");
 const invalid = () => new NativeOperationError("invalid_native_x402_payment", 422, "The signed payment must match the original ContextKit quote and operation token.");
@@ -45,14 +45,14 @@ export class NativeX402OperationService {
   constructor(private readonly env: AppBindings["Bindings"] = {}, private readonly fetcher = fetch) {}
 
   publicConfiguration() {
-    try { return { enabled: true, origin: this.checkout().origin }; }
-    catch { return { enabled: false, origin: "https://contextkit.pro" }; }
+    try { const config = this.checkout(); return { enabled: true, origin: config.origin, permit2: config.permit2 }; }
+    catch { return { enabled: false, origin: "https://contextkit.pro", permit2: false }; }
   }
 
   quote(input: NativeOperationInput) {
     this.checkIdentity(input);
     const config = this.checkout();
-    const accepts = nativePaymentQuote(input.endpoint, config.recipients);
+    const accepts = nativePaymentQuote(input.endpoint, config.recipients, { permit2: config.permit2 });
     const claims: QuoteClaims = { id: `xop_${randomBytes(16).toString("hex")}`, ownerId: input.identity?.ownerId ?? null,
       endpoint: input.endpoint, route: input.route, bodyDigest: digest(input.rawBody), termsDigest: digest(JSON.stringify(accepts)),
       expiresAt: Date.now() + 900_000 };
@@ -73,9 +73,9 @@ export class NativeX402OperationService {
     const [data, mac] = token.split(".");
     if (!mac || !equal(mac, createHmac("sha256", config.secret).update(data).digest("hex")) || claims.expiresAt <= Date.now() ||
       claims.ownerId !== (input.identity?.ownerId ?? null) || claims.endpoint !== input.endpoint || claims.route !== input.route || claims.bodyDigest !== digest(input.rawBody)) throw invalid();
-    const requirements = nativePaymentQuote(input.endpoint, config.recipients);
+    const requirements = nativePaymentQuote(input.endpoint, config.recipients, { permit2: config.permit2 });
     if (digest(JSON.stringify(requirements)) !== claims.termsDigest) throw invalid();
-    const parsed = await parseNativePayment({ header, resourceUrl: config.origin + input.route, requirements, now: Date.now() });
+    const parsed = await parseNativePayment({ header, resourceUrl: config.origin + input.route, requirements, now: Date.now(), permit2: config.permit2 });
     if (!parsed) throw invalid();
     const a = parsed.authorization;
     const facilitator = new NativeFacilitator(config.facilitator, this.fetcher);
@@ -84,7 +84,13 @@ export class NativeX402OperationService {
       checkpoint = await checkpointNativeAuthorization({ authorization: a, rpcUrl: this.rpc(a.chain), fetcher: this.fetcher });
       if (!checkpoint) throw new NativeOperationError("native_x402_already_used", 409, "That authorization is already in use. Do not pay twice.");
       if (!await facilitator.verify(parsed)) throw invalid();
-    } catch (error) { if (error instanceof NativeOperationError) throw error; throw unavailable(); }
+    } catch (error) {
+      if (error instanceof NativeOperationError) throw error;
+      if (error instanceof Error && error.message === "native_permit2_allowance_required") {
+        throw new NativeOperationError("native_permit2_allowance_required", 412, "Approve the canonical Permit2 contract for this token before paying with Permit2.");
+      }
+      throw unavailable();
+    }
     if (a.validBefore <= Math.floor(Date.now() / 1000) + 5 || claims.expiresAt <= Date.now()) throw invalid();
     const operation: Operation = { id: claims.id, ownerId: claims.ownerId, apiKeyId: input.identity?.apiKeyId, endpoint: claims.endpoint,
       route: claims.route, bodyDigest: claims.bodyDigest, tokenDigest: digest(token), amountUsd: nativeChargeUsd(claims.endpoint), authorization: a,
@@ -273,7 +279,7 @@ export class NativeX402OperationService {
       origin = url.origin;
       new NativeFacilitator(facilitator, this.fetcher);
     } catch { throw unavailable(); }
-    return { origin, secret, facilitator, recipients: receivers };
+    return { origin, secret, facilitator, recipients: receivers, permit2: nativePermit2Enabled(this.env as Record<string, unknown>) };
   }
 }
 
