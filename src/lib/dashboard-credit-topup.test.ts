@@ -9,9 +9,9 @@ import {
 } from "@/lib/dashboard-credit-topup";
 import { nativeX402Chains } from "@/lib/native-x402-chains";
 
-test("dashboard top-up defaults omitted chain selection to Base", () => {
-  assert.equal(parseDashboardTopUpChain(undefined), "base");
-  assert.equal(parseDashboardTopUpChain(""), "base");
+test("new dashboard top-ups default omitted chain selection to Robinhood", () => {
+  assert.equal(parseDashboardTopUpChain(undefined), "robinhood");
+  assert.equal(parseDashboardTopUpChain(""), "robinhood");
   assert.equal(parseDashboardTopUpChain("base"), "base");
   assert.equal(parseDashboardTopUpChain("robinhood"), "robinhood");
   assert.throws(() => parseDashboardTopUpChain("ethereum"), /invalid_topup_chain/);
@@ -43,6 +43,7 @@ test("historical Base invoices keep the original authorization text and claim ke
   assert.deepEqual(normalizeDashboardTopUpInvoice({ network: undefined, asset: undefined }), {
     network: "base", asset: "USDC", chainId: 8453
   });
+  assert.equal(dashboardTopUpWalletMessage({ ...invoice, network: undefined }, "https://checkout.example.test").includes("Network: Base (8453)"), true);
 });
 
 test("Robinhood invoices bind USDG, chain 4663, and a namespaced transaction claim", () => {
@@ -65,22 +66,22 @@ test("Robinhood invoices bind USDG, chain 4663, and a namespaced transaction cla
   assert.equal(nativeX402Chains.robinhood.asset, "0x5fc5360d0400a0fd4f2af552add042d716f1d168");
 });
 
-test("checkout options keep Base as the default and report each configured rail", () => {
+test("checkout options default to Robinhood and keep Base selectable", () => {
   const options = dashboardTopUpCheckoutOptions({
     basePayTo: "0x0000000000000000000000000000000000000030",
     robinhoodPayTo: "0x0000000000000000000000000000000000000031",
     usdcContract: nativeX402Chains.base.asset,
     usdgContract: nativeX402Chains.robinhood.asset
   });
-  assert.equal(options.defaultChain, "base");
+  assert.equal(options.defaultChain, "robinhood");
   assert.deepEqual(options.chains.map((chain) => [chain.chain, chain.asset, chain.available]), [
-    ["base", "USDC", true],
-    ["robinhood", "USDG", true]
+    ["robinhood", "USDG", true],
+    ["base", "USDC", true]
   ]);
   assert.equal(dashboardTopUpCheckoutOptions({
     basePayTo: "0x0000000000000000000000000000000000000030",
     robinhoodPayTo: "0x0000000000000000000000000000000000000000",
     usdcContract: nativeX402Chains.base.asset,
     usdgContract: nativeX402Chains.robinhood.asset
-  }).chains[1].available, false);
+  }).chains[0].available, false);
 });

@@ -398,7 +398,7 @@ Self-serve crypto top-up:
 
 1. Open `/dashboard/credits`.
 2. Connect an injected wallet such as Coinbase Wallet, MetaMask, or Rabby.
-3. Choose Base USDC or Robinhood USDG, then choose a credit amount and sign a message authorizing the paying wallet for this invoice. This message does not transfer funds. Omitting the network keeps the historical Base checkout.
+3. Choose Robinhood USDG or Base USDC, then choose a credit amount and sign a message authorizing the paying wallet for this invoice. This message does not transfer funds. New invoices default to Robinhood Chain; Base remains selectable. Already-created invoices without a stored chain stay on Base.
 4. Approve the exact token transfer on the selected chain from that wallet. ContextKit verifies the confirmed receipt and grants credits once.
 
 The dashboard never receives a private key and no transaction-hash copy/paste is required. If verification fails after a transfer, retry verification with the existing transaction; do not pay again. Contact support with the transaction hash if the invoice predates wallet authorization or has expired.

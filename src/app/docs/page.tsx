@@ -549,7 +549,7 @@ export default function DocsPage() {
               </p>
               <CodeBlock code={creditsCurl} />
               <p className="mt-3">
-                Users can buy credits from <code>/dashboard/credits</code>. Connect a browser wallet, choose Base USDC or Robinhood USDG, choose an amount, and approve the exact transfer. The dashboard waits for confirmation and verifies the transaction automatically; no transaction-hash copy/paste is required.
+                Users can buy credits from <code>/dashboard/credits</code>. Connect a browser wallet, use the default Robinhood USDG checkout or switch to Base USDC, choose an amount, and approve the exact transfer. The dashboard waits for confirmation and verifies the transaction automatically; no transaction-hash copy/paste is required.
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {["Connects through Wagmi without custody", "Verifies the Base USDC or Robinhood USDG Transfer event", "Requires recipient and amount to match the invoice", "Blocks reused transaction hashes"].map((item) => (

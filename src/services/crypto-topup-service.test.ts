@@ -116,7 +116,7 @@ test("top-up maintenance switch prevents invoice creation", async () => {
   await assert.rejects(checkout.createInvoice({ ownerId: "test", amountUsd: 1, payer: payTo, chain: "robinhood" }, origin), /topup_paused/);
 });
 
-test("checkout options keep Base as the default dashboard rail", () => {
+test("checkout options default to Robinhood and keep Base selectable", () => {
   const checkout = new CryptoTopUpService({
     X402_PAY_TO: payTo,
     CREDIT_USDC_CONTRACT: tokenContract,
@@ -124,8 +124,8 @@ test("checkout options keep Base as the default dashboard rail", () => {
     CREDIT_USDG_CONTRACT: nativeX402Chains.robinhood.asset
   });
   const options = checkout.checkoutOptions();
-  assert.equal(options.defaultChain, "base");
-  assert.deepEqual(options.chains.map((chain) => chain.chain), ["base", "robinhood"]);
+  assert.equal(options.defaultChain, "robinhood");
+  assert.deepEqual(options.chains.map((chain) => chain.chain), ["robinhood", "base"]);
   assert.equal(options.chains.every((chain) => chain.available), true);
 });
 
@@ -142,7 +142,7 @@ test("authorized checkout commits one grant and repeated confirmations return th
     const ownerId = crypto.randomUUID();
     const checkout = new CryptoTopUpService({ X402_PAY_TO: payTo, CREDIT_BASE_RPC_URL: rpcUrl, CREDIT_USDC_CONTRACT: tokenContract });
     try {
-      const { invoice, authorizationMessage } = await checkout.createInvoice({ ownerId, amountUsd: 1, payer: payer.address }, origin);
+      const { invoice, authorizationMessage } = await checkout.createInvoice({ ownerId, amountUsd: 1, payer: payer.address, chain: "base" }, origin);
       const payment = { ownerId, invoiceId: invoice.id, txHash };
       await assert.rejects(checkout.verifyInvoice(payment), /invoice_not_authorized/);
       const signature = await payer.signMessage({ message: authorizationMessage });
@@ -208,7 +208,7 @@ test("Robinhood dashboard checkout credits USDG once and keeps Base claim keys s
     });
     try {
       const { invoice, authorizationMessage } = await checkout.createInvoice({
-        ownerId, amountUsd: 1, payer: payer.address, chain: "robinhood"
+        ownerId, amountUsd: 1, payer: payer.address
       }, origin);
       assert.equal(invoice.network, "robinhood");
       assert.equal(invoice.asset, "USDG");

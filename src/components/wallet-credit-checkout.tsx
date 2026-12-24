@@ -44,8 +44,8 @@ type PaymentState =
   | { phase: "error"; message: string; hash?: Hash; invoiceId?: string; chain?: DashboardTopUpChain };
 
 const defaultChains: CheckoutChainOption[] = [
-  { chain: "base", chainId: 8453, network: "Base", asset: "USDC", available: true },
-  { chain: "robinhood", chainId: 4663, network: "Robinhood Chain", asset: "USDG", available: true }
+  { chain: "robinhood", chainId: 4663, network: "Robinhood Chain", asset: "USDG", available: true },
+  { chain: "base", chainId: 8453, network: "Base", asset: "USDC", available: true }
 ];
 
 export function WalletCreditCheckout({
@@ -65,7 +65,7 @@ export function WalletCreditCheckout({
   const { switchChainAsync } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
   const { writeContractAsync } = useWriteContract();
-  const [selectedChain, setSelectedChain] = useState<DashboardTopUpChain>("base");
+  const [selectedChain, setSelectedChain] = useState<DashboardTopUpChain>("robinhood");
   const [chainOptions, setChainOptions] = useState<CheckoutChainOption[]>(defaultChains);
   const selected = chainOptions.find((option) => option.chain === selectedChain) ?? defaultChains[0];
   const publicClient = usePublicClient({ chainId: selected.chainId });
@@ -79,7 +79,7 @@ export function WalletCreditCheckout({
         const payload = await response.json() as { defaultChain?: DashboardTopUpChain; chains?: CheckoutChainOption[] };
         if (!Array.isArray(payload.chains) || !payload.chains.length) return;
         setChainOptions(payload.chains);
-        const preferred = payload.chains.find((option) => option.chain === (payload.defaultChain ?? "base") && option.available)
+        const preferred = payload.chains.find((option) => option.chain === (payload.defaultChain ?? "robinhood") && option.available)
           ?? payload.chains.find((option) => option.available)
           ?? payload.chains[0];
         if (preferred) setSelectedChain(preferred.chain);

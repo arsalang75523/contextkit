@@ -52,7 +52,7 @@ The first request returns a v2 quote and a private, authenticated operation toke
 
 ### Dashboard credit checkout
 
-Signed-in dashboard users can top up account credits from `/dashboard/credits` by transferring Base USDC or Robinhood USDG. The checkout defaults to Base, so existing invoices and clients that omit `chain` keep the previous path. Robinhood uses chain `4663` and canonical USDG `0x5fc5360d0400a0fd4f2af552add042d716f1d168`. Set `CREDIT_ROBINHOOD_PAY_TO` when the Robinhood receiver should differ from `X402_PAY_TO`. This browser transfer flow is independent of the gated native x402 previews.
+Signed-in dashboard users can top up account credits from `/dashboard/credits` by transferring Robinhood USDG or Base USDC. The checkout defaults to Robinhood Chain. New `POST /api/dashboard/credits/top-up` requests that omit `chain` also default to Robinhood. Already-created invoices that lack the new chain fields stay on Base, and historical Base receipts keep their original claim keys. Robinhood uses chain `4663` and canonical USDG `0x5fc5360d0400a0fd4f2af552add042d716f1d168`. Set `CREDIT_ROBINHOOD_PAY_TO` when the Robinhood receiver should differ from `X402_PAY_TO`. This browser transfer flow is independent of the gated native x402 previews.
 
 ### Native $5 / $10 funding invoices
 

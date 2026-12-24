@@ -2,10 +2,12 @@ import { nativeX402Chains, type NativeX402Chain } from "@/lib/native-x402-chains
 
 export type DashboardTopUpChain = NativeX402Chain;
 
-export const dashboardTopUpChains = ["base", "robinhood"] as const;
+export const dashboardTopUpChains = ["robinhood", "base"] as const;
 
 export function parseDashboardTopUpChain(value: unknown): DashboardTopUpChain {
-  if (value === undefined || value === null || value === "") return "base";
+  // New invoices default to Robinhood. Stored invoices without a chain stay Base
+  // through normalizeDashboardTopUpInvoice, which does not use this parser.
+  if (value === undefined || value === null || value === "") return "robinhood";
   if (value === "base" || value === "robinhood") return value;
   throw new Error("invalid_topup_chain");
 }
@@ -78,7 +80,7 @@ export function dashboardTopUpCheckoutOptions(input: {
   const configured = (payTo: string, token: string) =>
     /^0x[a-fA-F0-9]{40}$/.test(payTo) && !/^0x0{40}$/i.test(payTo) && /^0x[a-fA-F0-9]{40}$/.test(token);
   return {
-    defaultChain: "base" as const,
+    defaultChain: "robinhood" as const,
     chains: dashboardTopUpChains.map((chain) => {
       const config = nativeX402Chains[chain];
       const payTo = chain === "base" ? input.basePayTo : input.robinhoodPayTo;
