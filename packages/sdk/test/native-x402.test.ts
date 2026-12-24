@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { recoverTypedDataAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { NativeX402Client, NativeX402ClientError, type NativeEvmSigner, type NativeTransferTypedData, type NativeX402Chain } from "../src/index";
+import { NativeX402Client, NativeX402ClientError, type NativeEvmSigner, type NativePermit2TypedData, type NativeTransferTypedData, type NativeX402Chain } from "../src/index";
 
 const origin = "https://native.test", apiKey = "ck_live_fixture_only";
 const recipient = `0x${"22".repeat(20)}`;
@@ -37,11 +37,12 @@ for (const chain of allChains) test(`native SDK ${chain} operation protects the 
   let data: NativeTransferTypedData | undefined;
   const signer: NativeEvmSigner = { address: wallet.address, signTypedData: async input => {
     signatures++;
-    data = input;
+    assert.equal(input.primaryType, "TransferWithAuthorization");
+    data = input as NativeTransferTypedData;
     assert.equal(input.domain.chainId, networks[chain].chainId);
     assert.equal(input.domain.verifyingContract, networks[chain].asset);
-    assert.equal(input.message.value, BigInt(Math.round(cost * 1_000_000)));
-    return wallet.signTypedData(input);
+    assert.equal((input as NativeTransferTypedData).message.value, BigInt(Math.round(cost * 1_000_000)));
+    return wallet.signTypedData(input as NativeTransferTypedData);
   } };
   const fetcher = (async (url: unknown, init?: RequestInit) => {
     assert.equal(init?.redirect, "error");
@@ -99,7 +100,9 @@ for (const chain of allChains) test(`native SDK ${chain} funding signs the exact
   const payer = wallet.address.toLowerCase(), idempotencyKey = "invoice_fixture_2026";
   const signedData: NativeTransferTypedData[] = [];
   let submitted = 0, createCalls = 0, changedQuote = true;
-  const signer: NativeEvmSigner = { address: wallet.address, signTypedData: async data => { signedData.push(data); return wallet.signTypedData(data); } };
+  const signer: NativeEvmSigner = { address: wallet.address, signTypedData: async data => {
+    signedData.push(data as NativeTransferTypedData); return wallet.signTypedData(data as NativeTransferTypedData);
+  } };
   const fetcher = (async (url: unknown, init?: RequestInit) => {
     assert.equal(init?.redirect, "error");
     const headers = new Headers(init?.headers);
@@ -139,6 +142,82 @@ for (const chain of allChains) test(`native SDK ${chain} funding signs the exact
   await assert.rejects(client.submitInvoice(handle, approval, signer), /already attempted/);
   assert.equal((await client.invoiceStatus(invoiceId)).status, "credited");
   assert.deepEqual([submitted, signedData.length], [1, 1]);
+});
+
+const permit2Proxy = "0x402085c248eea27d92e8b30b2c58ed07f9e20001";
+const permit2Address = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+
+function permit2Requirement(chain: NativeX402Chain, cost: number) {
+  return { ...requirement(chain, cost), extra: { ...requirement(chain, cost).extra, assetTransferMethod: "permit2" as const } };
+}
+
+for (const chain of allChains) test(`native SDK ${chain} Permit2 signing is explicit and pins the proxy spender, token, recipient and invoice nonce`, async () => {
+  const cost = 0.19, path = "/api/x402/memory-enrichment";
+  const resource = { url: origin + path, description: "ContextKit fixture", mimeType: "application/json" };
+  const extensions = { "contextkit-operation": { info: { id: operationId, token, statusPath: operationPath } } };
+  const quote = { x402Version: 2, resource, accepts: allChains.flatMap(c => [requirement(c, cost), permit2Requirement(c, cost)]), extensions };
+  const body = { messages: [{ role: "user", content: "Fixture" }] };
+  let signed: NativePermit2TypedData | undefined;
+  const signer: NativeEvmSigner = { address: wallet.address, signTypedData: async input => {
+    assert.equal(input.primaryType, "PermitWitnessTransferFrom");
+    signed = input as NativePermit2TypedData;
+    return wallet.signTypedData(input as NativePermit2TypedData);
+  } };
+  const fetcher = (async (url: unknown, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    const payment = headers.get("Payment-Signature");
+    if (payment) {
+      const payload = proof(payment);
+      assert.equal(payload.accepted.extra.assetTransferMethod, "permit2");
+      assert.equal(payload.payload.permit2Authorization.spender, permit2Proxy);
+      assert.equal(payload.payload.permit2Authorization.permitted.token, networks[chain].asset);
+      assert.equal(payload.payload.permit2Authorization.witness.to, recipient);
+      assert.equal(await recoverTypedDataAddress({ ...signed!, signature: payload.payload.signature }), wallet.address);
+      return Response.json({ id: operationId, status: "pending", network: networks[chain].network, asset: networks[chain].symbol,
+        amountUsd: cost, payer: wallet.address, statusPath: operationPath }, { status: 202 });
+    }
+    assert.equal(url, origin + path);
+    return Response.json(quote, { status: 402 });
+  }) as typeof fetch;
+  const client = new NativeX402Client({ baseUrl: origin, fetch: fetcher });
+  const handle = await client.quoteOperation(path, body);
+  await assert.rejects(client.submitOperation(handle, { chain, amountUsd: cost, recipient: `0x${"33".repeat(20)}`, transferMethod: "permit2" }, {
+    address: wallet.address, signTypedData: async () => { throw new Error("must not sign a mismatched recipient"); }
+  }), /approved chain/);
+  const status = await client.submitOperation(handle, { chain, amountUsd: cost, recipient, transferMethod: "permit2" }, signer);
+  assert.equal(status.status, "pending");
+  assert.equal(signed?.domain.verifyingContract, permit2Address);
+  assert.equal(signed?.message.spender, permit2Proxy);
+});
+
+for (const chain of allChains) test(`native SDK ${chain} Permit2 invoice signs the server nonce as a uint256 and keeps the original terms`, async () => {
+  const cost = chain === "base" ? 5 : 10;
+  const terms = requirement(chain, cost), permit2Terms = permit2Requirement(chain, cost);
+  const paymentUrl = `${origin}${invoicePath}/pay`;
+  const resource = { url: paymentUrl, description: "ContextKit credit invoice", mimeType: "application/json" };
+  const extensions = { "contextkit-invoice": { info: { id: invoiceId, authorizationNonce: invoiceNonce } } };
+  const invoice = { id: invoiceId, status: "awaiting_payment", chain, network: networks[chain].network, asset: networks[chain].symbol,
+    amountUsd: cost, creditUsd: cost, expiresAt: new Date(Date.now() + 120_000).toISOString(), paymentUrl, authorizationNonce: invoiceNonce,
+    requirement: terms, permit2Requirement: permit2Terms };
+  const { paymentUrl: _url, authorizationNonce: _nonce, requirement: _terms, permit2Requirement: _permit2, ...status } = invoice;
+  let signed: NativePermit2TypedData | undefined;
+  const signer: NativeEvmSigner = { address: wallet.address, signTypedData: async data => {
+    signed = data as NativePermit2TypedData; return wallet.signTypedData(data as NativePermit2TypedData);
+  } };
+  const fetcher = (async (url: unknown, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if (url === `${origin}/api/auth/credits/native-top-ups`) return Response.json(invoice, { status: 201 });
+    const payment = headers.get("Payment-Signature");
+    if (!payment) return Response.json({ x402Version: 2, resource, accepts: [terms, permit2Terms], extensions }, { status: 402 });
+    const payload = proof(payment);
+    assert.equal(payload.payload.permit2Authorization.nonce, BigInt(invoiceNonce).toString());
+    assert.equal(payload.accepted.extra.assetTransferMethod, "permit2");
+    assert.equal(await recoverTypedDataAddress({ ...signed!, signature: payload.payload.signature }), wallet.address);
+    return Response.json({ ...status, status: "pending" }, { status: 202 });
+  }) as typeof fetch;
+  const client = new NativeX402Client({ baseUrl: origin, apiKey, fetch: fetcher });
+  const handle = await client.createInvoice({ chain, payer: wallet.address, amountUsd: cost, idempotencyKey: "invoice_permit2_2026" });
+  assert.equal((await client.submitInvoice(handle, { chain, amountUsd: cost, recipient, transferMethod: "permit2" }, signer)).status, "pending");
 });
 
 test("native SDK fails closed for production origins, missing Marketplace account identity and untrusted paths", async () => {

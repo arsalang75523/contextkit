@@ -20,10 +20,11 @@ export const nativeServices: readonly Service[] = [
   { name: "experience-buy", path: "/api/experience/buy", endpoint: "experience-buy", accountRequired: true, group: "buy" }
 ];
 
-export function nativeX402Catalog(origin: string, enabled: boolean) {
+export function nativeX402Catalog(origin: string, enabled: boolean, permit2 = false) {
+  const transferMethods = enabled && permit2 ? ["eip3009", "permit2"] as const : ["eip3009"] as const;
   return {
     provider: "contextkit-native", status: enabled ? "staging-preview" : "disabled", acceptingPayments: enabled,
-    protocolVersion: 2, scheme: "exact", transferMethod: "eip3009",
+    protocolVersion: 2, scheme: "exact", transferMethod: "eip3009", transferMethods,
     networks: Object.values(nativeX402Chains).map(({ chainId, network, symbol, asset, decimals }) => ({ chainId, network, symbol, asset, decimals })),
     services: nativeServices.map(({ name, path, endpoint, accountRequired, group }) => ({ name, path, group,
       ...(enabled && { url: new URL(path, origin).href }), method: "POST", priceUsd: endpointPricing[endpoint], accountRequired,

@@ -90,7 +90,7 @@ const nativeAsset = z.enum(["USDC", "USDG"]);
 const nativeRequirement = z.object({
   scheme: z.literal("exact"), network: nativeNetwork, asset: agentTopUpWalletSchema,
   amount: z.string().regex(/^[1-9]\d*$/), payTo: agentTopUpWalletSchema, maxTimeoutSeconds: z.number().int().positive(),
-  extra: z.object({ name: z.string(), version: z.string(), assetTransferMethod: z.literal("eip3009") })
+  extra: z.object({ name: z.string(), version: z.string(), assetTransferMethod: z.enum(["eip3009", "permit2"]) })
 });
 const nativeQuote = z.object({
   x402Version: z.literal(2), resource: z.object({ url: z.string().url(), description: z.string(), mimeType: z.string() }),
@@ -120,7 +120,8 @@ const nativeInvoice = z.object({
   id: nativeInvoiceId, status: z.enum(["awaiting_payment", "pending", "credited", "expired"]), chain: nativeChain, network: nativeNetwork,
   asset: nativeAsset, amountUsd: nativeInvoiceAmount, creditUsd: nativeInvoiceAmount, expiresAt: z.string(),
   transactionHash: z.string().optional(), creditedAt: z.string().optional(), reconciliationRequired: z.literal(true).optional(),
-  paymentUrl: z.string().url().optional(), authorizationNonce: nativeInvoiceNonce.optional(), requirement: nativeRequirement.optional()
+  paymentUrl: z.string().url().optional(), authorizationNonce: nativeInvoiceNonce.optional(), requirement: nativeRequirement.optional(),
+  permit2Requirement: nativeRequirement.optional()
 });
 const nativeInvoiceQuote = nativeQuote.extend({ extensions: z.object({ "contextkit-invoice": z.object({ info: z.object({
   id: nativeInvoiceId, authorizationNonce: nativeInvoiceNonce

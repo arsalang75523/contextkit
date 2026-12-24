@@ -5,8 +5,8 @@ import { kvStore } from "@/db/schema";
 import { readEnv } from "@/lib/env";
 import { paymentProvider } from "@/lib/payment-provider";
 import { agentTopUpIdempotencyKeySchema, agentTopUpWalletSchema } from "@/lib/agent-credit-topup";
-import { nativeAuthorizationKey, nativePaymentRequirement, nativeX402Chains, parseNativePayment,
-  type NativeAuthorization, type NativePaymentRequirement, type NativeX402Chain } from "@/lib/native-x402";
+import { nativeAuthorizationKey, nativeInvoiceNonceMatches, nativeInvoiceRequirements, nativePaymentRequirement, nativePermit2Enabled,
+  nativeX402Chains, parseNativePayment, type NativeAuthorization, type NativePaymentRequirement, type NativeX402Chain } from "@/lib/native-x402";
 import { checkpointNativeAuthorization, inspectNativeAuthorization, type NativeReceiptInspection } from "@/lib/native-x402-receipt";
 import { NativeFacilitator } from "@/lib/native-x402-facilitator";
 import { mutatePostgresCredits } from "@/services/credit-service";
@@ -19,14 +19,14 @@ const iso = (now: number) => new Date(now).toISOString();
 
 type Invoice = {
   id: string; ownerId: string; apiKeyId: string; payer: string; chain: NativeX402Chain; amountUsd: 5 | 10;
-  requirement: NativePaymentRequirement; paymentUrl: string; nonce: string; expiresAt: string;
+  requirement: NativePaymentRequirement; permit2Requirement?: NativePaymentRequirement; paymentUrl: string; nonce: string; expiresAt: string;
   status: "awaiting_payment" | "pending" | "credited" | "expired";
   authorization?: NativeAuthorization; fromBlock?: string; nextBlock?: string; nextCheckAt?: string;
   txHint?: string; transactionHash?: string; creditedAt?: string; reconciliationRequired?: true;
 };
 
 export class NativeTopUpError extends Error {
-  constructor(readonly code: string, readonly status: 400 | 403 | 404 | 409 | 410 | 422 | 503, message: string) { super(message); }
+  constructor(readonly code: string, readonly status: 400 | 403 | 404 | 409 | 410 | 412 | 422 | 503, message: string) { super(message); }
 }
 
 const unavailable = () => new NativeTopUpError("native_top_up_unavailable", 503, "Native x402 top-ups are not configured.");
@@ -49,6 +49,7 @@ export class NativeCreditTopUpService {
     const candidate: Invoice = {
       id, ownerId: input.ownerId, apiKeyId: input.apiKeyId, payer, chain: input.chain, amountUsd: input.amountUsd,
       requirement: nativePaymentRequirement(input.chain, input.amountUsd, config.recipient),
+      ...(config.permit2 && { permit2Requirement: nativePaymentRequirement(input.chain, input.amountUsd, config.recipient, "permit2") }),
       paymentUrl: `${config.origin}/api${nativeTopUpPath}/${id}/pay`, nonce: `0x${randomBytes(32).toString("hex")}`,
       expiresAt: iso(Date.now() + 900_000), status: "awaiting_payment"
     };
@@ -70,16 +71,19 @@ export class NativeCreditTopUpService {
     requireAwaiting(invoice);
     this.validateTerms(invoice);
     return { x402Version: 2, resource: { url: invoice.paymentUrl, description: "ContextKit credit invoice", mimeType: "application/json" },
-      accepts: [invoice.requirement], extensions: { "contextkit-invoice": { info: { id, authorizationNonce: invoice.nonce } } } };
+      accepts: invoice.permit2Requirement ? [invoice.requirement, invoice.permit2Requirement] : [invoice.requirement],
+      extensions: { "contextkit-invoice": { info: { id, authorizationNonce: invoice.nonce } } } };
   }
 
   async pay(ownerId: string, id: string, header: string) {
     const invoice = await this.owned(ownerId, id);
     requireAwaiting(invoice);
     const config = this.validateTerms(invoice);
-    const parsed = await parseNativePayment({ header, resourceUrl: invoice.paymentUrl, requirements: [invoice.requirement],
-      expectedPayer: invoice.payer, expectedNonce: invoice.nonce, now: Date.now() });
-    if (!parsed || parsed.authorization.validBefore > Math.floor(Date.parse(invoice.expiresAt) / 1000)) throw invalidProof();
+    const requirements = invoice.permit2Requirement ? [invoice.requirement, invoice.permit2Requirement] : [invoice.requirement];
+    const parsed = await parseNativePayment({ header, resourceUrl: invoice.paymentUrl, requirements,
+      expectedPayer: invoice.payer, expectedNonce: invoice.nonce, now: Date.now(), permit2: Boolean(invoice.permit2Requirement) });
+    if (!parsed || parsed.authorization.validBefore > Math.floor(Date.parse(invoice.expiresAt) / 1000) ||
+      !nativeInvoiceNonceMatches(parsed.authorization, invoice.nonce)) throw invalidProof();
     const a = parsed.authorization;
     const facilitator = new NativeFacilitator(config.facilitatorUrl, this.fetcher);
     let fromBlock: string | null;
@@ -90,6 +94,9 @@ export class NativeCreditTopUpService {
       verified = await facilitator.verify(parsed);
     } catch (error) {
       if (error instanceof NativeTopUpError) throw error;
+      if (error instanceof Error && error.message === "native_permit2_allowance_required") {
+        throw new NativeTopUpError("native_permit2_allowance_required", 412, "Approve the canonical Permit2 contract for this token before paying with Permit2.");
+      }
       throw unavailable();
     }
     if (!verified) throw invalidProof();
@@ -146,7 +153,7 @@ export class NativeCreditTopUpService {
     const a = leased.authorization;
     let result: NativeReceiptInspection;
     if (a.chain !== leased.chain || a.payer !== leased.payer || a.recipient !== leased.requirement.payTo ||
-      a.nonce !== leased.nonce || a.amount !== String(leased.amountUsd * 1_000_000)) result = { status: "mismatch" };
+      !nativeInvoiceNonceMatches(a, leased.nonce) || a.amount !== String(leased.amountUsd * 1_000_000)) result = { status: "mismatch" };
     else {
       try {
         result = await inspectNativeAuthorization({ authorization: a, rpcUrl: this.rpcUrl(leased.chain),
@@ -192,7 +199,8 @@ export class NativeCreditTopUpService {
     return { id: invoice.id, status, chain: invoice.chain, network: chain.network, asset: chain.symbol, amountUsd: invoice.amountUsd,
       creditUsd: invoice.amountUsd, expiresAt: invoice.expiresAt, transactionHash: invoice.transactionHash, creditedAt: invoice.creditedAt,
       reconciliationRequired: invoice.reconciliationRequired, ...(status === "awaiting_payment" && {
-        paymentUrl: invoice.paymentUrl, authorizationNonce: invoice.nonce, requirement: invoice.requirement
+        paymentUrl: invoice.paymentUrl, authorizationNonce: invoice.nonce, requirement: invoice.requirement,
+        ...(invoice.permit2Requirement && { permit2Requirement: invoice.permit2Requirement })
       }) };
   }
 
@@ -223,20 +231,24 @@ export class NativeCreditTopUpService {
       new NativeFacilitator(facilitatorUrl, this.fetcher);
       if (new URL(this.rpcUrl(chain)).protocol !== "https:") throw unavailable();
     } catch { throw unavailable(); }
-    return { recipient, origin, facilitatorUrl, rpcUrl: this.rpcUrl(chain) };
+    return { recipient, origin, facilitatorUrl, rpcUrl: this.rpcUrl(chain), permit2: nativePermit2Enabled(this.env as Record<string, unknown>) };
   }
 
   private validateTerms(invoice: Invoice) {
     const config = this.checkout(invoice.chain);
-    const required = nativePaymentRequirement(invoice.chain, invoice.amountUsd, config.recipient);
-    const saved = invoice.requirement;
-    if (saved.scheme !== required.scheme || saved.network !== required.network || saved.asset !== required.asset ||
-      saved.payTo !== required.payTo || saved.amount !== required.amount || saved.maxTimeoutSeconds !== required.maxTimeoutSeconds ||
-      saved.extra.name !== required.extra.name || saved.extra.version !== required.extra.version ||
-      saved.extra.assetTransferMethod !== required.extra.assetTransferMethod ||
+    const required = nativeInvoiceRequirements(invoice.chain, invoice.amountUsd, config.recipient, config.permit2);
+    const saved = invoice.permit2Requirement ? [invoice.requirement, invoice.permit2Requirement] : [invoice.requirement];
+    if (saved.length !== required.length || saved.some((terms, index) => !sameRequirement(terms, required[index])) ||
       invoice.paymentUrl !== `${config.origin}/api${nativeTopUpPath}/${invoice.id}/pay`) throw unavailable();
     return config;
   }
+}
+
+function sameRequirement(saved: NativePaymentRequirement, required: NativePaymentRequirement) {
+  return saved.scheme === required.scheme && saved.network === required.network && saved.asset === required.asset &&
+    saved.payTo === required.payTo && saved.amount === required.amount && saved.maxTimeoutSeconds === required.maxTimeoutSeconds &&
+    saved.extra.name === required.extra.name && saved.extra.version === required.extra.version &&
+    saved.extra.assetTransferMethod === required.extra.assetTransferMethod;
 }
 
 function invoiceStatus(invoice: Invoice) {

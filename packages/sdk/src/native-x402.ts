@@ -5,8 +5,11 @@ const chains = {
   robinhood: { id: 4663, network: "eip155:4663", asset: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", name: "Global Dollar", version: "1" }
 } as const;
 export type NativeX402Chain = keyof typeof chains;
+export type NativeTransferMethod = "eip3009" | "permit2";
 type Hex = `0x${string}`;
 
+const permit2Address = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+const permit2ProxyAddress = "0x402085c248eea27d92e8b30b2c58ed07f9e20001";
 const anonymousPaths = ["/api/x402/summarize", "/api/x402/compress-context", "/api/x402/handoff", "/api/x402/extract-profile",
   "/api/x402/memory-enrichment", "/api/x402/skills/search", "/api/x402/skills/inspect"] as const;
 const accountPaths = ["/api/summarize", "/api/compress-context", "/api/handoff", "/api/extract-profile", "/api/memory-enrichment",
@@ -22,9 +25,10 @@ const token = z.string().max(4096).regex(/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/);
 const chain = z.enum(["base", "robinhood"]);
 const network = z.enum(["eip155:8453", "eip155:4663"]);
 const amount = z.union([z.literal(5), z.literal(10)]);
+const transferMethod = z.enum(["eip3009", "permit2"]);
 const requirement = z.object({ scheme: z.literal("exact"), network, asset: wallet, payTo: wallet,
   amount: z.string().regex(/^[1-9]\d{0,15}$/), maxTimeoutSeconds: z.literal(300),
-  extra: z.object({ name: z.string(), version: z.string(), assetTransferMethod: z.literal("eip3009") }) });
+  extra: z.object({ name: z.string(), version: z.string(), assetTransferMethod: transferMethod }) });
 const quote = z.object({ x402Version: z.literal(2), resource: z.object({ url: z.string().url(), description: z.string(), mimeType: z.string() }),
   accepts: z.array(requirement).min(1) });
 const operationQuote = quote.extend({ extensions: z.object({ "contextkit-operation": z.object({ info: z.object({
@@ -37,24 +41,45 @@ const operationStatus = z.object({ id: operationId, status: z.enum(["pending", "
 const invoiceStatus = z.object({ id: invoiceId, status: z.enum(["awaiting_payment", "pending", "credited", "expired"]), chain, network,
   asset: z.enum(["USDC", "USDG"]), amountUsd: amount, creditUsd: amount, expiresAt: z.string(), transactionHash: z.string().optional(),
   creditedAt: z.string().optional(), reconciliationRequired: z.boolean().optional(), paymentUrl: z.string().url().optional(),
-  authorizationNonce: nonce.optional(), requirement: requirement.optional() });
+  authorizationNonce: nonce.optional(), requirement: requirement.optional(), permit2Requirement: requirement.optional() });
 
 export type NativeOperationStatus = z.infer<typeof operationStatus>;
 export type NativeInvoiceStatus = z.infer<typeof invoiceStatus>;
 export type NativeOperationHandle = { path: NativeOperationPath; bodyJson: string; quote: z.infer<typeof operationQuote> };
 export type NativeInvoiceHandle = { invoice: NativeInvoiceStatus; payer: string };
-export type NativeX402Approval = { chain: NativeX402Chain; amountUsd: number; recipient: string };
+export type NativeX402Approval = { chain: NativeX402Chain; amountUsd: number; recipient: string; transferMethod?: NativeTransferMethod };
 
 const authorizationTypes = { TransferWithAuthorization: [
   { name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" },
   { name: "validAfter", type: "uint256" }, { name: "validBefore", type: "uint256" }, { name: "nonce", type: "bytes32" }
 ] } as const;
+const permit2WitnessTypes = {
+  PermitWitnessTransferFrom: [
+    { name: "permitted", type: "TokenPermissions" }, { name: "spender", type: "address" },
+    { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" }, { name: "witness", type: "Witness" }
+  ],
+  TokenPermissions: [{ name: "token", type: "address" }, { name: "amount", type: "uint256" }],
+  Witness: [{ name: "to", type: "address" }, { name: "validAfter", type: "uint256" }]
+} as const;
 export type NativeTransferTypedData = {
   domain: { name: string; version: string; chainId: number; verifyingContract: Hex };
   types: typeof authorizationTypes; primaryType: "TransferWithAuthorization";
   message: { from: Hex; to: Hex; value: bigint; validAfter: bigint; validBefore: bigint; nonce: Hex };
 };
-export type NativeEvmSigner = { address: string; signTypedData(data: NativeTransferTypedData): Promise<Hex> };
+export type NativePermit2TypedData = {
+  domain: { name: "Permit2"; chainId: number; verifyingContract: Hex };
+  types: typeof permit2WitnessTypes; primaryType: "PermitWitnessTransferFrom";
+  message: { permitted: { token: Hex; amount: bigint }; spender: Hex; nonce: bigint; deadline: bigint; witness: { to: Hex; validAfter: bigint } };
+};
+export type NativeEvmSigner = {
+  address: string;
+  signTypedData(data: {
+    domain: Record<string, unknown>;
+    types: Record<string, unknown>;
+    primaryType: string;
+    message: Record<string, unknown>;
+  }): Promise<Hex>;
+};
 
 export class NativeX402ClientError extends Error {
   constructor(message: string, readonly status?: number, readonly paymentId?: string) { super(message); }
@@ -137,8 +162,9 @@ export class NativeX402Client {
     const response = await this.request(path, { method: "POST" });
     const required = await read(response, [402], invoiceQuote);
     const info = required.extensions["contextkit-invoice"].info;
+    const expected = invoiceRequirements(invoice);
     if (required.resource.url !== invoice.paymentUrl || info.id !== invoice.id || info.authorizationNonce !== invoice.authorizationNonce ||
-      required.accepts.length !== 1 || JSON.stringify(required.accepts[0]) !== JSON.stringify(invoice.requirement)) {
+      required.accepts.length !== expected.length || required.accepts.some((terms, index) => JSON.stringify(terms) !== JSON.stringify(expected[index]))) {
       throw new NativeX402ClientError("The payment quote changed the original invoice terms.", undefined, invoice.id);
     }
     return this.submitOnce(invoice.id, () => sign(required, approval, signer, invoice.authorizationNonce, Date.parse(invoice.expiresAt)), async proof => {
@@ -211,25 +237,52 @@ type SignableQuote = z.infer<typeof quote> & { extensions: Record<string, unknow
 async function sign(required: SignableQuote, approval: NativeX402Approval, signer: NativeEvmSigner, invoiceNonce?: string, invoiceExpiry?: number) {
   const config = chains[approval.chain];
   const units = Math.round(approval.amountUsd * 1_000_000);
-  const selected = required.accepts.filter(r => r.network === config?.network);
+  const method = approval.transferMethod ?? "eip3009";
+  const selected = required.accepts.filter(r => r.network === config?.network && r.extra.assetTransferMethod === method);
   const terms = selected[0];
   const from = checkedAddress(signer.address), to = checkedAddress(approval.recipient);
   if (!config || selected.length !== 1 || !Number.isSafeInteger(units) || units < 1 || units / 1_000_000 !== approval.amountUsd ||
     terms.asset.toLowerCase() !== config.asset || terms.amount !== String(units) || terms.payTo.toLowerCase() !== to || from === to ||
-    terms.extra.name !== config.name || terms.extra.version !== config.version || terms.extra.assetTransferMethod !== "eip3009") {
+    terms.extra.name !== config.name || terms.extra.version !== config.version || terms.extra.assetTransferMethod !== method) {
     throw new NativeX402ClientError("The payment quote does not match the approved chain, token, recipient, or amount.");
   }
   const now = Math.floor(Date.now() / 1000);
   const validBefore = Math.min(now + terms.maxTimeoutSeconds - 5, invoiceExpiry === undefined ? Infinity : Math.floor(invoiceExpiry / 1000) - 1);
   if (!Number.isSafeInteger(validBefore) || validBefore <= now + 10) throw new NativeX402ClientError("The payment quote expired.");
+  if (method === "permit2") return signPermit2(required, terms, signer, from, to, units, now, validBefore, invoiceNonce);
   const authNonce = nonce.parse(invoiceNonce ?? `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`) as Hex;
   const message = { from, to, value: BigInt(units), validAfter: BigInt(now - 5), validBefore: BigInt(validBefore), nonce: authNonce };
   const signature = await signer.signTypedData({ domain: { name: config.name, version: config.version, chainId: config.id, verifyingContract: config.asset },
-    types: authorizationTypes, primaryType: "TransferWithAuthorization", message });
+    types: authorizationTypes, primaryType: "TransferWithAuthorization", message } as unknown as Parameters<NativeEvmSigner["signTypedData"]>[0]);
   if (!/^0x[a-f0-9]{130}$/i.test(signature)) throw new NativeX402ClientError("The wallet did not return an EIP-3009 EOA signature.");
   const payload = { x402Version: 2, resource: required.resource, accepted: terms, extensions: required.extensions,
     payload: { signature, authorization: { ...message, value: message.value.toString(), validAfter: message.validAfter.toString(), validBefore: message.validBefore.toString() } } };
   return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(payload))));
+}
+
+async function signPermit2(required: SignableQuote, terms: z.infer<typeof requirement>, signer: NativeEvmSigner,
+  from: Hex, to: Hex, units: number, now: number, validBefore: number, invoiceNonce?: string) {
+  const config = chains[terms.network === "eip155:8453" ? "base" : "robinhood"];
+  const permitNonce = invoiceNonce ? BigInt(invoiceNonce) : randomPermit2Nonce();
+  const message = { permitted: { token: config.asset as Hex, amount: BigInt(units) }, spender: permit2ProxyAddress as Hex,
+    nonce: permitNonce, deadline: BigInt(validBefore), witness: { to, validAfter: BigInt(now - 5) } };
+  const signature = await signer.signTypedData({ domain: { name: "Permit2", chainId: config.id, verifyingContract: permit2Address },
+    types: permit2WitnessTypes, primaryType: "PermitWitnessTransferFrom", message } as unknown as Parameters<NativeEvmSigner["signTypedData"]>[0]);
+  if (!/^0x[a-f0-9]{130}$/i.test(signature)) throw new NativeX402ClientError("The wallet did not return a Permit2 EOA signature.");
+  const payload = { x402Version: 2, resource: required.resource, accepted: terms, extensions: required.extensions,
+    payload: { signature, permit2Authorization: { permitted: { token: config.asset, amount: String(units) }, from,
+      spender: permit2ProxyAddress, nonce: permitNonce.toString(), deadline: String(validBefore),
+      witness: { to, validAfter: String(now - 5) } } } };
+  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(payload))));
+}
+
+function invoiceRequirements(invoice: NativeInvoiceStatus) {
+  if (!invoice.requirement) return [];
+  return invoice.permit2Requirement ? [invoice.requirement, invoice.permit2Requirement] : [invoice.requirement];
+}
+
+function randomPermit2Nonce() {
+  return BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`);
 }
 
 function checkedAddress(value: string) { return wallet.parse(value).toLowerCase() as Hex; }
