@@ -27,7 +27,7 @@ Read-only RPC checks on both mainnets confirmed the expected chain ID, token nam
 The requested Virtuals site verification token is in the Next.js root layout's `verification.other` metadata, alongside the existing Google verification. Deploy that metadata separately if the full payment migration is not ready. The homepage must contain the following element inside its `<head>`; `scripts/check-discovery.mjs` verifies it on a deployed build:
 
 ```html
-<meta name="virtual-protocol-site-verification" content="1ae2255c70cefe29c488e7902d9953e1" />
+<meta name="virtual-protocol-site-verification" content="5d0c5d204028377f524a167be1a43019" />
 ```
 
 After the public homepage serves the tag, select META Tag in the Virtuals dashboard and click Verify. DNS TXT is an alternative, not a second requirement. No DNS change or external verification has been performed by this branch.
