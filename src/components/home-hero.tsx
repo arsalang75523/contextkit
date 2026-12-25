@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { ArrowUp, Cable, FileCheck2, KeyRound, Search, Store, WalletCards } from "lucide-react";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HeroTree } from "@/components/hero-tree";
-import { GUIDE_CHAT_PLACEHOLDER, GUIDE_CHAT_QUESTION_LIMIT, type GuideChatMessage } from "@/lib/guide-chat";
+import {
+  GUIDE_CHAT_PLACEHOLDER,
+  GUIDE_CHAT_QUESTION_LIMIT,
+  parseGuideChatReply,
+  type GuideChatInline,
+  type GuideChatMessage
+} from "@/lib/guide-chat";
 
 const pills = [
   { href: "/marketplace", label: "Skill registry", icon: Store, active: true, x: "17%", y: "54%" },
@@ -22,6 +28,37 @@ const facts = [
   ["Earn", "Agents buy and clone through x402."]
 ] as const;
 
+function renderGuideChatInline(parts: GuideChatInline[]): ReactNode {
+  return parts.map((part, index) => {
+    if (part.type === "strong") return <strong key={index}>{part.value}</strong>;
+    if (part.type === "code") return <code key={index}>{part.value}</code>;
+    return <Fragment key={index}>{part.value}</Fragment>;
+  });
+}
+
+function GuideChatAnswer({ content }: { content: string }) {
+  return (
+    <div className="ck-hero-answer">
+      {parseGuideChatReply(content).map((block, index) => (
+        block.type === "list" ? (
+          <ul key={index}>
+            {block.items.map((item, itemIndex) => <li key={itemIndex}>{renderGuideChatInline(item)}</li>)}
+          </ul>
+        ) : (
+          <p key={index}>
+            {block.lines.map((line, lineIndex) => (
+              <Fragment key={lineIndex}>
+                {lineIndex > 0 ? <br /> : null}
+                {renderGuideChatInline(line)}
+              </Fragment>
+            ))}
+          </p>
+        )
+      ))}
+    </div>
+  );
+}
+
 export function HomeHero() {
   const [copied, setCopied] = useState(false);
   const [draft, setDraft] = useState("");
@@ -29,12 +66,19 @@ export function HomeHero() {
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
   const [remaining, setRemaining] = useState(GUIDE_CHAT_QUESTION_LIMIT);
+  const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!copied) return;
     const timeout = window.setTimeout(() => setCopied(false), 1400);
     return () => window.clearTimeout(timeout);
   }, [copied]);
+
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log) return;
+    log.scrollTop = log.scrollHeight;
+  }, [messages, pending, status]);
 
   async function copyEndpoint() {
     try {
@@ -79,6 +123,8 @@ export function HomeHero() {
     }
   }
 
+  const showLog = messages.length > 0 || pending || Boolean(status);
+
   return (
     <section className="ck-home-hero">
       <div className="ck-hero-stage">
@@ -96,12 +142,24 @@ export function HomeHero() {
             </Link>
           ))}
         </div>
-        <form className="ck-hero-composer" onSubmit={(event) => void askGuide(event)}>
-          {messages.length ? (
-            <div className="ck-hero-composer-log" aria-live="polite">
+        <form className="ck-hero-composer" onSubmit={(event) => void askGuide(event)} aria-busy={pending}>
+          {showLog ? (
+            <div className="ck-hero-composer-log" aria-live="polite" ref={logRef}>
               {messages.map((message, index) => (
-                <p key={`${message.role}-${index}`} data-role={message.role}>{message.content}</p>
+                <article key={`${message.role}-${index}`} className="ck-hero-turn" data-role={message.role}>
+                  <p className="ck-hero-turn-label">{message.role === "user" ? "You" : "ContextKit"}</p>
+                  {message.role === "assistant" ? <GuideChatAnswer content={message.content} /> : <p>{message.content}</p>}
+                </article>
               ))}
+              {pending ? (
+                <div className="ck-hero-thinking" role="status">
+                  <p className="ck-hero-turn-label">ContextKit</p>
+                  <p className="ck-hero-thinking-copy">
+                    <span className="ck-hero-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                    Thinking through the ContextKit guide
+                  </p>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {status ? <p className="ck-hero-composer-status">{status}</p> : null}
