@@ -1,6 +1,6 @@
 import { computeConfig, LlmConfigurationError, type ComputeProvider } from "@/lib/compute-config";
 import { log } from "@/lib/logger";
-import { LlmOutputError, readLlmJson } from "@/lib/llm-response";
+import { LlmOutputError, readLlmJson, readLlmText } from "@/lib/llm-response";
 import type { ContextEndpoint, ConversationMessage } from "@/types/api";
 import { buildContextPrompt } from "@/prompts/context";
 
@@ -63,6 +63,41 @@ export class LlmClient {
         content: JSON.stringify({ conversation: messages })
       }
     ], { maxTokens: summaryGoalMaxTokens });
+  }
+
+  async generateText(
+    promptMessages: readonly { role: string; content: string }[],
+    options: { maxTokens?: number; timeoutMs?: number } = {}
+  ): Promise<string> {
+    const config = computeConfig(this.context?.env);
+    if (!config.apiKey || !config.model) {
+      throw new LlmConfigurationError(`Configure ${config.keyName} and an available model before using inference.`);
+    }
+
+    try {
+      const response = await fetch(`${config.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+        method: "POST",
+        signal: AbortSignal.timeout(options.timeoutMs ?? 18_000),
+        redirect: "error",
+        headers: {
+          Authorization: `Bearer ${config.apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: config.model,
+          max_tokens: options.maxTokens ?? 420,
+          messages: promptMessages
+        })
+      });
+
+      if (!response.ok) throw await gatewayError(response, config.provider);
+      return await readLlmText(response);
+    } catch (error) {
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+        throw new LlmTimeoutError();
+      }
+      throw error;
+    }
   }
 
   async generateJsonFromPrompt(

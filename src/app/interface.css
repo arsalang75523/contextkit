@@ -644,11 +644,47 @@ body:not(:has(.dashboard-frame)) {
   box-shadow: 0 -28px 70px rgb(255 255 255 / 0.1);
 }
 
+.ck-hero-composer-log {
+  display: grid;
+  gap: 0.55rem;
+  max-height: 9.5rem;
+  margin: 0 0 0.85rem;
+  overflow-y: auto;
+}
+
+.ck-hero-composer-log p {
+  margin: 0;
+  color: rgb(255 255 255 / 0.86);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.ck-hero-composer-log p[data-role="user"] {
+  color: rgb(255 255 255 / 0.62);
+}
+
+.ck-hero-composer-status {
+  margin: 0 0 0.7rem;
+  color: rgb(255 255 255 / 0.5);
+  font-size: 12px;
+}
+
 .ck-hero-composer-placeholder {
+  display: block;
+  width: 100%;
   margin: 0 0 1.05rem;
-  color: rgb(255 255 255 / 0.46);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(255 255 255 / 0.92);
+  font: inherit;
   font-size: 1.12rem;
   letter-spacing: -0.01em;
+  outline: none;
+}
+
+.ck-hero-composer-placeholder::placeholder {
+  color: rgb(255 255 255 / 0.46);
 }
 
 .ck-hero-composer-bar {
@@ -676,9 +712,14 @@ body:not(:has(.dashboard-frame)) {
   width: 2.25rem;
   height: 2.25rem;
   place-items: center;
+  border: 0;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.12);
   color: white;
+}
+
+.ck-hero-send:disabled {
+  opacity: 0.45;
 }
 
 .ck-hero-facts {
@@ -919,54 +960,6 @@ body:not(:has(.dashboard-frame)) {
 .ck-home-price-row em {
   color: #22c55e;
   font-style: normal;
-}
-
-.ck-scroll-stage {
-  position: relative;
-  z-index: 1;
-  height: 280vh;
-}
-
-.ck-scroll-stage-pin {
-  position: sticky;
-  top: 0;
-  display: grid;
-  height: 100svh;
-  place-items: center;
-  overflow: hidden;
-  background: #000;
-}
-
-.ck-scroll-stage-scene {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.ck-scroll-stage-caption,
-.ck-scroll-stage-after {
-  position: absolute;
-  left: 50%;
-  width: min(640px, calc(100% - 2rem));
-  transform: translateX(-50%);
-  text-align: center;
-}
-
-.ck-scroll-stage-caption {
-  top: calc(50% + 11vw);
-  color: #f5f5f5;
-  font-size: 1.05rem;
-}
-
-.ck-scroll-stage-after {
-  bottom: 12vh;
-}
-
-.ck-scroll-stage-after p {
-  margin: 0 0 1rem;
-  color: #f5f5f5;
-  font-size: 1.15rem;
 }
 
 .ck-home-close {

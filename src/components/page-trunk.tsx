@@ -30,9 +30,7 @@ export function PageTrunk() {
         ? composer.getBoundingClientRect().bottom + window.scrollY - pageTop + 2
         : window.innerHeight;
       const endY = close ? Math.max(startY + 80, close.offsetTop - 18) : height - 36;
-      const sections = Array.from(page.querySelectorAll<HTMLElement>("[data-trunk-section]")).filter(
-        (section) => !section.classList.contains("ck-scroll-stage")
-      );
+      const sections = Array.from(page.querySelectorAll<HTMLElement>("[data-trunk-section]"));
       const ns = "http://www.w3.org/2000/svg";
       svg.replaceChildren();
 
