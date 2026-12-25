@@ -7,7 +7,6 @@ import { ArrowRight } from "lucide-react";
 import { HomeHero } from "@/components/home-hero";
 import { PageTrunk } from "@/components/page-trunk";
 import { ScrollStage } from "@/components/scroll-stage";
-import { GetStartedCard } from "@/components/get-started-card";
 import { LiveMetrics } from "@/components/live-metrics";
 import { billingLanes } from "@/content/docs";
 
@@ -84,7 +83,7 @@ export default function HomePage() {
         body="Connect with an API key and account credits. Compatible wallets can also use direct x402 where enabled."
         points={["Create a scoped ContextKit API key", "Use the dashboard for keys, usage, and credits", "Install the SDK and publish through MCP"]}
         action={{ href: "/mcp-guide", label: "Connect MCP" }}
-        visual={<GetStartedCard />}
+        visual={<ConnectCard />}
       />
 
       <section className="ck-home-section" data-trunk-section>
@@ -158,6 +157,24 @@ function RegistryCard() {
         <div><p>Example earnings</p><strong>3,690 USDC</strong></div>
       </div>
       <p className="ck-home-card-note">Illustrative example, not live activity.</p>
+    </div>
+  );
+}
+
+function ConnectCard() {
+  return (
+    <div className="ck-home-card">
+      <div className="ck-home-card-top">
+        <p>Connect</p>
+        <span>MCP / SDK / API</span>
+      </div>
+      <dl>
+        <div><dt>Endpoint</dt><dd>contextkit.pro/mcp</dd></div>
+        <div><dt>Access</dt><dd>API key and account credits</dd></div>
+        <div><dt>Optional</dt><dd>Direct x402 where enabled</dd></div>
+        <div><dt>Publish</dt><dd>Versioned source and tests</dd></div>
+      </dl>
+      <p className="ck-home-card-note">Use the dashboard for keys, usage, and credits. Install the SDK and publish through MCP.</p>
     </div>
   );
 }

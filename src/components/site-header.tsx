@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Github } from "lucide-react";
 import { ContextMark } from "@/components/context-mark";
 import { GitHubNavigation } from "@/components/github-navigation";
 import { site } from "@/lib/site";
@@ -28,6 +29,9 @@ export function SiteHeader({ githubUrl }: { githubUrl: string }) {
             <GitHubNavigation githubUrl={githubUrl} variant="desktop" />
           </div>
           <div className="flex items-center justify-end gap-2">
+            <a href={githubUrl} className="ck-header-icon hidden sm:inline-flex" aria-label="GitHub">
+              <Github className="h-4 w-4" aria-hidden="true" />
+            </a>
             <Link href="/dashboard" className="ck-header-cta inline-flex whitespace-nowrap px-3 sm:px-5">
               <span className="sm:hidden">Open</span>
               <span className="hidden sm:inline">Open dashboard</span>

@@ -2,7 +2,6 @@ import { corePriceUsd } from "@/lib/pricing";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { ContextMark } from "@/components/context-mark";
 import "./globals.css";
 import "./interface.css";
 import { CookieConsent, CookiePreferencesButton } from "@/components/cookie-consent";
@@ -145,10 +144,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteHeader githubUrl={githubUrl} />
         <div id="main-content" className="ck-main" tabIndex={-1}>{children}</div>
         <footer className="ck-site-footer px-5 pb-16 pt-10 text-[15px] leading-relaxed text-white/80 [body:has(.dashboard-frame)_&]:hidden">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-6">
-            <div className="h-px w-full bg-white/20" />
-            <p className="flex items-center gap-2 text-sm text-muted-ink"><ContextMark className="h-5 w-5 shrink-0 rounded" /> Durable agent context and verified, cloneable skills.</p>
-            <nav aria-label="Footer" className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+          <div className="mx-auto flex max-w-[720px] flex-col items-center gap-5">
+            <div className="h-px w-full bg-white/15" />
+            <nav aria-label="Footer" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-white/55">
               {footerLinks.map(([href, label]) => (
                 <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded hover:text-white focus-visible:outline focus-visible:outline-mint">{label}</Link>
               ))}

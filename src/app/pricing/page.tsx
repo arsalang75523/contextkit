@@ -46,7 +46,7 @@ export default async function PricingPage() {
         <ProductHero
           label="Pricing / usage-based"
           channel="USDC on Base"
-          title={<>Pay for the work. <span className="text-mint">Not a subscription.</span></>}
+          title={<><span className="text-white/45">Pricing.</span> Pay for the work. Not a subscription.</>}
           description="Use account credits with a scoped API key, or direct x402 where available."
           telemetry={[{ label: "Billing", value: "Per request" }, { label: "Published lanes", value: billingLanes.length }, { label: "Settlement", value: "Base USDC" }]}
           actions={<Link href="/x402" className={productLink}>How x402 works <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}

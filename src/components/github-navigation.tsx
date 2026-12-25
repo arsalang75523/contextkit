@@ -1,6 +1,6 @@
 "use client";
 
-import { Github, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import { SiteNavigation } from "@/components/site-navigation";
@@ -43,10 +43,6 @@ export function GitHubNavigation({ githubUrl, variant = "desktop" }: { githubUrl
   return (
     <div className="flex items-center gap-5">
       <SiteNavigation />
-      <a href={githubUrl} className="ck-header-icon" aria-label="GitHub">
-        <Github className="h-4 w-4" aria-hidden="true" />
-        {starCount}
-      </a>
     </div>
   );
 }

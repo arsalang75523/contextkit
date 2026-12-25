@@ -72,8 +72,7 @@ body:has(.ck-home-page) .ck-main {
 }
 
 .ck-site-header.is-scrolled {
-  background: rgb(var(--ck-background) / 0.8);
-  backdrop-filter: blur(16px);
+  background: #000;
 }
 
 .ck-site-header.is-scrolled .ck-site-header-inner {

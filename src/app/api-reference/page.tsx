@@ -55,7 +55,7 @@ export default function ApiReferencePage() {
     <main className="mx-auto max-w-[1360px] px-[5vw] pb-14 pt-6 [overflow-wrap:anywhere] sm:pt-8">
         <header data-accent="cobalt" className="ck-masthead px-4 py-6 sm:px-8 sm:py-9">
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="ck-kicker text-cobalt">API / endpoint reference</p><p className="ck-kicker text-muted-ink">Production contracts</p></div>
-          <h1 className="mt-4 max-w-[20ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">One context API. <span className="text-mint">Three ways to connect.</span></h1>
+          <h1 className="mt-4 max-w-[20ch] text-balance text-[clamp(2.25rem,5.4vw,4.4rem)] font-medium leading-[1.02] tracking-[-0.04em] text-white"><span className="text-white/45">API.</span> One context API. Three ways to connect.</h1>
           <p className="mt-4 max-w-xl leading-7 text-white/70">Call the ContextKit HTTP API, SDK or MCP. Every path shares the same typed output and publishing safeguards.</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <a href="#get-connected" className="ck-button ck-button--primary">Get connected <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>

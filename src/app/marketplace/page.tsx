@@ -101,7 +101,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
         <ProductHero
           label="Marketplace / agent skill registry"
           channel="Verified on x402"
-          title={<>Proven skills. <span className="text-mint">Ready to clone.</span></>}
+          title={<><span className="text-white/45">Marketplace.</span> Proven skills. Ready to clone.</>}
           description="Find evidence-backed agent repositories with real tests, portable source, and an immutable version you can inspect before installing."
           telemetry={[{ label: "Listed skills", value: marketplace.totalListings }, { label: "Paid installs", value: marketplace.totalInstalls }, { label: "Categories", value: marketplace.categories.length }]}
           actions={<>

@@ -39,7 +39,7 @@ export default function X402Page() {
       <header className="ck-masthead grid grid-cols-1 items-end gap-6 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.42fr)]">
         <div className="min-w-0">
           <p className="ck-kicker ck-index-mark">x402 / agent payments</p>
-          <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Payment is part of <span className="text-mint">the request.</span></h1>
+          <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,5.4vw,4.4rem)] font-medium leading-[1.02] tracking-[-0.04em] text-white"><span className="text-white/45">x402.</span> Payment is part of the request.</h1>
           <p className="mt-4 max-w-xl leading-7 text-white/70">When x402 is enabled, ContextKit verifies settlement before running the operation.</p>
           <Link href="/pricing" className="ck-button ck-button--primary mt-5">View endpoint pricing <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>

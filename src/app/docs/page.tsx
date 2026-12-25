@@ -305,7 +305,7 @@ export default function DocsPage() {
         <header className="ck-masthead grid min-w-0 gap-7 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.38fr)] md:items-end">
           <div className="min-w-0">
             <p className="ck-kicker ck-index-mark">Documentation / integration guide</p>
-            <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">Preserve agent context. <span className="text-mint">Share proven skills.</span></h1>
+            <h1 className="mt-4 max-w-[17ch] text-balance text-[clamp(2.25rem,6vw,4.4rem)] font-medium leading-[1.02] tracking-[-0.04em] text-white"><span className="text-white/45">Docs.</span> Preserve agent context. Share proven skills.</h1>
             <p className="mt-4 max-w-xl leading-7 text-white/70">Connect through ContextKit credits, account credits, the TypeScript SDK, or MCP. Learn the path from reusable agent memory to verified skill installation.</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Link href="/playground" className="ck-button ck-button--primary">Try playground <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>

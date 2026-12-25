@@ -33,7 +33,7 @@ export default function ContactDevPage() {
           <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
             <div className="min-w-0 p-5 sm:p-10 xl:p-14">
               <p className="ck-index-mark font-mono text-[11px] uppercase tracking-[0.2em]">Contact the developer</p>
-              <h1 className="contact-title mt-4 max-w-4xl text-balance text-[clamp(2.25rem,10vw,3.75rem)] font-semibold leading-[0.94] tracking-[-0.07em] text-white sm:mt-6 sm:text-7xl lg:text-[clamp(4rem,7.4vw,7rem)] lg:leading-[0.82] lg:tracking-[-0.085em]">Build agents<br /><span className="text-mint">that remember.</span></h1>
+              <h1 className="contact-title mt-4 max-w-4xl text-balance text-[clamp(2.25rem,10vw,3.75rem)] font-medium leading-[0.94] tracking-[-0.05em] text-white sm:mt-6 sm:text-7xl lg:text-[clamp(4rem,7.4vw,6.2rem)] lg:leading-[0.9] lg:tracking-[-0.05em]"><span className="text-white/45">Contact.</span><br />Build agents that remember.</h1>
               <p className="mt-5 max-w-xl text-base leading-7 text-muted-ink sm:mt-8 sm:text-lg sm:leading-8">I build sharp infrastructure for autonomous systems: x402 payments, durable context, evidence-backed skill registries, and agent workflows that keep moving when the conversation ends.</p>
               <a href={telegramHref} target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-mint/30 bg-mint/[0.09] px-3 py-2 text-center text-sm text-mint transition hover:border-mint hover:bg-mint/15 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-mint sm:mt-7 sm:w-auto sm:px-4">
                 <Send className="h-4 w-4 shrink-0" /> Fastest response: Telegram
