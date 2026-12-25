@@ -12,6 +12,7 @@ test("homepage guide placeholder stays exact and unsigned chat stays ContextKit-
   assert.match(hero, /Thinking through the ContextKit guide/);
   assert.match(hero, /ck-hero-thinking/);
   assert.match(hero, /parseGuideChatReply/);
+  assert.match(hero, /latestAnswer/);
   assert.doesNotMatch(nav, /\/dashboard/);
   assert.doesNotMatch(home, /ScrollStage/);
   assert.match(readFileSync("src/components/site-header.tsx", "utf8"), /Open dashboard/);

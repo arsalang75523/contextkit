@@ -77,6 +77,13 @@ export function HomeHero() {
   useEffect(() => {
     const log = logRef.current;
     if (!log) return;
+    const latestAnswer = !pending && messages.at(-1)?.role === "assistant"
+      ? log.querySelector<HTMLElement>('.ck-hero-turn[data-role="assistant"]:last-of-type')
+      : null;
+    if (latestAnswer) {
+      log.scrollTop += latestAnswer.getBoundingClientRect().top - log.getBoundingClientRect().top;
+      return;
+    }
     log.scrollTop = log.scrollHeight;
   }, [messages, pending, status]);
 
