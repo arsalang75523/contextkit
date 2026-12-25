@@ -72,7 +72,7 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   const homeHtml = await home.text();
   const head = homeHtml.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
   assert.ok(head.match(/<meta\b[^>]*name="virtual-protocol-site-verification"[^>]*>/i)?.[0]
-    ?.includes('content="1ae2255c70cefe29c488e7902d9953e1"'), "Missing Virtuals verification in the homepage head");
+    ?.includes('content="5d0c5d204028377f524a167be1a43019"'), "Missing Virtuals verification in the homepage head");
   console.log("PASS Virtuals domain verification meta tag");
   assert.match(homeHtml, /href="\/ai-agents"/);
   assert.match(homeHtml, /\/brand\/contextkit-logo-180\.png/);
