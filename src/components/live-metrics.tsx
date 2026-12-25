@@ -39,11 +39,11 @@ export function LiveMetrics() {
   ] as const;
 
   return (
-    <dl className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
+    <dl className="ck-home-metrics">
       {items.map(([label, value]) => (
-        <div key={label} className="ck-surface flex min-w-0 flex-col justify-between gap-2 p-3 sm:p-5">
-          <dt className="text-sm text-muted-ink">{label}</dt>
-          <dd className={value === null ? "text-sm font-medium text-muted-ink" : "text-2xl font-semibold leading-tight tabular-nums text-white [overflow-wrap:anywhere] sm:text-3xl"}>{value ?? metricPlaceholder}</dd>
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className={value === null ? "is-empty" : undefined}>{value ?? metricPlaceholder}</dd>
         </div>
       ))}
     </dl>

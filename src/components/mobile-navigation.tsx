@@ -40,13 +40,6 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
 
   return (
     <div className="flex shrink-0 items-center gap-2 xl:hidden">
-      <Link
-        href={dashboardLink.href}
-        {...navigationState(pathname, dashboardLink.href)}
-        className="ck-button ck-button--secondary ck-button--compact ck-site-dashboard"
-      >
-        {dashboardLink.label}
-      </Link>
       <button
         type="button"
         aria-label="Open navigation"
@@ -77,6 +70,14 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
             </button>
           </div>
           <nav aria-label="Mobile site navigation" className="space-y-3">
+            <Link
+              href={dashboardLink.href}
+              onClick={closeMenu}
+              {...navigationState(pathname, dashboardLink.href)}
+              className="ck-button ck-button--secondary w-full"
+            >
+              {dashboardLink.label}
+            </Link>
             {navigationGroups.map(({ title, links }) => (
               <Fragment key={title}>
               {links.some(({ href }) => href === contactDevLink.href) ? (

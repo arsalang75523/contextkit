@@ -103,7 +103,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
   }, [view]);
 
   return (
-    <main className="dashboard-frame relative h-[calc(100dvh-63px)] min-w-0 overflow-clip px-3 py-3 sm:px-5 sm:py-4 [&_:is(a,button,summary):focus-visible]:outline [&_:is(a,button,summary):focus-visible]:outline-2 [&_:is(a,button,summary):focus-visible]:-outline-offset-2 [&_:is(a,button,summary):focus-visible]:outline-mint">
+    <main className="dashboard-frame relative h-[calc(100dvh-5.5rem)] min-w-0 overflow-clip px-3 py-3 sm:px-5 sm:py-4 [&_:is(a,button,summary):focus-visible]:outline [&_:is(a,button,summary):focus-visible]:outline-2 [&_:is(a,button,summary):focus-visible]:-outline-offset-2 [&_:is(a,button,summary):focus-visible]:outline-mint">
       <div className="relative mx-auto grid h-full min-h-0 max-w-7xl gap-4 sm:gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)]">
         <aside className="dashboard-sidebar ck-rail hidden max-h-full self-start overflow-y-auto lg:block">
           <div className="flex items-center gap-2.5 border-b border-line px-4 py-4">

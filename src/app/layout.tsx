@@ -2,11 +2,10 @@ import { corePriceUsd } from "@/lib/pricing";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { ContextMark } from "@/components/context-mark";
 import "./globals.css";
 import "./interface.css";
 import { CookieConsent, CookiePreferencesButton } from "@/components/cookie-consent";
-import { GitHubNavigation } from "@/components/github-navigation";
+import { SiteHeader } from "@/components/site-header";
 import { site } from "@/lib/site";
 import { socialCardImage, websiteCard } from "@/lib/social-card";
 import { safeJsonLd } from "@/lib/marketplace-seo";
@@ -23,7 +22,7 @@ const footerLinks = [
   ["/marketplace", "Marketplace"],
   ["/x402", "x402"]
 ] as const;
-const displayFace = localFont({ src: "./fonts/bricolage-grotesque.woff2", weight: "200 800", variable: "--ck-display-face", display: "swap" });
+const displayFace = localFont({ src: "./fonts/instrument-sans.woff2", weight: "400 700", variable: "--ck-display-face", display: "swap" });
 const bodyFace = localFont({ src: "./fonts/instrument-sans.woff2", weight: "400 700", variable: "--ck-body-face", display: "swap" });
 const codeFace = localFont({ src: "./fonts/geist-mono.woff2", weight: "100 900", variable: "--ck-code-face", display: "swap", preload: false });
 
@@ -142,28 +141,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(structuredData) }} />
         <a href="#main-content" className="sr-only z-50 rounded-lg bg-mint px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
-        <header className="ck-site-header sticky top-0 z-40 border-b border-[var(--ck-hairline)]">
-          <div className="mx-auto flex h-[62px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
-            <Link href="/" className="group flex min-h-11 shrink-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint sm:gap-3">
-              <ContextMark className="h-9 w-9 shrink-0 rounded-md" />
-              <span>
-                <span className="block font-display text-lg font-extrabold leading-none tracking-[-0.035em] text-white">{site.name}</span>
-                <span className="hidden font-mono text-[9px] uppercase tracking-[0.15em] text-muted-ink sm:block">agent continuity layer</span>
-              </span>
-            </Link>
-            <GitHubNavigation githubUrl={githubUrl} />
-          </div>
-        </header>
-        <div id="main-content" tabIndex={-1}>{children}</div>
-        <footer className="ck-site-footer border-t border-[var(--ck-hairline)] px-4 py-7 text-sm leading-relaxed text-muted-ink sm:px-5 sm:py-9 [body:has(.dashboard-frame)_&]:hidden">
-          <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-md">
-              <p className="flex items-center gap-2 font-display text-xl font-bold text-white"><ContextMark className="h-6 w-6 shrink-0 rounded" /> ContextKit</p>
-              <p className="mt-1">Durable agent context and verified, cloneable skills.</p>
-            </div>
-            <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <SiteHeader githubUrl={githubUrl} />
+        <div id="main-content" className="ck-main" tabIndex={-1}>{children}</div>
+        <footer className="ck-site-footer px-5 pb-16 pt-10 text-[15px] leading-relaxed text-white/80 [body:has(.dashboard-frame)_&]:hidden">
+          <div className="mx-auto flex max-w-[720px] flex-col items-center gap-5">
+            <div className="h-px w-full bg-white/15" />
+            <nav aria-label="Footer" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-white/55">
               {footerLinks.map(([href, label]) => (
-                <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded hover:text-mint focus-visible:outline focus-visible:outline-mint">{label}</Link>
+                <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded hover:text-white focus-visible:outline focus-visible:outline-mint">{label}</Link>
               ))}
               <CookiePreferencesButton />
             </nav>

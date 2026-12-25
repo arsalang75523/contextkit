@@ -159,13 +159,13 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?${params.toString()
   }
 
   return (
-    <main className="relative min-h-screen px-4 py-6 sm:px-5 sm:py-8 md:py-10">
+    <main className="relative min-h-screen px-[5vw] py-6 sm:py-8 md:py-10">
       <div className="relative mx-auto max-w-7xl">
         <ProductHero
           compact
           label="Playground / developer tools"
           channel="Live execution"
-          title={<>Test real context. <span className="text-mint">Ship with confidence.</span></>}
+          title={<><span className="text-white/45">Playground.</span> Test real context. Ship with confidence.</>}
           description="Start with plain text, run one operation, and inspect the live response. Copy the generated request to call the API with account credits."
           telemetry={[{ label: "Live allowance", value: "3 runs / day" }, { label: "Input format", value: "Plain text" }, { label: "Production", value: "API credits" }]}
           actions={<Link href="/api-reference" className={productLink}>API reference <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}

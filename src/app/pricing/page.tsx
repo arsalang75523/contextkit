@@ -41,12 +41,12 @@ export default async function PricingPage() {
   await connection();
   const usage = hasDatabaseUrl() ? await loadUsageSnapshot().catch(() => null) : null;
   return (
-    <main className="px-4 py-6 sm:px-5 sm:py-8 md:py-10">
-      <section className="mx-auto max-w-7xl">
+    <main className="px-[5vw] py-6 sm:py-8 md:py-10">
+      <section className="mx-auto max-w-[1360px]">
         <ProductHero
           label="Pricing / usage-based"
           channel="USDC on Base"
-          title={<>Pay for the work. <span className="text-mint">Not a subscription.</span></>}
+          title={<><span className="text-white/45">Pricing.</span> Pay for the work. Not a subscription.</>}
           description="Use account credits with a scoped API key, or direct x402 where available."
           telemetry={[{ label: "Billing", value: "Per request" }, { label: "Published lanes", value: billingLanes.length }, { label: "Settlement", value: "Base USDC" }]}
           actions={<Link href="/x402" className={productLink}>How x402 works <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}

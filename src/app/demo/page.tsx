@@ -89,7 +89,7 @@ export default function DemoPage() {
   }
 
   return (
-    <main className="relative min-h-screen px-4 py-6 sm:px-5 sm:py-8 md:py-10">
+    <main className="relative min-h-screen px-[5vw] py-6 sm:py-8 md:py-10">
       <div className="relative mx-auto max-w-7xl">
         <ProductHero
           compact

@@ -32,11 +32,11 @@ export const metadata: Metadata = {
 
 export default function RoadmapPage() {
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-5 sm:pt-8">
+    <main className="mx-auto max-w-[1360px] px-[5vw] pb-14 pt-6 sm:pt-8">
       <header className="ck-masthead grid grid-cols-1 gap-x-6 gap-y-5 px-4 py-6 sm:px-8 sm:py-10 md:grid-cols-[minmax(0,1fr)_minmax(14rem,0.42fr)]">
         <div className="min-w-0">
           <p className="ck-kicker text-aqua">Protocol roadmap</p>
-          <h1 className="mt-4 max-w-[19ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">From live memory tools to a <span className="text-mint">trusted agent network.</span></h1>
+          <h1 className="mt-4 max-w-[19ch] text-balance text-[clamp(2.25rem,5.4vw,4.4rem)] font-medium leading-[1.02] tracking-[-0.04em] text-white"><span className="text-white/45">Roadmap.</span> From live memory tools to a trusted agent network.</h1>
         </div>
         <aside aria-label="Current roadmap phase" className="min-w-0 rounded-xl border border-mint/60 bg-mint/[0.055] md:col-start-2 md:row-span-2 md:row-start-1 md:self-end">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-mint/25 px-3 py-2.5 sm:px-4">

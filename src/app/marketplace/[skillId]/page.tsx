@@ -133,7 +133,7 @@ export default async function SkillMarketplacePage({ params }: SkillPageProps) {
   const cloneCommand = `export CONTEXTKIT_API_KEY="ck_live_REPLACE_ME"\ncontextkit skill buy ${listing.id}\ncontextkit skill clone ${listing.id} ./${listing.name}`;
 
   return (
-    <main className="marketplace-stage relative min-h-screen px-4 py-5 sm:px-5 sm:py-8 md:py-12">
+    <main className="marketplace-stage relative min-h-screen px-[5vw] py-5 sm:py-8 md:py-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
 
       <div className="relative mx-auto max-w-6xl [overflow-wrap:anywhere]">

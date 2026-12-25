@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
 
-export function Section({ eyebrow, title, children, indexed = false }: { eyebrow?: string; title: string; children: ReactNode; indexed?: boolean }) {
+export function Section({ eyebrow, title, children }: { eyebrow?: string; title: string; children: ReactNode; indexed?: boolean }) {
+  const [lead, ...rest] = title.split(/(?<=\.)\s+/);
+  const hasLead = rest.length > 0;
   return (
-    <section className="border-t border-line px-4 py-12 sm:px-5 md:py-20">
-      <div className="mx-auto max-w-7xl">
-        <div className={`border-l-2 pl-4 sm:pl-6 ${indexed ? "border-cobalt" : "border-amber/65"}`}>
-          {eyebrow ? <p className={`ck-kicker mb-2 ${indexed ? "text-cobalt" : "text-mint"}`}>{eyebrow}</p> : null}
-          <h2 className="max-w-3xl text-balance text-3xl font-semibold leading-[0.98] tracking-[-0.05em] text-white md:text-5xl">{title}</h2>
-        </div>
-        <div className="mt-6 min-w-0 sm:mt-9">{children}</div>
+    <section className="ck-section px-[5vw]">
+      <div className="mx-auto max-w-[1360px]">
+        {eyebrow ? <p className="ck-kicker mb-3 text-muted-ink">{eyebrow}</p> : null}
+        <h2 className="ck-display max-w-3xl text-balance text-[clamp(1.75rem,3.2vw,2.75rem)] font-medium leading-[1.05] tracking-[-0.03em] text-white">
+          {hasLead ? <><span className="text-muted-ink">{lead} </span>{rest.join(" ")}</> : title}
+        </h2>
+        <div className="mt-8 min-w-0 sm:mt-10">{children}</div>
       </div>
     </section>
   );
