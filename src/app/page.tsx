@@ -6,7 +6,6 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { HomeHero } from "@/components/home-hero";
 import { PageTrunk } from "@/components/page-trunk";
-import { ScrollStage } from "@/components/scroll-stage";
 import { LiveMetrics } from "@/components/live-metrics";
 import { billingLanes } from "@/content/docs";
 
@@ -42,8 +41,6 @@ export default function HomePage() {
         action={{ href: "/docs", label: "Read validation policy" }}
         visual={<ProofCard />}
       />
-
-      <ScrollStage />
 
       <Feature
         lead="Market."

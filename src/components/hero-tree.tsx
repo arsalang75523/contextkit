@@ -9,6 +9,9 @@ type Stroke = {
   width: number;
   alpha: number;
   birth: number;
+  fanIndex?: number;
+  source?: "fan" | "extra" | "filler";
+  depth?: number;
 };
 
 type Tree = {
@@ -44,7 +47,8 @@ function growLimb(
   birth: number,
   crownY: number,
   mobile: boolean,
-  rng: () => number
+  rng: () => number,
+  tag: Pick<Stroke, "fanIndex" | "source"> = {}
 ) {
   const steps = Math.max(6, Math.round(length / (mobile ? 6.4 : 7.2)));
   const points: Point[] = [{ x, y }];
@@ -64,7 +68,9 @@ function growLimb(
     points,
     width,
     alpha: depth === 0 ? 0.94 : depth === 1 ? 0.8 : depth < 4 ? 0.64 : 0.48,
-    birth
+    birth,
+    depth,
+    ...tag
   });
 
   const tip = points[points.length - 1];
@@ -88,7 +94,8 @@ function growLimb(
       Math.min(0.9, birth + 0.1),
       crownY,
       mobile,
-      rng
+      rng,
+      tag
     );
   }
 
@@ -113,7 +120,9 @@ function growLimb(
           points: twigPts,
           width: 0.28,
           alpha: 0.42,
-          birth: Math.min(0.96, birth + 0.08)
+          birth: Math.min(0.96, birth + 0.08),
+          depth: depth + 1,
+          ...tag
         });
       }
     }
@@ -138,7 +147,8 @@ function growLimb(
       Math.min(0.9, birth + 0.12),
       crownY,
       mobile,
-      rng
+      rng,
+      tag
     );
   }
 }
@@ -167,7 +177,8 @@ function growCanopy(width: number, crownY: number, left: number, right: number, 
       0.04 + (index % 5) * 0.02,
       crownY,
       mobile,
-      rng
+      rng,
+      { fanIndex: index, source: "fan" }
     );
   });
 
@@ -186,7 +197,8 @@ function growCanopy(width: number, crownY: number, left: number, right: number, 
       0.16,
       crownY,
       mobile,
-      rng
+      rng,
+      { fanIndex: i, source: "extra" }
     );
   }
 
@@ -206,12 +218,31 @@ function growCanopy(width: number, crownY: number, left: number, right: number, 
       0.3,
       crownY,
       mobile,
-      rng
+      rng,
+      { fanIndex: i, source: "filler" }
     );
   }
 
-  strokes.sort((a, b) => a.width - b.width);
-  return strokes;
+  const pruned = pruneLowerLeftBranches(strokes, left, crownY, mobile);
+  pruned.sort((a, b) => a.width - b.width);
+  return pruned;
+}
+
+function pruneLowerLeftBranches(strokes: Stroke[], left: number, crownY: number, mobile: boolean) {
+  const innerReach = mobile ? 72 : 118;
+  return strokes.flatMap((stroke) => {
+    if (stroke.source !== "fan") return [stroke];
+    // Drop the leftmost drooping limb that sits below the crown.
+    if (stroke.fanIndex === 0) return [];
+    if (stroke.fanIndex !== 1) return [stroke];
+    const maxY = Math.max(...stroke.points.map((point) => point.y));
+    // Drop the two drooping continuations of the next lower-left limb.
+    if (maxY > crownY + 6) return [];
+    if (stroke.depth !== 0) return [stroke];
+    // Keep the inner stub that feeds the remaining canopy, and clip the long horizontal extra branch.
+    const kept = stroke.points.filter((point) => point.x >= left - innerReach);
+    return kept.length > 1 ? [{ ...stroke, points: kept }] : [];
+  });
 }
 
 function buildTree(width: number, height: number): Tree {

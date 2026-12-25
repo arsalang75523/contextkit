@@ -9,12 +9,31 @@ import { site } from "@/lib/site";
 
 export function SiteHeader({ githubUrl }: { githubUrl: string }) {
   const [scrolled, setScrolled] = useState(false);
+  const [stars, setStars] = useState<number | null>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadStars() {
+      try {
+        const response = await fetch("/api/public/github-stars", { signal: controller.signal });
+        if (!response.ok) return;
+        const payload = await response.json() as { stars?: unknown };
+        if (!controller.signal.aborted && typeof payload.stars === "number" && Number.isSafeInteger(payload.stars) && payload.stars >= 0) {
+          setStars(payload.stars);
+        }
+      } catch {
+        // Keep the GitHub link visible without a count when the API is unavailable.
+      }
+    }
+    void loadStars();
+    return () => controller.abort();
   }, []);
 
   return (
@@ -29,8 +48,15 @@ export function SiteHeader({ githubUrl }: { githubUrl: string }) {
             <GitHubNavigation githubUrl={githubUrl} variant="desktop" />
           </div>
           <div className="flex items-center justify-end gap-2">
-            <a href={githubUrl} className="ck-header-icon hidden sm:inline-flex" aria-label="GitHub">
+            <a
+              href={githubUrl}
+              className="ck-header-icon hidden sm:inline-flex"
+              aria-label={stars === null ? "GitHub" : `GitHub, ${stars.toLocaleString("en-US")} stars`}
+            >
               <Github className="h-4 w-4" aria-hidden="true" />
+              {stars === null ? null : (
+                <span className="font-mono text-xs tabular-nums">{stars.toLocaleString("en-US")}</span>
+              )}
             </a>
             <Link href="/dashboard" className="ck-header-cta inline-flex whitespace-nowrap px-3 sm:px-5">
               <span className="sm:hidden">Open</span>

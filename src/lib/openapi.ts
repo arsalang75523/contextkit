@@ -416,6 +416,39 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "post",
+  path: "/api/public/guide-chat",
+  summary: "Ask the public ContextKit homepage guide",
+  description: "Free unsigned homepage guide chat. Answers only ContextKit questions. Each visitor IP may ask 5 questions per day. This route does not charge ContextKit account credits.",
+  tags: ["Public Discovery"],
+  security: [],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z.object({
+            messages: z.array(z.object({
+              role: z.enum(["user", "assistant"]),
+              content: z.string().min(1).max(400)
+            })).min(1).max(8)
+          })
+        }
+      }
+    }
+  },
+  responses: {
+    200: response("Guide reply.", z.object({
+      reply: z.string(),
+      remaining: z.number().int().nonnegative(),
+      limit: z.number().int().positive(),
+      chargedCredits: z.literal(false)
+    })),
+    429: response("Rate limit or daily question allowance reached.", errorSchema)
+  }
+});
+
+registry.registerPath({
   method: "get",
   path: "/api/public/launch-readiness",
   summary: "Get public pre-token launch gates",

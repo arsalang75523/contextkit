@@ -15,6 +15,7 @@ import { nativeX402OperationRoutes } from "@/routes/native-x402-operations";
 import { analyticsRoutes } from "@/routes/analytics";
 import { tokenRoutes } from "@/routes/tokens";
 import { publicRoutes } from "@/routes/public";
+import { guideChatRoutes } from "@/routes/guide-chat";
 import { dashboardSessionRoutes } from "@/routes/dashboard-session";
 import { marketplaceRoutes } from "@/routes/marketplace";
 import type { AppBindings } from "@/types/bindings";
@@ -35,6 +36,7 @@ app.use("*", rateLimit());
 
 app.route("/", healthRoutes);
 app.route("/", publicRoutes);
+app.route("/", guideChatRoutes);
 app.route("/", dashboardSessionRoutes);
 app.route("/", marketplaceRoutes);
 app.route("/", authRoutes);

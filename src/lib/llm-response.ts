@@ -13,7 +13,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function readLlmJson(response: Response): Promise<Record<string, unknown>> {
+async function readLlmChoice(response: Response) {
   let envelope: unknown;
   try {
     envelope = await response.json();
@@ -25,10 +25,19 @@ export async function readLlmJson(response: Response): Promise<Record<string, un
   if (!isObject(choice)) throw new LlmOutputError("missing_model_content");
   const message = isObject(choice.message) ? choice.message : undefined;
   if (choice.finish_reason === "content_filter" || message?.refusal) throw new LlmOutputError("model_refused");
-  if (choice.finish_reason === "length") throw new LlmOutputError("truncated_model_output");
   if (typeof message?.content !== "string" || !message.content.trim()) throw new LlmOutputError("missing_model_content");
+  return { choice, content: message.content.trim() };
+}
 
-  const raw = message.content.trim();
+export async function readLlmText(response: Response): Promise<string> {
+  const { content } = await readLlmChoice(response);
+  return content;
+}
+
+export async function readLlmJson(response: Response): Promise<Record<string, unknown>> {
+  const { choice, content: raw } = await readLlmChoice(response);
+  if (choice.finish_reason === "length") throw new LlmOutputError("truncated_model_output");
+
   const text = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? raw;
   let value: unknown;
   try {
