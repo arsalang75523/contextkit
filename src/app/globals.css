@@ -48,11 +48,47 @@ body {
   background: rgb(var(--ck-background));
   color: rgb(var(--ck-foreground));
   font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
 }
 
-.ck-site-header,
+.ck-main {
+  padding-top: 5.5rem;
+}
+
+.ck-site-header {
+  background: transparent;
+  transition: background-color 300ms ease, backdrop-filter 300ms ease, padding 300ms ease;
+}
+
+.ck-site-header-inner {
+  min-height: 5.5rem;
+  padding-block: 1.25rem;
+  transition: min-height 300ms ease, padding 300ms ease;
+}
+
+.ck-site-header.is-scrolled {
+  background: rgb(var(--ck-background) / 0.8);
+  backdrop-filter: blur(16px);
+}
+
+.ck-site-header.is-scrolled .ck-site-header-inner {
+  min-height: 4rem;
+  padding-block: 0.65rem;
+}
+
 .ck-site-footer {
-  background: rgb(var(--ck-surface));
+  background: rgb(var(--ck-background));
+}
+
+.ck-section {
+  padding-block: 7rem 2rem;
+}
+
+@media (max-width: 768px) {
+  .ck-section {
+    padding-block: 5rem 1.5rem;
+  }
 }
 
 html:has(.dashboard-frame) {
@@ -187,8 +223,7 @@ body:has(.ck-home-page) .cookie-signal {
 }
 
 .ck-home-page .agent-hero {
-  background: rgb(var(--ck-surface));
-  border-block-end: 1px solid var(--ck-hairline);
+  background: rgb(var(--ck-background));
 }
 
 .marketplace-stage {

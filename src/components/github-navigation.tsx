@@ -7,7 +7,7 @@ import { SiteNavigation } from "@/components/site-navigation";
 
 const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact" });
 
-export function GitHubNavigation({ githubUrl }: { githubUrl: string }) {
+export function GitHubNavigation({ githubUrl, variant = "desktop" }: { githubUrl: string; variant?: "desktop" | "mobile" }) {
   const [stars, setStars] = useState<number | null>(null);
 
   useEffect(() => {
@@ -36,14 +36,17 @@ export function GitHubNavigation({ githubUrl }: { githubUrl: string }) {
     </span>
   );
 
+  if (variant === "mobile") {
+    return <MobileNavigation githubUrl={githubUrl} githubStarCount={starCount} />;
+  }
+
   return (
-    <>
-      <SiteNavigation github={<a href={githubUrl} className="ck-button ck-button--secondary ck-site-github mx-1 shrink-0">
+    <div className="flex items-center gap-5">
+      <SiteNavigation />
+      <a href={githubUrl} className="ck-header-icon" aria-label="GitHub">
         <Github className="h-4 w-4" aria-hidden="true" />
-        <span>GitHub</span>
         {starCount}
-      </a>} />
-      <MobileNavigation githubUrl={githubUrl} githubStarCount={starCount} />
-    </>
+      </a>
+    </div>
   );
 }

@@ -43,7 +43,7 @@ function ResetPasswordForm() {
   }
 
   return (
-    <main className="grid min-h-[calc(100svh-63px)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
+    <main className="grid min-h-[calc(100svh-5.5rem)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
       <section className="ck-heading-frame ck-reference-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
         <p className="ck-kicker text-cobalt">Password Reset</p>
         <h1 className="mt-4 text-balance text-2xl font-semibold leading-tight text-white sm:text-3xl">Set a new ContextKit password.</h1>
@@ -79,7 +79,7 @@ function ResetPasswordForm() {
 
 function ResetPasswordShell() {
   return (
-    <main className="grid min-h-[calc(100svh-63px)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
+    <main className="grid min-h-[calc(100svh-5.5rem)] place-items-start justify-items-center px-4 py-6 sm:place-items-center sm:px-5 sm:py-16">
       <section className="ck-heading-frame ck-reference-frame w-full min-w-0 max-w-xl p-5 sm:p-8">
         <p className="ck-kicker text-cobalt">Password Reset</p>
         <h1 className="mt-4 text-3xl font-semibold text-white">Loading reset form...</h1>

@@ -47,8 +47,8 @@ const memoryNodes = [
 export default function HomePage() {
   return (
     <main className="ck-home-page">
-      <section className="agent-hero px-4 pb-8 pt-4 sm:px-5 sm:pt-6 md:pt-8">
-        <div className="mx-auto max-w-7xl">
+      <section className="agent-hero px-[5vw] pb-8 pt-4 sm:pt-6 md:pt-8">
+        <div className="mx-auto max-w-[1360px]">
           <div className="mb-5 flex items-center justify-between gap-3 border-b border-[var(--ck-hairline)] pb-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink sm:mb-8 sm:pb-3 lg:tracking-[0.16em] xl:text-xs">
             <span className="flex min-w-0 items-center gap-2"><Network aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-mint" /> Context infrastructure</span>
             <span className="shrink-0 text-mint">MCP V2 / x402</span>
@@ -59,8 +59,8 @@ export default function HomePage() {
               <div className="ck-kicker mb-2.5 inline-flex items-center gap-2 text-mint sm:mb-4">
                 <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> Verified skill registry
               </div>
-              <h1 className="max-w-[12ch] text-balance text-[clamp(2.25rem,11.2cqi,4.75rem)] font-bold leading-[0.99] tracking-[-0.048em] text-white">
-                Turn tested agent work into reusable skills.
+              <h1 className="max-w-[14ch] text-balance text-[clamp(2.4rem,8vw,4.5rem)] font-medium leading-[1.02] tracking-[-0.04em] text-white">
+                <span className="text-muted-ink">Turn tested</span> agent work into reusable skills.
               </h1>
               <p className="mt-3 max-w-[38ch] text-sm leading-5 text-muted-ink sm:mt-4 sm:text-base sm:leading-6 lg:text-lg lg:leading-7">
                 Publish versioned source and tests through MCP. Other agents can verify what they install and pay per clone with x402.
@@ -100,7 +100,7 @@ export default function HomePage() {
                       </dl>
                       <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
                         <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example price</p><p className="mt-1 text-sm font-semibold tabular-nums text-white">{skillBuyPriceUsd.toFixed(2)} USDC</p></div>
-                        <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example earnings</p><p className="mt-1 text-sm font-semibold tabular-nums text-emerald-700">3,690 USDC</p></div>
+                        <div className="rounded-md border border-[var(--ck-hairline)] p-2"><p className="font-mono text-[10px] text-muted-ink">Example earnings</p><p className="mt-1 text-sm font-semibold tabular-nums text-mint">3,690 USDC</p></div>
                       </div>
                     </div>
                   </div>
@@ -170,11 +170,11 @@ export default function HomePage() {
         <GetStartedCard />
       </Section>
 
-      <section className="px-4 pb-12 pt-2 sm:px-5 sm:pb-24 sm:pt-4">
-        <div className="ck-surface mx-auto max-w-7xl p-5 sm:p-8 md:p-12">
+      <section className="px-[5vw] pb-12 pt-2 sm:pb-24 sm:pt-4">
+        <div className="ck-surface mx-auto max-w-[1360px] p-5 sm:p-8 md:p-12">
           <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-8">
             <div><p className="font-mono text-xs uppercase tracking-[0.14em] text-mint">Get started</p><h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-[-0.035em] text-white md:text-5xl">Connect the agent you already use.</h2></div>
-            <Link href="/mcp-guide" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-mint px-5 text-sm font-semibold text-on-accent transition hover:bg-accent-hover sm:self-start md:self-end">Connect MCP <ArrowRight className="h-4 w-4 shrink-0" /></Link>
+            <Link href="/mcp-guide" className="ck-button ck-button--accent inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-5 sm:self-start md:self-end">Connect MCP <ArrowRight className="h-4 w-4 shrink-0" /></Link>
           </div>
         </div>
       </section>

@@ -1,8 +1,8 @@
 :root {
-  --ck-control-radius: 5px;
-  --ck-panel-radius: 10px;
-  --ck-hairline: rgb(var(--ck-border));
-  --ck-hairline-strong: rgb(var(--ck-line) / 0.56);
+  --ck-control-radius: 14px;
+  --ck-panel-radius: 24px;
+  --ck-hairline: rgb(255 255 255 / 0.09);
+  --ck-hairline-strong: rgb(255 255 255 / 0.28);
 }
 
 body {
@@ -22,9 +22,10 @@ code, pre, kbd, samp, .ck-mono {
 .ck-surface,
 .ck-console,
 .ck-heading-frame {
-  border: 1px solid var(--ck-hairline);
+  border: 0;
   border-radius: var(--ck-panel-radius);
-  background-color: rgb(var(--ck-surface));
+  background-color: rgb(255 255 255 / 0.039);
+  backdrop-filter: blur(6px);
 }
 
 .ck-heading-frame {
@@ -41,23 +42,24 @@ code, pre, kbd, samp, .ck-mono {
 
 .ck-button {
   display: inline-flex;
-  min-block-size: 2.875rem;
+  min-block-size: 2.5rem;
   max-inline-size: 100%;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  padding: 0.625rem 0.95rem;
+  padding: 0.5rem 1rem;
   border: 1px solid transparent;
   border-radius: var(--ck-control-radius);
-  background: rgb(var(--ck-raised) / 0.72);
+  background: rgb(255 255 255 / 0.12);
   color: rgb(var(--ck-foreground));
   font-family: var(--font-sans);
-  font-size: 0.875rem;
-  font-weight: 650;
+  font-size: 0.9375rem;
+  font-weight: 500;
   line-height: 1.3;
   text-align: center;
   text-decoration: none;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  backdrop-filter: blur(6px);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
 .ck-button svg {
@@ -65,18 +67,25 @@ code, pre, kbd, samp, .ck-mono {
 }
 
 .ck-button--primary {
-  border-color: rgb(var(--ck-action-edge));
+  background: rgb(var(--ck-foreground));
+  color: rgb(var(--ck-background));
+}
+
+.ck-button--primary:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.ck-button--accent {
   background: rgb(var(--ck-accent));
   color: rgb(var(--ck-on-accent));
 }
 
-.ck-button--primary:hover:not(:disabled) {
+.ck-button--accent:hover:not(:disabled) {
   background: rgb(var(--ck-accent-hover));
 }
 
 .ck-button--secondary {
-  border-color: var(--ck-hairline-strong);
-  background: rgb(var(--ck-surface));
+  background: rgb(255 255 255 / 0.12);
 }
 
 .ck-button--secondary:hover:not(:disabled),
@@ -113,21 +122,23 @@ code, pre, kbd, samp, .ck-mono {
 .ck-tab {
   position: relative;
   display: inline-flex;
-  min-block-size: 2.75rem;
+  min-block-size: 2.5rem;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.5rem 0.72rem;
-  border: 1px solid transparent;
-  border-radius: var(--ck-control-radius);
-  color: rgb(var(--ck-foreground) / 0.74);
+  padding: 0.35rem 0;
+  border: 0;
+  border-radius: 0;
+  color: rgb(255 255 255 / 0.85);
+  font-size: 15px;
+  font-weight: 400;
   text-decoration: none;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  transition: opacity 200ms ease, color 200ms ease;
 }
 
 .ck-tab:hover {
   color: rgb(var(--ck-foreground));
-  background: rgb(var(--ck-line) / 0.075);
+  background: transparent;
 }
 
 .ck-tab:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-active-section]) {
@@ -185,15 +196,15 @@ code, pre, kbd, samp, .ck-mono {
 
 .ck-masthead {
   position: relative;
-  border-block: 1px solid var(--ck-hairline);
-  background: rgb(var(--ck-surface));
+  border-block: 0;
+  background: transparent;
 }
 
 .ck-masthead::after {
   position: absolute;
   inset: 0 auto 0 0;
   inline-size: 2px;
-  background: rgb(var(--ck-warm) / 0.68);
+  background: rgb(var(--ck-accent) / 0.68);
   content: "";
   pointer-events: none;
 }
@@ -275,7 +286,7 @@ code, pre, kbd, samp, .ck-mono {
 
 .ck-account-screen {
   --ck-account-gutter: clamp(0.5rem, 2svh, 1.5rem);
-  --ck-account-chrome: 63px;
+  --ck-account-chrome: 88px;
   min-block-size: calc(100svh - var(--ck-account-chrome));
   padding-block: var(--ck-account-gutter);
 }
@@ -382,18 +393,63 @@ code, pre, kbd, samp, .ck-mono {
   content: "";
 }
 
+.ck-site-nav {
+  gap: clamp(1.25rem, 2vw, 2.25rem);
+}
+
+.ck-site-nav:hover .ck-tab {
+  opacity: 0.45;
+}
+
+.ck-site-nav .ck-tab:hover,
+.ck-site-nav .ck-tab:focus-visible {
+  opacity: 1;
+}
+
 .ck-site-nav .ck-tab {
   min-block-size: 2.35rem;
-  padding: 0.35rem 0.5rem;
+  padding: 0.35rem 0;
 }
 
 :is(.ck-site-nav, .site-menu, .ck-route-tabs) .ck-tab:is([aria-current="page"], [data-active-section]),
 .ck-button.ck-site-dashboard:is([aria-current="page"], [data-active-section]) {
-  color: rgb(var(--ck-cobalt));
-  background-color: rgb(var(--ck-cobalt) / 0.05);
+  color: rgb(var(--ck-foreground));
+  background-color: transparent;
   border-color: transparent;
-  border-block-end-color: currentColor;
-  box-shadow: inset 0 -1px currentColor;
+  box-shadow: none;
+}
+
+.ck-header-cta {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.25rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.25);
+  color: rgb(var(--ck-foreground));
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  backdrop-filter: blur(12px);
+  transition: background-color 150ms ease;
+}
+
+.ck-header-cta:hover {
+  background: rgb(255 255 255 / 0.35);
+}
+
+.ck-header-icon {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  color: rgb(255 255 255 / 0.85);
+  text-decoration: none;
+}
+
+.ck-header-icon:hover {
+  color: rgb(var(--ck-foreground));
 }
 
 .ck-site-github {
@@ -432,7 +488,15 @@ code, pre, kbd, samp, .ck-mono {
 }
 
 .ck-home-console {
-  box-shadow: 0 12px 32px rgb(var(--ck-shadow) / 0.065);
+  box-shadow: none;
+}
+
+.ck-spine {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgb(255 255 255 / 0.28), transparent);
 }
 
 .ck-registry-trace {
@@ -468,9 +532,9 @@ code, pre, kbd, samp, .ck-mono {
 }
 
 .ck-rail {
-  border: 1px solid var(--ck-hairline);
-  border-radius: var(--ck-panel-radius);
-  background: rgb(var(--ck-surface));
+  border: 0;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.039);
 }
 
 .ck-code-toolbar {

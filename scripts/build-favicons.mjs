@@ -11,8 +11,8 @@ if (logo.subarray(1, 4).toString() !== "PNG" || width !== height || width < 180)
 }
 const logoUri = "data:image/png;base64," + logo.toString("base64");
 const fullMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><image width="${width}" height="${height}" href="${logoUri}"/></svg>`;
-// At tab sizes, trim the original padding so the circuit mark remains legible.
-const tabMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><clipPath id="tile"><rect width="64" height="64" rx="8"/></clipPath></defs><image x="-12" y="-12" width="88" height="88" href="${logoUri}" clip-path="url(#tile)"/></svg>`;
+// The document mark already fills the square, so tab icons keep the full artwork.
+const tabMark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><clipPath id="tile"><rect width="64" height="64" rx="8"/></clipPath></defs><image width="64" height="64" href="${logoUri}" clip-path="url(#tile)"/></svg>`;
 const render = (source, size) => execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size)], { input: source });
 const sizes = [16, 32, 48];
 const frames = sizes.map(size => render(tabMark, size));
