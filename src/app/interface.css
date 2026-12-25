@@ -542,8 +542,467 @@ code, pre, kbd, samp, .ck-mono {
   background: rgb(var(--ck-raised) / 0.74);
 }
 
+.ck-home-page {
+  position: relative;
+  overflow-x: clip;
+  background: #000;
+}
+
+.ck-page-trunk {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.ck-home-hero {
+  position: relative;
+  min-height: 100svh;
+  overflow: hidden;
+  background: #000;
+}
+
+.ck-hero-tree {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ck-hero-pills {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.ck-hero-pill {
+  position: absolute;
+  left: var(--pill-x);
+  top: var(--pill-y);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  color: rgb(255 255 255 / 0.72);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  animation: ck-pill-drift 18s ease-in-out infinite;
+}
+
+.ck-hero-pill.is-active {
+  background: #22c55e;
+  color: #050505;
+}
+
+.ck-hero-composer {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 7.5rem;
+  width: min(520px, calc(100% - 2rem));
+  transform: translateX(-50%);
+  padding: 1.1rem 1.15rem 0.9rem;
+  border-radius: 24px;
+  background: rgb(18 18 18 / 0.88);
+  backdrop-filter: blur(16px);
+}
+
+.ck-hero-composer-placeholder {
+  margin: 0 0 0.9rem;
+  color: rgb(255 255 255 / 0.42);
+  font-size: 1.05rem;
+}
+
+.ck-hero-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ck-hero-chip {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  color: rgb(255 255 255 / 0.78);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.ck-hero-send {
+  margin-left: auto;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: white;
+}
+
+.ck-hero-facts {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 1.25rem;
+  display: grid;
+  width: min(920px, calc(100% - 2rem));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  transform: translateX(-50%);
+}
+
+.ck-hero-facts p {
+  margin: 0 0 0.25rem;
+  color: rgb(255 255 255 / 0.38);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ck-hero-facts span {
+  color: rgb(255 255 255 / 0.78);
+  font-size: 13px;
+}
+
+.ck-home-section,
+.ck-home-close {
+  position: relative;
+  z-index: 1;
+  padding: 7rem 5vw 2rem;
+}
+
+.ck-home-section-inner,
+.ck-home-split {
+  width: min(1360px, 100%);
+  margin-inline: auto;
+}
+
+.ck-home-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7rem;
+  align-items: center;
+}
+
+.ck-home-section.is-reverse .ck-home-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ck-home-section.is-reverse .ck-home-copy {
+  order: 2;
+}
+
+.ck-home-heading {
+  margin: 0;
+  max-width: 16ch;
+  color: #f5f5f5;
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.ck-home-heading span {
+  color: #8c8c8c;
+}
+
+.ck-home-copy > p {
+  max-width: 36rem;
+  margin: 0.85rem 0 0;
+  color: #8c8c8c;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.ck-home-copy ol {
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ck-home-copy li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.09);
+  color: rgb(255 255 255 / 0.9);
+}
+
+.ck-home-copy li:last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.09);
+}
+
+.ck-home-copy li span,
+.ck-home-price-row span {
+  color: #5c5c5c;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ck-home-card {
+  padding: 1.5rem;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.039);
+}
+
+.ck-home-card-top,
+.ck-home-card dl div,
+.ck-home-card-metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ck-home-card-top {
+  margin-bottom: 1rem;
+  color: #8c8c8c;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ck-home-card-top span,
+.ck-home-card-metrics strong {
+  color: #22c55e;
+}
+
+.ck-home-card dl {
+  margin: 0;
+}
+
+.ck-home-card dl div {
+  padding: 0.55rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.ck-home-card dt {
+  color: #8c8c8c;
+}
+
+.ck-home-card-metrics {
+  margin-top: 1rem;
+}
+
+.ck-home-card-metrics p,
+.ck-home-card-note {
+  margin: 0;
+  color: #8c8c8c;
+  font-size: 12px;
+}
+
+.ck-home-reject {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ck-home-reject li {
+  padding: 0.65rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  color: #f5f5f5;
+}
+
+.ck-home-price-list {
+  margin-top: 2rem;
+}
+
+.ck-home-price-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.09);
+  color: inherit;
+  text-decoration: none;
+}
+
+.ck-home-price-row strong {
+  color: #f5f5f5;
+  font-weight: 500;
+}
+
+.ck-home-price-row p {
+  margin: 0.25rem 0 0;
+  color: #8c8c8c;
+}
+
+.ck-home-price-row em {
+  color: #22c55e;
+  font-style: normal;
+}
+
+.ck-scroll-stage {
+  position: relative;
+  z-index: 1;
+  height: 280vh;
+}
+
+.ck-scroll-stage-pin {
+  position: sticky;
+  top: 0;
+  display: grid;
+  height: 100svh;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+}
+
+.ck-scroll-stage-word {
+  color: #f5f5f5;
+  font-size: 17vw;
+  font-weight: 700;
+  letter-spacing: -0.07em;
+  line-height: 0.8;
+  transform-origin: 28% 50%;
+}
+
+.ck-scroll-stage-caption,
+.ck-scroll-stage-after {
+  position: absolute;
+  left: 50%;
+  width: min(640px, calc(100% - 2rem));
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+.ck-scroll-stage-caption {
+  top: calc(50% + 11vw);
+  color: #f5f5f5;
+  font-size: 1.05rem;
+}
+
+.ck-scroll-stage-after {
+  bottom: 12vh;
+}
+
+.ck-scroll-stage-after p {
+  margin: 0 0 1rem;
+  color: #f5f5f5;
+  font-size: 1.15rem;
+}
+
+.ck-home-close {
+  padding-bottom: 4rem;
+  text-align: center;
+  background: #000;
+}
+
+.ck-home-close h2 {
+  margin: 0 0 1.5rem;
+  color: #f5f5f5;
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.ck-home-close div {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+@keyframes ck-pill-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.72; }
+  50% { transform: translate3d(8px, -12px, 0); opacity: 1; }
+}
+
+@media (max-width: 768px) {
+  .ck-hero-pills {
+    inset: auto 1rem 13.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+  }
+
+  .ck-hero-pill {
+    position: static;
+    animation: none;
+  }
+
+  .ck-home-hero {
+    display: flex;
+    min-height: 100svh;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 5.5rem 1rem 1rem;
+  }
+
+  .ck-hero-pills {
+    position: relative;
+    inset: auto;
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .ck-hero-composer {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    z-index: 3;
+    width: 100%;
+    transform: none;
+  }
+
+  .ck-hero-facts {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    z-index: 3;
+    width: 100%;
+    margin-top: 1rem;
+    transform: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ck-home-split,
+  .ck-home-section.is-reverse .ck-home-split {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .ck-home-section.is-reverse .ck-home-copy {
+    order: 0;
+  }
+
+  .ck-home-section,
+  .ck-home-close {
+    padding-top: 5rem;
+    padding-left: 2.75rem;
+  }
+
+  .ck-home-section-inner,
+  .ck-home-split,
+  .ck-home-copy,
+  .ck-home-visual {
+    position: relative;
+    z-index: 1;
+  }
+
+  .ck-home-card {
+    background: rgb(18 18 18 / 0.94);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ck-button, .ck-tab {
+  .ck-button, .ck-tab, .ck-hero-pill {
     transition: none;
+    animation: none;
   }
 }

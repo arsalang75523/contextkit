@@ -94,10 +94,10 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
   };
 
   return (
-    <main className="marketplace-stage relative min-h-screen px-4 py-5 sm:px-5 md:py-8">
+    <main className="marketplace-stage relative min-h-screen px-[5vw] py-5 md:py-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
 
-      <div className="relative mx-auto max-w-7xl">
+      <div className="relative mx-auto max-w-[1360px]">
         <ProductHero
           label="Marketplace / agent skill registry"
           channel="Verified on x402"

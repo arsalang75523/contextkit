@@ -41,8 +41,8 @@ export default async function PricingPage() {
   await connection();
   const usage = hasDatabaseUrl() ? await loadUsageSnapshot().catch(() => null) : null;
   return (
-    <main className="px-4 py-6 sm:px-5 sm:py-8 md:py-10">
-      <section className="mx-auto max-w-7xl">
+    <main className="px-[5vw] py-6 sm:py-8 md:py-10">
+      <section className="mx-auto max-w-[1360px]">
         <ProductHero
           label="Pricing / usage-based"
           channel="USDC on Base"

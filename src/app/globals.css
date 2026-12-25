@@ -56,6 +56,10 @@ body {
   padding-top: 5.5rem;
 }
 
+body:has(.ck-home-page) .ck-main {
+  padding-top: 0;
+}
+
 .ck-site-header {
   background: transparent;
   transition: background-color 300ms ease, backdrop-filter 300ms ease, padding 300ms ease;

@@ -24,7 +24,7 @@ const contacts = [
 
 export default function ContactDevPage() {
   return (
-    <main className="relative px-4 pb-10 pt-4 sm:px-5 sm:py-8 md:py-10">
+    <main className="relative px-[5vw] pb-10 pt-4 sm:py-8 md:py-10">
       <div className="relative mx-auto max-w-7xl">
         <section className="contact-hero overflow-hidden rounded-[1.75rem] border border-white/[0.14]">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-white/10 px-4 py-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink sm:px-7 sm:tracking-[0.18em]">

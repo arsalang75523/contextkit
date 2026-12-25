@@ -300,8 +300,8 @@ const navItems = [
 
 export default function DocsPage() {
   return (
-    <main className="px-4 pb-14 pt-6 sm:px-5 sm:pt-8">
-      <div className="mx-auto max-w-7xl">
+    <main className="px-[5vw] pb-14 pt-6 sm:pt-8">
+      <div className="mx-auto max-w-[1360px]">
         <header className="ck-masthead grid min-w-0 gap-7 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.38fr)] md:items-end">
           <div className="min-w-0">
             <p className="ck-kicker ck-index-mark">Documentation / integration guide</p>

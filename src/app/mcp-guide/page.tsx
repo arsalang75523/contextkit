@@ -312,8 +312,8 @@ const navItems = [
 
 export default function McpGuidePage() {
   return (
-    <main className="px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
-      <div className="mx-auto max-w-7xl">
+    <main className="px-[5vw] pb-14 pt-6 [overflow-wrap:anywhere] sm:pt-8">
+      <div className="mx-auto max-w-[1360px]">
         <header className="ck-masthead px-4 py-6 sm:px-8 sm:py-9">
           <div className="ck-kicker flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-3 text-muted-ink"><span className="text-aqua">ContextKit MCP / online</span><span>Streamable HTTP + OAuth</span><span className="text-mint">context:write</span></div>
           <div className="grid grid-cols-1 items-end gap-5 pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.47fr)] lg:gap-10">

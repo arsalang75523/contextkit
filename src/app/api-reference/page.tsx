@@ -52,7 +52,7 @@ const navItems = [
 
 export default function ApiReferencePage() {
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
+    <main className="mx-auto max-w-[1360px] px-[5vw] pb-14 pt-6 [overflow-wrap:anywhere] sm:pt-8">
         <header data-accent="cobalt" className="ck-masthead px-4 py-6 sm:px-8 sm:py-9">
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="ck-kicker text-cobalt">API / endpoint reference</p><p className="ck-kicker text-muted-ink">Production contracts</p></div>
           <h1 className="mt-4 max-w-[20ch] text-balance text-[clamp(2.25rem,6vw,5rem)] font-semibold leading-[0.98] tracking-[-0.06em] text-white">One context API. <span className="text-mint">Three ways to connect.</span></h1>

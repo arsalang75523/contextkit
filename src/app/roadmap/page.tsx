@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 
 export default function RoadmapPage() {
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-5 sm:pt-8">
+    <main className="mx-auto max-w-[1360px] px-[5vw] pb-14 pt-6 sm:pt-8">
       <header className="ck-masthead grid grid-cols-1 gap-x-6 gap-y-5 px-4 py-6 sm:px-8 sm:py-10 md:grid-cols-[minmax(0,1fr)_minmax(14rem,0.42fr)]">
         <div className="min-w-0">
           <p className="ck-kicker text-aqua">Protocol roadmap</p>

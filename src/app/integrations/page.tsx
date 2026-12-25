@@ -25,7 +25,7 @@ const guides = integrationGuides.map((name) => ({
 
 export default function IntegrationsPage() {
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-6 [overflow-wrap:anywhere] sm:px-5 sm:pt-8">
+    <main className="mx-auto max-w-[1360px] px-[5vw] pb-14 pt-6 [overflow-wrap:anywhere] sm:pt-8">
       <header className="ck-masthead grid grid-cols-1 items-end gap-6 px-4 py-6 sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.38fr)]">
         <div className="min-w-0">
           <p className="ck-kicker text-aqua">Integrations / agent hosts</p>
