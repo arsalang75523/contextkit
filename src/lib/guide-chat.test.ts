@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GUIDE_CHAT_PLACEHOLDER, parseGuideChatMessages } from "./guide-chat";
+import { GUIDE_CHAT_PLACEHOLDER, parseGuideChatMessages, parseGuideChatReply } from "./guide-chat";
 import { readFileSync } from "node:fs";
 
 test("homepage guide placeholder stays exact and unsigned chat stays ContextKit-only", () => {
@@ -9,9 +9,33 @@ test("homepage guide placeholder stays exact and unsigned chat stays ContextKit-
   const nav = readFileSync("src/components/site-navigation.tsx", "utf8");
   const home = readFileSync("src/app/page.tsx", "utf8");
   assert.match(hero, /GUIDE_CHAT_PLACEHOLDER/);
+  assert.match(hero, /Thinking through the ContextKit guide/);
+  assert.match(hero, /ck-hero-thinking/);
+  assert.match(hero, /parseGuideChatReply/);
+  assert.match(hero, /latestAnswer/);
   assert.doesNotMatch(nav, /\/dashboard/);
   assert.doesNotMatch(home, /ScrollStage/);
   assert.match(readFileSync("src/components/site-header.tsx", "utf8"), /Open dashboard/);
+  const css = readFileSync("src/app/interface.css", "utf8");
+  assert.match(css, /\.ck-hero-composer \{[\s\S]*backdrop-filter: blur\(32px\)/);
+  assert.match(css, /rgb\(10 10 10 \/ 0\.38\)/);
+});
+
+test("guide chat replies keep lists, emphasis, and inline code readable", () => {
+  assert.deepEqual(parseGuideChatReply("Connect MCP.\n\n- **Auth:** use `https://contextkit.pro/mcp`\n- Keep answers about ContextKit"), [
+    { type: "paragraph", lines: [[{ type: "text", value: "Connect MCP." }]] },
+    {
+      type: "list",
+      items: [
+        [
+          { type: "strong", value: "Auth:" },
+          { type: "text", value: " use " },
+          { type: "code", value: "https://contextkit.pro/mcp" }
+        ],
+        [{ type: "text", value: "Keep answers about ContextKit" }]
+      ]
+    }
+  ]);
 });
 
 test("guide chat accepts a short visitor question and rejects unrelated payload shapes", () => {

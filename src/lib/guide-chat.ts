@@ -13,6 +13,47 @@ export type GuideChatMessage = {
   content: string;
 };
 
+export type GuideChatInline =
+  | { type: "text"; value: string }
+  | { type: "strong"; value: string }
+  | { type: "code"; value: string };
+
+export type GuideChatBlock =
+  | { type: "paragraph"; lines: GuideChatInline[][] }
+  | { type: "list"; items: GuideChatInline[][] };
+
+export function parseGuideChatInline(text: string): GuideChatInline[] {
+  const parts: GuideChatInline[] = [];
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let lastIndex = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) parts.push({ type: "text", value: text.slice(lastIndex, index) });
+    const token = match[0];
+    if (token.startsWith("**")) parts.push({ type: "strong", value: token.slice(2, -2) });
+    else parts.push({ type: "code", value: token.slice(1, -1) });
+    lastIndex = index + token.length;
+  }
+  if (lastIndex < text.length) parts.push({ type: "text", value: text.slice(lastIndex) });
+  return parts.length ? parts : [{ type: "text", value: text }];
+}
+
+export function parseGuideChatReply(text: string): GuideChatBlock[] {
+  return text.replace(/\r\n/g, "\n").trim().split(/\n{2,}/).filter(Boolean).map((block) => {
+    const lines = block.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim());
+    if (lines.length && lines.every((line) => /^\s*[-*]\s+/.test(line))) {
+      return {
+        type: "list" as const,
+        items: lines.map((line) => parseGuideChatInline(line.replace(/^\s*[-*]\s+/, "")))
+      };
+    }
+    return {
+      type: "paragraph" as const,
+      lines: (lines.length ? lines : [block]).map((line) => parseGuideChatInline(line))
+    };
+  });
+}
+
 export const guideChatSystemPrompt = `You are the ContextKit homepage guide. Answer only about ContextKit: how to work with ContextKit, how to build and publish a skill, MCP setup, dashboard keys and credits, marketplace clones, pricing, docs, and product explanations.
 
 If the user asks about anything unrelated to ContextKit, refuse in one short sentence and invite a ContextKit question.
