@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Wallet } from "lucide-react";
 import { useConnect, useConnection, useDisconnect, useSignMessage, useSwitchChain } from "wagmi";
+import { GoogleMark } from "@/components/google-mark";
 import { WalletProvider } from "@/components/wallet-provider";
 import { accountAccessHref, accountReturnTo, type AccountIntent } from "@/lib/account-access";
 
@@ -134,13 +135,4 @@ function providerErrorMessage(error: string) {
     case "wallet_failed": return "Couldn’t connect or verify your wallet. Please try again.";
     default: return "Authentication couldn’t be completed. Please start again.";
   }
-}
-
-function GoogleMark() {
-  return <svg viewBox="0 0 48 48" className="h-4 w-4" aria-hidden="true">
-    <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.9-3.6 6.1-8.8 6.1-14.9z" />
-    <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5a12.3 12.3 0 0 1-18.3-6.5H5.8v5.2A20 20 0 0 0 24 44z" />
-    <path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.2H5.8a20 20 0 0 0 0 17.6l6.8-5.2z" />
-    <path fill="#EA4335" d="M24 12c3 0 5.6 1 7.7 3l5.8-5.7A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.8 15.2l6.8 5.2C14.2 15.5 18.7 12 24 12z" />
-  </svg>;
 }

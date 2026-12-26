@@ -8,6 +8,7 @@ export function accountReturnTo(value: string | string[] | undefined, intent: Ac
   if (typeof value !== "string" || value.length > 4096 || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(value)) return;
   const target = new URL(value, routingOrigin);
   if (target.origin !== routingOrigin || target.hash) return;
+  if (target.pathname === "/playground" && !target.search) return target.pathname;
   if (target.pathname === "/oauth/authorize" && target.search) return target.pathname + target.search;
   if (intent === "login" && /^\/dashboard(?:\/(?:profile|skills|readiness|keys|usage|webhooks|payments|credits))?$/.test(target.pathname)) {
     return target.pathname + target.search;

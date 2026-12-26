@@ -22,16 +22,22 @@ type BranchPath = { start: WindPoint; segments: CurrentSegment[]; length: number
 type BranchArm = { path: BranchPath; offshoots: BranchPath[] };
 type BranchCurrent = { stem: BranchPath; arms: [BranchArm, BranchArm] };
 type CurrentTiming = { start: number; fork: number; offshoots: number; end: number };
+type RootFilament = {
+  start: Point;
+  control: [Point, Point];
+  end: Point;
+  width: number;
+  alpha: number;
+  fade?: boolean;
+};
 
 type Tree = {
   strokes: CanopyStroke[];
   currents: BranchCurrent[];
   currentTiming: CurrentTiming | null;
+  root: RootFilament[];
   cx: number;
   crownY: number;
-  trunkWidth: number;
-  gap: number;
-  trunkBottom: number;
   mobile: boolean;
 };
 
@@ -397,22 +403,16 @@ function buildTree(width: number, height: number): Tree {
   const mobile = width < 720;
   const cx = width / 2;
   const crownY = height * (mobile ? 0.5 : 0.618);
-  const trunkWidth = mobile ? 16 : 22;
-  const gap = mobile ? 12 : 18;
-  const trunkBottom = height * (mobile ? 0.655 : 0.772);
-  const left = cx - (gap + trunkWidth / 2);
-  const right = cx + (gap + trunkWidth / 2);
-  const strokes = prepareCanopy(growCanopy(width, crownY, left, right, mobile, rng), cx, crownY, mobile);
+  const spread = mobile ? 20 : 29;
+  const strokes = prepareCanopy(growCanopy(width, crownY, cx - spread, cx + spread, mobile, rng), cx, crownY, mobile);
   const currents = prepareBranchCurrents(strokes, width, height, mobile);
   return {
     strokes,
     currents,
     currentTiming: getCurrentTiming(currents, height),
+    root: buildSignalRoot(strokes, cx, crownY, height, spread, mobile),
     cx,
     crownY,
-    trunkWidth,
-    gap,
-    trunkBottom,
     mobile
   };
 }
@@ -436,81 +436,101 @@ function getCurrentTiming(currents: BranchCurrent[], height: number): CurrentTim
   };
 }
 
-function trunkHalf(width: number, t: number, wobble: number) {
-  const crown = t < 0.18 ? 1.42 - t * 1.7 : 1;
-  const waist = t > 0.24 && t < 0.78 ? 0.96 + Math.sin(t * 16) * 0.03 : 1;
-  const root = t > 0.82 ? 0.98 + (t - 0.82) * 2.4 : 1;
-  return (width / 2) * crown * waist * root * (1 + wobble);
+function buildSignalRoot(
+  strokes: CanopyStroke[],
+  cx: number,
+  crownY: number,
+  height: number,
+  spread: number,
+  mobile: boolean
+): RootFilament[] {
+  // Leave space for the chat composer and the stacked links on narrow screens.
+  const room = Math.max(18, height - crownY - (mobile ? 240 : 130));
+  const drop = Math.min(128, height * (mobile ? 0.18 : 0.14), room * 0.64);
+  const joint = { x: cx + spread * 0.16, y: crownY + drop };
+  const joins = [-1, 0, 1].map(side => ({
+    x: cx + side * spread,
+    y: crownY + drop * (side < 0 ? 0.17 : side > 0 ? 0.24 : 0.14)
+  }));
+  const root: RootFilament[] = [];
+  const joined = new Set<string>();
+  // Extend the existing fan origins into three bundles without moving the canopy.
+  for (const stroke of strokes) {
+    if (stroke.depth !== (stroke.source === "extra" ? 1 : 0)) continue;
+    const [start, next] = stroke.points;
+    if (!next) continue;
+    const key = `${start.x}:${start.y}`;
+    if (joined.has(key)) continue;
+    joined.add(key);
+    const end = joins[stroke.source === "extra" ? 1 : start.x < cx ? 0 : 2];
+    root.push({
+      start,
+      control: [
+        { x: start.x + (start.x - next.x) * 0.65, y: start.y + (end.y - start.y) * 0.28 },
+        { x: end.x, y: start.y + (end.y - start.y) * 0.62 }
+      ],
+      end,
+      width: 0.55,
+      alpha: 0.32
+    });
+  }
+
+  joins.forEach((start, index) => {
+    const side = index - 1;
+    for (const strand of [-1, 0, 1]) {
+      const core = strand === 0;
+      root.push({
+        start,
+        control: [
+          { x: start.x + spread * (side ? side * 0.16 - 0.15 : -0.38) + strand * 4, y: start.y + drop * 0.37 },
+          { x: joint.x + spread * (side * 0.44 - 0.11) + strand * 2, y: joint.y - drop * 0.21 }
+        ],
+        end: joint,
+        width: core ? (mobile ? 0.86 : 1.04) : 0.42,
+        alpha: core ? 0.68 : 0.24
+      });
+    }
+  });
+
+  const reach = Math.min(height * 0.09, mobile ? 56 : 84, room * 0.33);
+  for (const [lean, depth, alpha] of [
+    [-1.12, 0.67, 0.37], [-0.62, 0.8, 0.26], [-0.12, 1, 0.33], [0.49, 0.68, 0.3], [0.95, 0.73, 0.23]
+  ]) {
+    const dx = reach * lean;
+    const dy = reach * depth;
+    root.push({
+      start: joint,
+      control: [
+        { x: joint.x + dx * 0.12, y: joint.y + dy * 0.49 },
+        { x: joint.x + dx * 0.72, y: joint.y + dy * 0.76 }
+      ],
+      end: { x: joint.x + dx, y: joint.y + dy },
+      width: 0.62,
+      alpha,
+      fade: true
+    });
+  }
+  return root;
 }
 
-function drawTrunk(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  top: number,
-  bottom: number,
-  width: number,
-  mobile: boolean,
-  seed: number,
-  grow: number
-) {
-  const height = Math.max(1, bottom - top);
-  const step = mobile ? 0.78 : 0.86;
-  const drawn = top + height * Math.min(1, Math.max(0, (grow - 0.02) / 0.16));
-
-  for (let y = top; y < drawn; y += step) {
-    const t = (y - top) / height;
-    const wobble = Math.sin(y * 0.07 + seed) * 0.04 + Math.sin(y * 0.19 + seed) * 0.018;
-    const half = trunkHalf(width, t, wobble);
-    for (let dx = -half; dx <= half; dx += step) {
-      const n = Math.sin((x + dx) * 12.9898 + y * 78.233 + seed) * 43758.5453;
-      const speck = n - Math.floor(n);
-      const edge = Math.abs(dx) > half - step * 1.2;
-      if (!edge && speck < 0.5) continue;
-      ctx.fillStyle = `rgba(232, 232, 232, ${edge ? 0.9 : 0.22 + speck * 0.42})`;
-      ctx.fillRect(x + dx, y, mobile ? 0.62 : 0.7, mobile ? 0.62 : 0.7);
+function drawSignalRoot(ctx: CanvasRenderingContext2D, root: RootFilament[], grow: number) {
+  const appear = Math.min(1, Math.max(0, (grow - 0.04) / 0.24));
+  if (!appear) return;
+  for (const { start, control: [a, b], end, width, alpha, fade } of root) {
+    const color = `rgba(232, 232, 232, ${alpha * appear})`;
+    if (fade) {
+      const falloff = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
+      falloff.addColorStop(0, color);
+      falloff.addColorStop(0.45, `rgba(232, 232, 232, ${alpha * appear * 0.45})`);
+      falloff.addColorStop(1, "rgba(232, 232, 232, 0)");
+      ctx.strokeStyle = falloff;
+    } else {
+      ctx.strokeStyle = color;
     }
-  }
-
-  if (grow < 0.1) return;
-
-  const crownRise = mobile ? 34 : 48;
-  for (let y = top + 2; y > top - crownRise && grow > 0.1; y -= step) {
-    const t = Math.max(0, (top - y) / crownRise);
-    const half = (width / 2) * (1.15 + t * 1.7);
-    for (let dx = -half; dx <= half; dx += step) {
-      const n = Math.sin((x + dx) * 12.9898 + y * 78.233 + seed) * 43758.5453;
-      const speck = n - Math.floor(n);
-      if (speck < 0.32 + t * 0.18) continue;
-      ctx.fillStyle = `rgba(232, 232, 232, ${0.28 + speck * 0.44})`;
-      ctx.fillRect(x + dx, y, mobile ? 0.6 : 0.68, mobile ? 0.6 : 0.68);
-    }
-  }
-
-  if (grow < 0.22) return;
-
-  const rootDrop = mobile ? 22 : 26;
-  for (let y = bottom; y < bottom + rootDrop; y += step) {
-    const t = (y - bottom) / rootDrop;
-    const half = (width / 2) * (1.02 + t * 1.15);
-    for (let dx = -half; dx <= half; dx += step) {
-      const n = Math.sin((x + dx) * 9.17 + y * 41.3 + seed) * 23421.631;
-      const speck = n - Math.floor(n);
-      if (speck < 0.4 + t * 0.18) continue;
-      ctx.fillStyle = `rgba(228, 228, 228, ${0.26 + speck * 0.38})`;
-      ctx.fillRect(x + dx, y, mobile ? 0.58 : 0.66, mobile ? 0.58 : 0.66);
-    }
-  }
-
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(228, 228, 228, 0.55)";
-  ctx.lineWidth = mobile ? 0.34 : 0.4;
-  const hairs = mobile ? 6 : 8;
-  for (let i = -hairs; i <= hairs; i += 1) {
-    if (i === 0) continue;
-    const lean = i * (mobile ? 1.7 : 2.05);
+    ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.moveTo(x + i * 0.28, bottom + rootDrop * 0.22);
-    ctx.quadraticCurveTo(x + lean * 0.4, bottom + rootDrop + 4, x + lean, bottom + rootDrop + (mobile ? 11 : 13));
+    ctx.moveTo(start.x, start.y);
+    ctx.bezierCurveTo(a.x, a.y, b.x, b.y, end.x, end.y);
     ctx.stroke();
   }
 }
@@ -625,7 +645,7 @@ function drawTree(
   animateWind: boolean
 ) {
   ctx.clearRect(0, 0, width, height);
-  const { strokes, cx, crownY, trunkWidth, gap, trunkBottom, mobile } = tree;
+  const { strokes, root, cx, crownY, mobile } = tree;
   const lift = Math.min(1, scroll / Math.max(1, height * 0.42));
 
   const halo = ctx.createRadialGradient(cx, crownY - height * 0.04, 4, cx, crownY - 8, width * (mobile ? 0.22 : 0.13));
@@ -637,6 +657,7 @@ function drawTree(
 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  drawSignalRoot(ctx, root, grow);
   const breeze = animateWind ? 0.84 + Math.sin(time / 2700) * 0.16 : 0;
   const windSin = Math.sin(time / 1250) * breeze;
   const windCos = Math.cos(time / 1250) * breeze;
@@ -650,34 +671,6 @@ function drawTree(
   }
 
   if (animateWind) drawBranchCurrents(ctx, tree, width, height, scroll, grow, bendX);
-
-  drawTrunk(ctx, cx - (gap + trunkWidth / 2), crownY, trunkBottom, trunkWidth, mobile, 1.7, grow);
-  drawTrunk(ctx, cx + (gap + trunkWidth / 2), crownY, trunkBottom, trunkWidth, mobile, 4.2, grow);
-
-  if (grow > 0.34) {
-    const beamTop = trunkBottom + (mobile ? 14 : 16);
-    const beamEnd = Math.min(height - 4, beamTop + (mobile ? 86 : 108));
-    const glow = ctx.createRadialGradient(cx, beamTop + 8, 2, cx, beamTop + 34, mobile ? 58 : 86);
-    glow.addColorStop(0, "rgba(255, 255, 255, 0.78)");
-    glow.addColorStop(0.3, "rgba(255, 255, 255, 0.2)");
-    glow.addColorStop(0.72, "rgba(255, 255, 255, 0.05)");
-    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(cx - 110, beamTop - 10, 220, beamEnd - beamTop + 28);
-
-    const cone = ctx.createLinearGradient(cx, beamTop, cx, beamEnd);
-    cone.addColorStop(0, "rgba(255, 255, 255, 0.38)");
-    cone.addColorStop(0.45, "rgba(255, 255, 255, 0.1)");
-    cone.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = cone;
-    ctx.beginPath();
-    ctx.moveTo(cx - (mobile ? 4 : 6), beamTop);
-    ctx.lineTo(cx + (mobile ? 4 : 6), beamTop);
-    ctx.lineTo(cx + (mobile ? 34 : 52), beamEnd);
-    ctx.lineTo(cx - (mobile ? 34 : 52), beamEnd);
-    ctx.closePath();
-    ctx.fill();
-  }
 }
 
 export function HeroTree() {

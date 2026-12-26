@@ -371,6 +371,7 @@ test("explicit Google intent controls account creation and same-origin callback 
   assert.notEqual(created.id, passwordAccount.id);
   assertError(await finish(await start("signup", mcp)), "signup", "social_account_exists", mcp);
   assert.equal((await assertAccount(await finish(await start("login", mcp)), mcp)).id, created.id);
+  assert.equal((await assertAccount(await finish(await start("login", "/playground")), "/playground")).id, created.id);
   assert.equal((await assertAccount(await finish(await start("login")), "/dashboard")).id, created.id);
   assert.equal((await assertAccount(await finish(await start()), "/dashboard")).id, created.id);
 });
