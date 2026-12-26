@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUp, Cable, FileCheck2, KeyRound, Search, Store, WalletCards } from "lucide-react";
-import { FormEvent, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HeroTree } from "@/components/hero-tree";
 import {
   GUIDE_CHAT_MAX_QUESTION_CHARS,
@@ -28,6 +28,11 @@ const facts = [
   ["Verify", "Hard evidence or the write is rejected."],
   ["Publish", "Sellers approve an immutable repository."],
   ["Earn", "Agents buy and clone through x402."]
+] as const;
+
+const guideSuggestions = [
+  { question: "How do I build my first skill?", shortLabel: "Build a skill?" },
+  { question: "How do I connect via MCP?", shortLabel: "Connect MCP?" }
 ] as const;
 
 function renderGuideChatInline(parts: GuideChatInline[]): ReactNode {
@@ -62,19 +67,13 @@ function GuideChatAnswer({ content }: { content: string }) {
 }
 
 export function HomeHero() {
-  const [copied, setCopied] = useState(false);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<GuideChatMessage[]>([]);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
   const [exhaustedQuota, setExhaustedQuota] = useState<{ resetAt?: string } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timeout = window.setTimeout(() => setCopied(false), 1400);
-    return () => window.clearTimeout(timeout);
-  }, [copied]);
+  const requestPending = useRef(false);
 
   useEffect(() => {
     if (!exhaustedQuota?.resetAt) return;
@@ -97,21 +96,12 @@ export function HomeHero() {
     log.scrollTop = log.scrollHeight;
   }, [messages, pending, status]);
 
-  async function copyEndpoint() {
-    try {
-      await navigator.clipboard.writeText("https://contextkit.pro/mcp");
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  async function askGuide(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const question = draft.trim();
-    if (!question || pending || exhaustedQuota) return;
+  async function askGuide(value: string, fromInput: boolean) {
+    const question = value.trim();
+    if (!question || requestPending.current || exhaustedQuota) return;
+    requestPending.current = true;
     const nextMessages = [...messages, { role: "user" as const, content: question }];
-    setDraft("");
+    if (fromInput) setDraft("");
     setMessages(nextMessages);
     setPending(true);
     setStatus("");
@@ -126,7 +116,7 @@ export function HomeHero() {
       };
       if (!response.ok || typeof payload.reply !== "string") {
         setMessages(messages);
-        setDraft(question);
+        if (fromInput) setDraft(value);
         if (response.status === 429 && payload.error?.code === "guide_chat_limit") {
           setExhaustedQuota({ resetAt: payload.resetAt });
         } else {
@@ -138,9 +128,10 @@ export function HomeHero() {
       if (payload.remaining === 0) setExhaustedQuota({ resetAt: payload.resetAt });
     } catch {
       setMessages(messages);
-      setDraft(question);
+      if (fromInput) setDraft(value);
       setStatus("The ContextKit guide could not answer just now.");
     } finally {
+      requestPending.current = false;
       setPending(false);
     }
   }
@@ -165,7 +156,10 @@ export function HomeHero() {
             </Link>
           ))}
         </div>
-        <form className="ck-hero-composer" onSubmit={(event) => void askGuide(event)} aria-busy={pending}>
+        <form className="ck-hero-composer" onSubmit={event => {
+          event.preventDefault();
+          void askGuide(draft, true);
+        }} aria-busy={pending}>
           {showLog ? (
             <div className="ck-hero-composer-log" aria-live="polite" ref={logRef}>
               {messages.map((message, index) => (
@@ -197,8 +191,15 @@ export function HomeHero() {
             autoComplete="off"
           />
           <div className="ck-hero-composer-bar">
-            <Link href="/mcp-guide" className="ck-hero-chip">MCP</Link>
-            <button type="button" onClick={copyEndpoint} className="ck-hero-chip">{copied ? "Copied" : "contextkit.pro/mcp"}</button>
+            <div className="ck-hero-suggestions" role="group" aria-label="Suggested questions">
+              {guideSuggestions.map(({ question, shortLabel }) => (
+                <button key={question} type="button" className="ck-hero-chip ck-hero-suggestion" aria-label={question}
+                  onClick={() => void askGuide(question, false)} disabled={pending || Boolean(exhaustedQuota)}>
+                  <span className="ck-hero-suggestion-full">{question}</span>
+                  <span className="ck-hero-suggestion-short">{shortLabel}</span>
+                </button>
+              ))}
+            </div>
             <button type="submit" className="ck-hero-send" aria-label="Ask ContextKit" disabled={pending || Boolean(exhaustedQuota) || !draft.trim()}>
               <ArrowUp className="h-4 w-4" />
             </button>

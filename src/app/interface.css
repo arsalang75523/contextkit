@@ -800,6 +800,13 @@ body:not(:has(.dashboard-frame)) {
   gap: 0.5rem;
 }
 
+.ck-hero-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
 .ck-hero-chip {
   display: inline-flex;
   min-height: 2rem;
@@ -813,16 +820,54 @@ body:not(:has(.dashboard-frame)) {
   text-decoration: none;
 }
 
+.ck-hero-suggestion {
+  text-align: left;
+}
+
+.ck-hero-suggestion:hover:not(:disabled) {
+  background: rgb(34 197 94 / 0.15);
+  color: #dcfce7;
+}
+
+.ck-hero-suggestion:disabled {
+  opacity: 0.45;
+}
+
+.ck-hero-suggestion-short {
+  display: none;
+}
+
 .ck-hero-send {
   margin-left: auto;
   display: grid;
   width: 2.25rem;
   height: 2.25rem;
+  flex-shrink: 0;
   place-items: center;
   border: 0;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.12);
   color: white;
+}
+
+@media (max-width: 550px) {
+  .ck-hero-composer-bar,
+  .ck-hero-suggestions {
+    gap: 0.35rem;
+  }
+
+  .ck-hero-suggestion-full {
+    display: none;
+  }
+
+  .ck-hero-suggestion-short {
+    display: inline-flex;
+  }
+
+  .ck-hero-chip {
+    padding-inline: 0.55rem;
+    font-size: 11px;
+  }
 }
 
 .ck-hero-send:disabled {
