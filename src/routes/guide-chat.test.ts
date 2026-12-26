@@ -7,18 +7,35 @@ const env = {
   CONTEXTKIT_COMPUTE_PROVIDER: "virtuals",
   VIRTUALS_API_KEY: "virtuals-test-key",
   VIRTUALS_LLM_MODEL: "openai-gpt-54-mini",
-  VIRTUALS_SKILL_LLM_MODEL: "claude-sonnet-4-6"
+  VIRTUALS_SKILL_LLM_MODEL: "claude-sonnet-4-6",
+  CONTEXTKIT_MAX_CONCURRENT_REQUESTS_PER_CLIENT: "12"
 };
 
-function ask(messages: Array<{ role: "user" | "assistant"; content: string }>, ip: string) {
-  return app.request("/api/public/guide-chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
-    body: JSON.stringify({ messages })
-  }, env);
+function fixture(kv: KVNamespace | null = memoryKV()) {
+  return function ask(messages: Array<{ role: "user" | "assistant"; content: string }>, ip?: string, forwarded = "192.0.2.254") {
+    const headers = new Headers({ "Content-Type": "application/json", "x-forwarded-for": forwarded });
+    if (ip) headers.set("x-real-ip", ip);
+    return app.request("/api/public/guide-chat", { method: "POST", headers, body: JSON.stringify({ messages }) },
+      { ...env, CONTEXTKIT_KV: kv ?? undefined });
+  };
 }
 
+function memoryKV() {
+  const values = new Map<string, string>();
+  return {
+    async get(key: string) {
+      const value = values.get(key);
+      return value === undefined ? null : JSON.parse(value);
+    },
+    async put(key: string, value: string) { values.set(key, value); }
+  } as unknown as KVNamespace;
+}
+
+const questions = [{ role: "user", content: "How do ContextKit credits work?" }] as const;
+const answer = () => Response.json({ choices: [{ message: { content: "Use the dashboard to create an API key." } }] });
+
 test("unsigned visitors can ask the homepage guide without spending credits", async (t) => {
+  const ask = fixture();
   const calls = t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
     assert.equal(String(url), "https://compute.virtuals.io/v1/chat/completions");
     const body = JSON.parse(String(init?.body));
@@ -28,7 +45,7 @@ test("unsigned visitors can ask the homepage guide without spending credits", as
     return Response.json({ choices: [{ message: { content: "Connect MCP, compile with test evidence, then publish after approval." } }] });
   });
 
-  const response = await ask([{ role: "user", content: "How do I publish a skill?" }], `203.0.113.${Date.now() % 200}`);
+  const response = await ask([{ role: "user", content: "How do I publish a skill?" }], "203.0.113.15");
   const body = await response.json() as { reply: string; remaining: number; chargedCredits: boolean };
   assert.equal(response.status, 200);
   assert.equal(body.chargedCredits, false);
@@ -37,21 +54,69 @@ test("unsigned visitors can ask the homepage guide without spending credits", as
   assert.equal(calls.mock.callCount(), 1);
 });
 
-test("the guide chat rejects empty questions and stops after the free daily allowance", async (t) => {
-  t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ choices: [{ message: { content: "Use the dashboard to create an API key." } }] })
-  );
-
-  const ip = `198.51.100.${Date.now() % 200}`;
+test("two visitors behind the same proxy each get five answers; changing forwarded input does not reset the limit", async (t) => {
+  const ask = fixture();
+  const calls = t.mock.method(globalThis, "fetch", async () => answer());
+  const ip = "198.51.100.10";
   const invalid = await ask([{ role: "user", content: "   " }], ip);
   assert.equal(invalid.status, 400);
 
-  for (let i = 0; i < GUIDE_CHAT_QUESTION_LIMIT; i += 1) {
-    const ok = await ask([{ role: "user", content: `How do ContextKit credits work? ${i}` }], ip);
-    assert.equal(ok.status, 200);
+  for (const visitor of [ip, "198.51.100.11"]) {
+    for (let i = 0; i < GUIDE_CHAT_QUESTION_LIMIT; i += 1) {
+      const ok = await ask([...questions], visitor);
+      assert.equal(ok.status, 200);
+      assert.equal((await ok.json() as { remaining: number }).remaining, GUIDE_CHAT_QUESTION_LIMIT - i - 1);
+    }
   }
-  const blocked = await ask([{ role: "user", content: "One more question" }], ip);
+  const blocked = await ask([...questions], "::ffff:198.51.100.10", "203.0.113.25");
   const body = await blocked.json() as { error: { code: string }; remaining?: number };
   assert.equal(blocked.status, 429);
   assert.equal(body.error.code, "guide_chat_limit");
+  assert.equal(body.remaining, 0);
+  assert.equal(calls.mock.callCount(), 2 * GUIDE_CHAT_QUESTION_LIMIT);
+});
+
+test("missing or malformed proxy identity does not enter a shared quota bucket", async (t) => {
+  const ask = fixture();
+  const calls = t.mock.method(globalThis, "fetch", async () => answer());
+  for (const ip of [undefined, "not-an-ip", "192.0.2.1,192.0.2.2"]) {
+    const response = await ask([...questions], ip);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json() as { error: { code: string } }).error.code, "guide_chat_ip_unavailable");
+  }
+  assert.equal(calls.mock.callCount(), 0);
+});
+
+test("concurrent questions cannot overrun the allowance, and failed inference releases its slot", async (t) => {
+  const ask = fixture();
+  let fail = true;
+  const calls = t.mock.method(globalThis, "fetch", async () => fail ? new Response(null, { status: 402 }) : answer());
+  const ip = "2001:db8::a";
+  assert.equal((await ask([...questions], ip)).status, 503);
+  fail = false;
+  const results = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+    ask([...questions], i % 2 ? ip : "2001:0db8:0:0:0:0:0:000a")));
+  assert.equal(results.filter(response => response.status === 200).length, GUIDE_CHAT_QUESTION_LIMIT);
+  assert.equal(results.filter(response => response.status === 429).length, 3);
+  assert.equal(calls.mock.callCount(), GUIDE_CHAT_QUESTION_LIMIT + 1);
+});
+
+const testDatabase = process.env.GUIDE_CHAT_TEST_DATABASE_URL;
+test("PostgreSQL enforces five answers per visitor across concurrent reservations", { skip: !testDatabase }, async (t) => {
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(testDatabase!).hostname));
+  const oldDatabase = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = testDatabase;
+  t.after(() => {
+    if (oldDatabase === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = oldDatabase;
+  });
+  const ask = fixture(null);
+  const calls = t.mock.method(globalThis, "fetch", async () => answer());
+  const first = await Promise.all(Array.from({ length: 8 }, () => ask([...questions], "203.0.113.30")));
+  assert.equal(first.filter(response => response.status === 200).length, GUIDE_CHAT_QUESTION_LIMIT);
+  assert.equal(first.filter(response => response.status === 429).length, 3);
+  assert.equal(calls.mock.callCount(), GUIDE_CHAT_QUESTION_LIMIT);
+  const second = await ask([...questions], "203.0.113.31");
+  assert.equal(second.status, 200);
+  assert.equal((await second.json() as { remaining: number }).remaining, GUIDE_CHAT_QUESTION_LIMIT - 1);
 });

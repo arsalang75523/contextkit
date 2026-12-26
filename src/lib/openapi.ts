@@ -419,7 +419,7 @@ registry.registerPath({
   method: "post",
   path: "/api/public/guide-chat",
   summary: "Ask the public ContextKit homepage guide",
-  description: "Free unsigned homepage guide chat. Answers only ContextKit questions. Each visitor IP may ask 5 questions per day. This route does not charge ContextKit account credits.",
+  description: "Free unsigned homepage guide chat. Answers only ContextKit questions. Each visitor IP may receive five answers in a 24-hour window. This route does not charge ContextKit account credits.",
   tags: ["Public Discovery"],
   security: [],
   request: {
@@ -444,7 +444,8 @@ registry.registerPath({
       limit: z.number().int().positive(),
       chargedCredits: z.literal(false)
     })),
-    429: response("Rate limit or daily question allowance reached.", errorSchema)
+    429: response("Rate limit or daily question allowance reached.", errorSchema),
+    503: response("The visitor IP or inference provider is unavailable.", errorSchema)
   }
 });
 
