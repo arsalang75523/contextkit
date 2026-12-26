@@ -5,8 +5,10 @@ import { ArrowUp, Cable, FileCheck2, KeyRound, Search, Store, WalletCards } from
 import { FormEvent, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HeroTree } from "@/components/hero-tree";
 import {
+  GUIDE_CHAT_MAX_QUESTION_CHARS,
   GUIDE_CHAT_PLACEHOLDER,
   GUIDE_CHAT_QUESTION_LIMIT,
+  guideChatRequestMessages,
   parseGuideChatReply,
   type GuideChatInline,
   type GuideChatMessage
@@ -109,7 +111,7 @@ export function HomeHero() {
       const response = await fetch("/api/public/guide-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages })
+        body: JSON.stringify({ messages: guideChatRequestMessages(nextMessages) })
       });
       const payload = await response.json() as { reply?: string; remaining?: number; error?: { message?: string } };
       if (!response.ok || typeof payload.reply !== "string") {
@@ -176,7 +178,7 @@ export function HomeHero() {
             onChange={(event) => setDraft(event.target.value)}
             placeholder={GUIDE_CHAT_PLACEHOLDER}
             aria-label={GUIDE_CHAT_PLACEHOLDER}
-            maxLength={400}
+            maxLength={GUIDE_CHAT_MAX_QUESTION_CHARS}
             disabled={pending || remaining <= 0}
             autoComplete="off"
           />

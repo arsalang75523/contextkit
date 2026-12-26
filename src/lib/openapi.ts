@@ -29,6 +29,7 @@ import {
   webhookReplaySchema
 } from "@/types/api";
 import { endpointPricing, usdcQuantum } from "@/lib/pricing";
+import { GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS, GUIDE_CHAT_MAX_HISTORY, GUIDE_CHAT_MAX_QUESTION_CHARS } from "@/lib/guide-chat";
 import { llmOutputIssues } from "@/lib/llm-response";
 import { skillCreatorSchema, skillLlmModelSchema } from "@/lib/skill-attribution";
 import {
@@ -428,10 +429,11 @@ registry.registerPath({
       content: {
         "application/json": {
           schema: z.object({
-            messages: z.array(z.object({
-              role: z.enum(["user", "assistant"]),
-              content: z.string().min(1).max(400)
-            })).min(1).max(8)
+            messages: z.array(z.union([
+              z.object({ role: z.literal("user"), content: z.string().min(1).max(GUIDE_CHAT_MAX_QUESTION_CHARS) }),
+              z.object({ role: z.literal("assistant"), content: z.string().min(1)
+                .describe(`Previous replies are capped at ${GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS} characters in model history.`) })
+            ])).min(1).max(GUIDE_CHAT_MAX_HISTORY).describe("The final message must be a user question.")
           })
         }
       }

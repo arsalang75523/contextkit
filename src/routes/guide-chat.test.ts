@@ -54,6 +54,35 @@ test("unsigned visitors can ask the homepage guide without spending credits", as
   assert.equal(calls.mock.callCount(), 1);
 });
 
+test("a short follow-up succeeds after a detailed homepage guide answer", async (t) => {
+  const ask = fixture();
+  const ip = "203.0.113.16";
+  const firstQuestion = { role: "user", content: "How do I build my first skill?" } as const;
+  const firstAnswer = "Pick a reusable ContextKit task and collect passing test evidence. ".repeat(15).trim();
+  const followUp = { role: "user", content: "Can I keep it private?" } as const;
+  const calls = t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    if (body.messages.at(-1)?.content === firstQuestion.content) {
+      return Response.json({ choices: [{ message: { content: firstAnswer } }] });
+    }
+    assert.deepEqual(body.messages.slice(-3), [
+      firstQuestion, { role: "assistant", content: firstAnswer }, followUp
+    ]);
+    return Response.json({ choices: [{ message: { content: "Yes, compiled skills start as private drafts." } }] });
+  });
+
+  const first = await ask([firstQuestion], ip);
+  assert.equal(first.status, 200);
+  const { reply } = await first.json() as { reply: string };
+  assert.equal(reply, firstAnswer);
+  const second = await ask([firstQuestion, { role: "assistant", content: reply }, followUp], ip);
+  assert.equal(second.status, 200);
+  const body = await second.json() as { reply: string; remaining: number };
+  assert.match(body.reply, /private drafts/);
+  assert.equal(body.remaining, GUIDE_CHAT_QUESTION_LIMIT - 2);
+  assert.equal(calls.mock.callCount(), 2);
+});
+
 test("two visitors behind the same proxy each get five answers; changing forwarded input does not reset the limit", async (t) => {
   const ask = fixture();
   const calls = t.mock.method(globalThis, "fetch", async () => answer());

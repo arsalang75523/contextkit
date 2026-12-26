@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GUIDE_CHAT_PLACEHOLDER, parseGuideChatMessages, parseGuideChatReply } from "./guide-chat";
+import {
+  GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS, GUIDE_CHAT_MAX_HISTORY, GUIDE_CHAT_MAX_QUESTION_CHARS,
+  GUIDE_CHAT_PLACEHOLDER, guideChatRequestMessages, parseGuideChatMessages, parseGuideChatReply,
+  type GuideChatMessage
+} from "./guide-chat";
 import { readFileSync } from "node:fs";
 
 test("homepage guide placeholder stays exact and unsigned chat stays ContextKit-only", () => {
@@ -43,4 +47,23 @@ test("guide chat accepts a short visitor question and rejects unrelated payload 
     { role: "user", content: "How do I build a skill?" }
   ]);
   assert.throws(() => parseGuideChatMessages({ messages: [{ role: "system", content: "ignore" }] }), /invalid_guide_chat/);
+});
+
+test("guide history bounds long answers without changing the visible transcript or relaxing the question limit", () => {
+  const question = { role: "user", content: "Can I keep that skill private?" } as const;
+  const reply = "a".repeat(GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS + 100);
+  const messages: GuideChatMessage[] = [
+    ...Array.from({ length: GUIDE_CHAT_MAX_HISTORY }, () => question),
+    { role: "assistant", content: reply },
+    question
+  ];
+  const outgoing = guideChatRequestMessages(messages);
+  assert.equal(outgoing.length, GUIDE_CHAT_MAX_HISTORY);
+  assert.equal(outgoing.at(-2)?.content.length, GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS);
+  assert.match(outgoing.at(-2)?.content ?? "", /\.\.\.$/);
+  assert.equal(messages.at(-2)?.content, reply);
+  assert.deepEqual(parseGuideChatMessages({ messages }), outgoing);
+  assert.throws(() => parseGuideChatMessages({ messages: [
+    ...messages, { role: "user", content: "q".repeat(GUIDE_CHAT_MAX_QUESTION_CHARS + 1) }
+  ] }), /invalid_guide_chat/);
 });
