@@ -1,5 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleGauge, CreditCard, KeyRound, LayoutGrid, LoaderCircle, LogOut, Menu, RefreshCw, Store, UserRound, Wallet, Webhook } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, Coins, CreditCard, KeyRound, LoaderCircle, LogOut, Menu, RefreshCw, Store, UserRound, Wallet, Webhook } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { accountIdentity, type DashboardSession } from "@/components/dashboard-identity";
 import { CookiePreferencesButton } from "@/components/cookie-consent";
@@ -14,7 +15,7 @@ export const dashboardSections = {
   credits: { label: "Credits", description: "Review your balance and fund SDK and MCP calls.", icon: Wallet },
   keys: { label: "API keys", description: "Create, review, and revoke scoped credentials for your integrations.", icon: KeyRound },
   webhooks: { label: "Webhooks", description: "Register endpoints, check deliveries, and replay events.", icon: Webhook },
-  readiness: { label: "Readiness", description: "Review the public launch gates and their supporting evidence.", icon: CircleGauge },
+  earning: { label: "Earning", description: "See your lifetime activity, net spending, and the points you earned.", icon: Coins },
   profile: { label: "Profile", description: "Review the account and sign-in details associated with this workspace.", icon: UserRound }
 } as const;
 
@@ -22,7 +23,7 @@ export type DashboardViewName = keyof typeof dashboardSections;
 
 const groups: { label: string; views: DashboardViewName[] }[] = [
   { label: "Workspace", views: ["overview", "usage", "skills", "library", "payments", "credits"] },
-  { label: "Developer", views: ["keys", "webhooks", "readiness"] },
+  { label: "Developer", views: ["keys", "webhooks", "earning"] },
   { label: "Account", views: ["profile"] }
 ];
 
@@ -107,7 +108,7 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
       <div className="relative mx-auto grid h-full min-h-0 max-w-7xl gap-4 sm:gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)]">
         <aside className="dashboard-sidebar ck-rail hidden max-h-full self-start overflow-y-auto lg:block">
           <div className="flex items-center gap-2.5 border-b border-line px-4 py-4">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-amber/30 bg-amber/10 text-amber"><LayoutGrid aria-hidden="true" className="h-4 w-4" /></span>
+            <Image src="/brand/dashboard-workspace-logo.png" alt="" width={32} height={32} unoptimized className="h-8 w-8 shrink-0 rounded-md" />
             <span><span className="ck-kicker block text-mint">Control panel</span><span className="block font-display text-sm font-bold tracking-tight">Workspace</span></span>
           </div>
           <DashboardNavigation view={view} />
@@ -170,17 +171,17 @@ export function DashboardWorkspace({ view, session, onRefresh, refreshing, onLog
             className="dashboard-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint"
           >
             <div ref={scrollContent} className="grid min-w-0 grid-cols-1 items-start gap-3 pb-5 pt-2.5 sm:gap-4 sm:pt-4">
-              <header className="ck-heading-frame dashboard-intro relative isolate">
+              <header className={`ck-heading-frame dashboard-intro relative isolate${view === "earning" ? " dashboard-intro--compact" : ""}`}>
                 <div className="flex min-w-0 items-center gap-2.5">
                   <current.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-cobalt sm:h-5 sm:w-5" />
-                  <h1 id="dashboard-view-title" className="min-w-0 text-[clamp(1.6rem,4vw,2.85rem)] font-bold leading-none tracking-[-0.045em] text-white">{current.label}</h1>
+                  <h1 id="dashboard-view-title" className={`min-w-0 font-bold leading-none tracking-[-0.045em] text-white ${view === "earning" ? "text-xl sm:text-2xl" : "text-[clamp(1.6rem,4vw,2.85rem)]"}`}>{current.label}</h1>
                 </div>
                 {view !== "profile" ? (
                   <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Refresh data" className={`${quietButton} ck-button--compact shrink-0`}>
                     <RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh"}
                   </button>
                 ) : null}
-                <p className="col-span-full max-w-xl text-sm leading-5 text-white/70">{current.description}</p>
+                <p className={view === "earning" ? "sr-only" : "col-span-full max-w-xl text-sm leading-5 text-white/70"}>{current.description}</p>
               </header>
               {children}
             </div>

@@ -7,7 +7,7 @@ import { HeroTree } from "@/components/hero-tree";
 import {
   GUIDE_CHAT_MAX_QUESTION_CHARS,
   GUIDE_CHAT_PLACEHOLDER,
-  GUIDE_CHAT_QUESTION_LIMIT,
+  guideChatLimitNotice,
   guideChatRequestMessages,
   parseGuideChatReply,
   type GuideChatInline,
@@ -67,7 +67,7 @@ export function HomeHero() {
   const [messages, setMessages] = useState<GuideChatMessage[]>([]);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
-  const [remaining, setRemaining] = useState(GUIDE_CHAT_QUESTION_LIMIT);
+  const [exhaustedQuota, setExhaustedQuota] = useState<{ resetAt?: string } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -75,6 +75,14 @@ export function HomeHero() {
     const timeout = window.setTimeout(() => setCopied(false), 1400);
     return () => window.clearTimeout(timeout);
   }, [copied]);
+
+  useEffect(() => {
+    if (!exhaustedQuota?.resetAt) return;
+    const reset = Date.parse(exhaustedQuota.resetAt);
+    if (!Number.isFinite(reset)) return;
+    const timeout = window.setTimeout(() => setExhaustedQuota(null), Math.max(0, reset - Date.now()));
+    return () => window.clearTimeout(timeout);
+  }, [exhaustedQuota]);
 
   useEffect(() => {
     const log = logRef.current;
@@ -101,7 +109,7 @@ export function HomeHero() {
   async function askGuide(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = draft.trim();
-    if (!question || pending || remaining <= 0) return;
+    if (!question || pending || exhaustedQuota) return;
     const nextMessages = [...messages, { role: "user" as const, content: question }];
     setDraft("");
     setMessages(nextMessages);
@@ -113,16 +121,21 @@ export function HomeHero() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: guideChatRequestMessages(nextMessages) })
       });
-      const payload = await response.json() as { reply?: string; remaining?: number; error?: { message?: string } };
+      const payload = await response.json() as {
+        reply?: string; remaining?: number; resetAt?: string; error?: { code?: string; message?: string };
+      };
       if (!response.ok || typeof payload.reply !== "string") {
         setMessages(messages);
         setDraft(question);
-        setStatus(payload.error?.message || "The ContextKit guide could not answer just now.");
-        if (typeof payload.remaining === "number") setRemaining(payload.remaining);
+        if (response.status === 429 && payload.error?.code === "guide_chat_limit") {
+          setExhaustedQuota({ resetAt: payload.resetAt });
+        } else {
+          setStatus(payload.error?.message || "The ContextKit guide could not answer just now.");
+        }
         return;
       }
       setMessages([...nextMessages, { role: "assistant", content: payload.reply }]);
-      if (typeof payload.remaining === "number") setRemaining(payload.remaining);
+      if (payload.remaining === 0) setExhaustedQuota({ resetAt: payload.resetAt });
     } catch {
       setMessages(messages);
       setDraft(question);
@@ -132,7 +145,8 @@ export function HomeHero() {
     }
   }
 
-  const showLog = messages.length > 0 || pending || Boolean(status);
+  const showLog = messages.length > 0 || pending;
+  const notice = exhaustedQuota ? guideChatLimitNotice(exhaustedQuota.resetAt) : status;
 
   return (
     <section className="ck-home-hero">
@@ -171,7 +185,7 @@ export function HomeHero() {
               ) : null}
             </div>
           ) : null}
-          {status ? <p className="ck-hero-composer-status">{status}</p> : null}
+          <p role="status" className={notice ? "ck-hero-composer-status" : "sr-only"}>{notice}</p>
           <input
             className="ck-hero-composer-placeholder"
             value={draft}
@@ -179,13 +193,13 @@ export function HomeHero() {
             placeholder={GUIDE_CHAT_PLACEHOLDER}
             aria-label={GUIDE_CHAT_PLACEHOLDER}
             maxLength={GUIDE_CHAT_MAX_QUESTION_CHARS}
-            disabled={pending || remaining <= 0}
+            disabled={pending || Boolean(exhaustedQuota)}
             autoComplete="off"
           />
           <div className="ck-hero-composer-bar">
             <Link href="/mcp-guide" className="ck-hero-chip">MCP</Link>
             <button type="button" onClick={copyEndpoint} className="ck-hero-chip">{copied ? "Copied" : "contextkit.pro/mcp"}</button>
-            <button type="submit" className="ck-hero-send" aria-label="Ask ContextKit" disabled={pending || remaining <= 0 || !draft.trim()}>
+            <button type="submit" className="ck-hero-send" aria-label="Ask ContextKit" disabled={pending || Boolean(exhaustedQuota) || !draft.trim()}>
               <ArrowUp className="h-4 w-4" />
             </button>
           </div>

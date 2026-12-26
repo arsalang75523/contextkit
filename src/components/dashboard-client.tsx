@@ -4,11 +4,13 @@ import { formatPrice, skillBuyPriceUsd, skillCompilePriceUsd } from "@/lib/prici
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, CheckCircle2, ChevronDown, CircleGauge, Eye, EyeOff, KeyRound, LockKeyhole, PackageCheck, Star, Store, Zap } from "lucide-react";
+import { Activity, Archive, ArrowRight, ArrowUpRight, Banknote, CheckCircle2, ChevronDown, Eye, EyeOff, KeyRound, LockKeyhole, PackageCheck, Star, Store, Zap } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { dashboardPrincipal, matchingBrowserKey, parseDashboardSession, type DashboardBrowserKey, type DashboardSession } from "@/components/dashboard-identity";
 import { DashboardProfile, type ProfileChanges } from "@/components/dashboard-profile";
 import { DashboardDetails } from "@/components/dashboard-details";
+import { DashboardEarningPanel } from "@/components/dashboard-earning";
+import type { DashboardEarning } from "@/lib/dashboard-earning";
 import { BuyerSkillLibrary } from "@/components/buyer-skill-library";
 import { dashboardHref, dashboardSections, DashboardWorkspace, primaryButton, quietButton, type DashboardViewName } from "@/components/dashboard-workspace";
 import { SellerPayoutPanel } from "@/components/seller-payout-panel";
@@ -32,7 +34,7 @@ const endpoints = {
   overview: "/api/analytics/overview",
   skills: "/api/dashboard/skills",
   library: "/api/dashboard/skills/library",
-  readiness: "/api/public/launch-readiness",
+  earning: "/api/dashboard/earning",
   keys: "/api/auth/my-keys",
   usage: "/api/analytics/usage",
   "webhook-deliveries": "/api/webhooks/deliveries",
@@ -43,7 +45,6 @@ const endpoints = {
 
 type ResourceKey = keyof typeof endpoints;
 type Access = { scope: string; key: string; cache: DashboardDataCache<ResourceKey> };
-const publicResources: ResourceKey[] = ["readiness"];
 const scopedResources: ResourceKey[] = ["overview", "usage", "payments", "credits", "webhook-deliveries", "webhook-endpoints"];
 const ownerResources: ResourceKey[] = ["overview", "usage", "keys", "skills", "library", "credits", "payments"];
 const readPendingData = () => pendingDashboardData;
@@ -139,7 +140,6 @@ export function DashboardClient({ view }: { view: View }) {
     const eligible = new Set<ResourceKey>();
     if (session.status === "account") for (const resource of ownerResources) eligible.add(resource);
     if (key) for (const resource of scopedResources) eligible.add(resource);
-    for (const resource of publicResources) eligible.add(resource);
     if (current) eligible.delete(current);
 
     let cancelled = false;
@@ -381,7 +381,7 @@ function DashboardPanel({ view, session, access, onRefresh, refreshVersion, onLo
   );
 
   return (
-    <DashboardDetails label={`${dashboardSections[view].label} details`}>
+    <DashboardDetails label={`${dashboardSections[view].label} details`} compact={view === "earning"}>
       <div className="space-y-4 sm:space-y-5">
         {view === "skills" ? <SellerPublishingGuide /> : null}
         {view === "webhooks" ? (
@@ -605,7 +605,12 @@ function DashboardView({
   if (view === "overview") return <OverviewData data={data} />;
   if (view === "skills") return <SkillsData data={data} onRefresh={onRefresh} />;
   if (view === "library") return <BuyerSkillLibrary data={data} />;
-  if (view === "readiness") return <ReadinessData data={data} />;
+  if (view === "earning") {
+    if (session.status !== "account" || data.ownerId !== session.id || !data.activity) {
+      return <p role="status">This Earning report is not available for the active workspace.</p>;
+    }
+    return <DashboardEarningPanel report={data as DashboardEarning} />;
+  }
   if (view === "usage") return <UsageData data={data} />;
   if (view === "payments") return <PaymentsData data={data} />;
   if (view === "credits") {
@@ -804,113 +809,6 @@ function ListingControl({
       {feedback ? <p className={`mt-3 text-xs ${feedback.includes("preserved") || feedback.includes("Relisted") ? "text-mint" : "text-coral"}`}>{feedback}</p> : null}
     </div>
   );
-}
-
-function ReadinessData({ data }: { data: ApiData }) {
-  const summary = data.summary && typeof data.summary === "object" ? data.summary as Record<string, unknown> : {};
-  const policy = data.policy && typeof data.policy === "object" ? data.policy as Record<string, unknown> : {};
-  const gates = Array.isArray(data.gates) ? data.gates as Array<Record<string, unknown>> : [];
-  const utilities = Array.isArray(data.utilityDesign) ? data.utilityDesign as Array<Record<string, unknown>> : [];
-  const progress = Math.max(0, Math.min(Number(summary.progressPercent ?? 0), 100));
-
-  return (
-    <section className="space-y-5">
-      <div className="relative overflow-hidden rounded-[1.25rem] border border-aqua/20 bg-aqua/[0.04] p-4 sm:p-6">
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.17em] text-aqua">
-              <CircleGauge className="h-3.5 w-3.5" /> Closed-beta launch gates
-            </p>
-            <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-white sm:text-3xl">Usage first. Utility later.</h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-ink">This board measures marketplace demand, quality, retention, and real USDC settlement. No token contract, sale, airdrop, or launch is active.</p>
-          </div>
-          <div className="min-w-0 rounded-xl border border-aqua/20 bg-ink/65 p-4 [overflow-wrap:anywhere] lg:min-w-[220px]">
-            <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-ink">Gate completion</span>
-              <span className="font-mono text-2xl text-aqua">{progress}%</span>
-            </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
-              <div className="h-full rounded-full bg-aqua transition-[width]" style={{ width: `${progress}%` }} />
-            </div>
-            <p className="mt-3 text-xs text-muted-ink">{String(summary.passed ?? 0)} of {String(summary.total ?? gates.length)} gates passed · token launch {String(data.tokenLaunch ?? "not-started")}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {gates.map((gate) => {
-          const passed = Boolean(gate.passed);
-          const gateProgress = Math.max(0, Math.min(Number(gate.progressPercent ?? 0), 100));
-          return (
-            <div key={String(gate.key)} className={`rounded-xl border p-4 ${passed ? "border-mint/20 bg-mint/[0.045]" : "border-line bg-white/[0.025]"}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 [overflow-wrap:anywhere]">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.13em] text-muted-ink">{formatGateLabel(String(gate.key))}</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{String(gate.value ?? 0)} <span className="text-sm font-normal text-muted-ink">/ {String(gate.target ?? 0)}</span></p>
-                </div>
-                {passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-mint" /> : <LockKeyhole className="h-4 w-4 shrink-0 text-muted-ink" />}
-              </div>
-              <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/[0.07]">
-                <div className={`h-full rounded-full ${passed ? "bg-mint" : "bg-aqua/55"}`} style={{ width: `${gateProgress}%` }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.86fr)]">
-        <div className="overflow-hidden rounded-[1.25rem] border border-line bg-white/[0.025]">
-          <div className="border-b border-line px-4 py-4 sm:px-5">
-            <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-ink">Utility boundary</p>
-            <h3 className="mt-1 text-xl font-semibold text-white">Live settlement vs locked design</h3>
-          </div>
-          <div className="divide-y divide-line">
-            {utilities.map((item) => {
-              const live = item.status === "live";
-              return (
-                <div key={String(item.utility)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 [overflow-wrap:anywhere] sm:px-5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${live ? "border-mint/25 bg-mint/10 text-mint" : "border-line bg-ink/50 text-muted-ink"}`}>
-                      {live ? <CheckCircle2 className="h-3.5 w-3.5" /> : <LockKeyhole className="h-3.5 w-3.5" />}
-                    </span>
-                    <span className={live ? "text-white" : "text-muted-ink"}>{String(item.utility)}</span>
-                  </div>
-                  <span className={`rounded-full border px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.12em] ${live ? "border-mint/25 text-mint" : "border-line text-muted-ink"}`}>{String(item.status)}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="rounded-[1.25rem] border border-amber/20 bg-amber/[0.035] p-4 [overflow-wrap:anywhere] sm:p-5">
-          <p className="font-mono text-[9px] uppercase tracking-[0.15em] text-amber">Launch policy</p>
-          <h3 className="mt-2 text-xl font-semibold text-white">Evidence before speculation.</h3>
-          <p className="mt-4 text-sm leading-6 text-muted-ink">{String(policy.launchRule ?? "No token launch until every launch gate passes.")}</p>
-          <div className="mt-5 grid gap-3">
-            <ReadinessPolicy label="Current phase" value={String(data.status ?? "closed-beta")} />
-            <ReadinessPolicy label="Settlement" value={String(policy.settlementAsset ?? "USDC on Base")} />
-            <ReadinessPolicy label="Beta policy" value={String(policy.beta ?? "Monitored seller onboarding")} />
-          </div>
-          <p className="mt-5 border-t border-amber/10 pt-4 font-mono text-[9px] uppercase tracking-[0.11em] text-muted-ink">
-            Updated {data.generatedAt ? new Date(String(data.generatedAt)).toLocaleString() : "from live telemetry"}
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ReadinessPolicy({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-amber/10 bg-ink/55 p-3">
-      <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted-ink">{label}</p>
-      <p className="mt-1 text-sm leading-5 text-muted-ink">{value}</p>
-    </div>
-  );
-}
-
-function formatGateLabel(value: string) {
-  return value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (character) => character.toUpperCase());
 }
 
 function OverviewData({ data }: { data: ApiData }) {

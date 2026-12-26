@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { app } from "@/app-api";
 import { GUIDE_CHAT_QUESTION_LIMIT } from "@/lib/guide-chat";
+import { guideChatClientIdentity } from "@/lib/guide-chat-ip";
 
 const env = {
   CONTEXTKIT_COMPUTE_PROVIDER: "virtuals",
@@ -90,19 +91,43 @@ test("two visitors behind the same proxy each get five answers; changing forward
   const invalid = await ask([{ role: "user", content: "   " }], ip);
   assert.equal(invalid.status, 400);
 
+  let resetAt: string | undefined;
   for (const visitor of [ip, "198.51.100.11"]) {
     for (let i = 0; i < GUIDE_CHAT_QUESTION_LIMIT; i += 1) {
       const ok = await ask([...questions], visitor);
       assert.equal(ok.status, 200);
-      assert.equal((await ok.json() as { remaining: number }).remaining, GUIDE_CHAT_QUESTION_LIMIT - i - 1);
+      const body = await ok.json() as { remaining: number; resetAt: string };
+      assert.equal(body.remaining, GUIDE_CHAT_QUESTION_LIMIT - i - 1);
+      assert.ok(Date.parse(body.resetAt) > Date.now());
+      if (visitor === ip) {
+        resetAt ??= body.resetAt;
+        assert.equal(body.resetAt, resetAt);
+      }
     }
   }
   const blocked = await ask([...questions], "::ffff:198.51.100.10", "203.0.113.25");
-  const body = await blocked.json() as { error: { code: string }; remaining?: number };
+  const body = await blocked.json() as { error: { code: string; message: string }; remaining?: number; resetAt: string };
   assert.equal(blocked.status, 429);
   assert.equal(body.error.code, "guide_chat_limit");
+  assert.match(body.error.message, /used all 5 free questions/);
   assert.equal(body.remaining, 0);
+  assert.equal(body.resetAt, resetAt);
+  assert.ok(Number(blocked.headers.get("Retry-After")) > 60);
   assert.equal(calls.mock.callCount(), 2 * GUIDE_CHAT_QUESTION_LIMIT);
+});
+
+test("an expired exhausted allowance opens a new guide window", async (t) => {
+  const kv = memoryKV();
+  const ip = "203.0.113.17";
+  const identity = guideChatClientIdentity(new Headers({ "x-real-ip": ip }));
+  await kv.put(`guide-chat:quota:v2:${identity}`, JSON.stringify({ used: GUIDE_CHAT_QUESTION_LIMIT, resetAt: Date.now() - 1 }));
+  const calls = t.mock.method(globalThis, "fetch", async () => answer());
+  const response = await fixture(kv)([...questions], ip);
+  assert.equal(response.status, 200);
+  const body = await response.json() as { remaining: number; resetAt: string };
+  assert.equal(body.remaining, GUIDE_CHAT_QUESTION_LIMIT - 1);
+  assert.ok(Date.parse(body.resetAt) > Date.now());
+  assert.equal(calls.mock.callCount(), 1);
 });
 
 test("missing or malformed proxy identity does not enter a shared quota bucket", async (t) => {

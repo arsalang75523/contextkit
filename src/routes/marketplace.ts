@@ -7,6 +7,7 @@ import { z } from "zod";
 import { SkillSaleSettlementService } from "@/services/skill-sale-settlement";
 import { AccountService } from "@/services/account-service";
 import { ExperienceService, type MarketplaceSort } from "@/services/experience-service";
+import { EarningService } from "@/services/earning-service";
 import { requireAdmin } from "@/middleware/auth";
 import { SellerPayoutService } from "@/services/seller-payout-service";
 import { nativePayoutNetworks } from "@/lib/native-payout-config";
@@ -62,6 +63,13 @@ marketplaceRoutes.get("/public/skills/:skillId/reviews", async (c) => {
   if (!reviews) return notFound(c);
   c.header("Cache-Control", "no-store");
   return c.json({ reviews, count: reviews.length });
+});
+
+marketplaceRoutes.get("/dashboard/earning", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const session = await dashboardAccount(c);
+  if (!session) return unauthorized(c);
+  return c.json(await new EarningService(c.env ?? {}).report(session.account.id));
 });
 
 marketplaceRoutes.get("/dashboard/skills", async (c) => {

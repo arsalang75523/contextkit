@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS, GUIDE_CHAT_MAX_HISTORY, GUIDE_CHAT_MAX_QUESTION_CHARS,
-  GUIDE_CHAT_PLACEHOLDER, guideChatRequestMessages, parseGuideChatMessages, parseGuideChatReply,
+  GUIDE_CHAT_PLACEHOLDER, guideChatLimitNotice, guideChatRequestMessages, parseGuideChatMessages, parseGuideChatReply,
   type GuideChatMessage
 } from "./guide-chat";
 import { readFileSync } from "node:fs";
@@ -23,6 +23,13 @@ test("homepage guide placeholder stays exact and unsigned chat stays ContextKit-
   const css = readFileSync("src/app/interface.css", "utf8");
   assert.match(css, /\.ck-hero-composer \{[\s\S]*backdrop-filter: blur\(32px\)/);
   assert.match(css, /rgb\(10 10 10 \/ 0\.38\)/);
+});
+
+test("the guide notice says tomorrow only when the visitor's local reset date is tomorrow", () => {
+  const now = new Date(2026, 11, 26, 13);
+  assert.match(guideChatLimitNotice(new Date(2026, 11, 27, 12).toISOString(), now), /used all 5 free questions.*tomorrow at/);
+  assert.match(guideChatLimitNotice(new Date(2026, 11, 26, 18).toISOString(), now), /used all 5 free questions.*today at/);
+  assert.match(guideChatLimitNotice(undefined, now), /used all 5 free questions.*tomorrow/);
 });
 
 test("guide chat replies keep lists, emphasis, and inline code readable", () => {

@@ -8,6 +8,20 @@ export const GUIDE_CHAT_MAX_QUESTION_CHARS = 400;
 export const GUIDE_CHAT_MAX_ANSWER_HISTORY_CHARS = 2_400;
 export const GUIDE_CHAT_MAX_HISTORY = GUIDE_CHAT_QUESTION_LIMIT * 2 - 1;
 export const GUIDE_CHAT_PLACEHOLDER = "ask me about how to work by contextkit";
+export const GUIDE_CHAT_LIMIT_MESSAGE = `You've used all ${GUIDE_CHAT_QUESTION_LIMIT} free questions.`;
+
+export function guideChatLimitNotice(resetAt?: string, now = new Date()) {
+  const reset = new Date(resetAt ?? "");
+  if (!Number.isFinite(reset.getTime())) return `${GUIDE_CHAT_LIMIT_MESSAGE} Come back tomorrow.`;
+
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(reset);
+  if (reset.toDateString() === tomorrow.toDateString()) return `${GUIDE_CHAT_LIMIT_MESSAGE} Come back tomorrow at ${time}.`;
+  if (reset.toDateString() === now.toDateString()) return `${GUIDE_CHAT_LIMIT_MESSAGE} Try again today at ${time}.`;
+  const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(reset);
+  return `${GUIDE_CHAT_LIMIT_MESSAGE} Try again on ${date} at ${time}.`;
+}
 
 export type GuideChatMessage = {
   role: "user" | "assistant";

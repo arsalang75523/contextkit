@@ -4,6 +4,7 @@ import { guideChatClientIdentity } from "@/lib/guide-chat-ip";
 import { log } from "@/lib/logger";
 import {
   GUIDE_CHAT_GLOBAL_RATE_PER_MINUTE,
+  GUIDE_CHAT_LIMIT_MESSAGE,
   GUIDE_CHAT_QUESTION_LIMIT,
   GUIDE_CHAT_RATE_PER_MINUTE,
   GUIDE_CHAT_WINDOW_SECONDS,
@@ -72,19 +73,21 @@ guideChatRoutes.post("/public/guide-chat", async (c) => {
     await store.set(quotaKey, reserved, new Date(reserved.resetAt));
     return { allowed: true, ...reserved };
   });
+  const resetAt = new Date(quota.resetAt).toISOString();
   if (!quota.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil((quota.resetAt - Date.now()) / 1000));
     c.header("Retry-After", String(retryAfterSeconds));
     return c.json({
       error: {
         code: "guide_chat_limit",
-        message: `This visitor can ask ${GUIDE_CHAT_QUESTION_LIMIT} free ContextKit questions per day.`,
+        message: `${GUIDE_CHAT_LIMIT_MESSAGE} Try again when your daily allowance resets.`,
         requestId: c.get("requestId"),
         retryAfterSeconds,
         remaining: 0
       },
       remaining: 0,
-      limit: GUIDE_CHAT_QUESTION_LIMIT
+      limit: GUIDE_CHAT_QUESTION_LIMIT,
+      resetAt
     }, 429);
   }
 
@@ -108,6 +111,7 @@ guideChatRoutes.post("/public/guide-chat", async (c) => {
     reply,
     remaining: GUIDE_CHAT_QUESTION_LIMIT - quota.used,
     limit: GUIDE_CHAT_QUESTION_LIMIT,
+    resetAt,
     chargedCredits: false
   });
 });

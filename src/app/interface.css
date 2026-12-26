@@ -395,6 +395,10 @@ body:not(:has(.dashboard-frame)) {
   padding: clamp(0.65rem, 2vw, 1.25rem);
 }
 
+.dashboard-intro--compact {
+  padding: 0.125rem 0.75rem;
+}
+
 .ck-access-mark::after {
   position: absolute;
   inset: -1px;

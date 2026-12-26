@@ -444,9 +444,14 @@ registry.registerPath({
       reply: z.string(),
       remaining: z.number().int().nonnegative(),
       limit: z.number().int().positive(),
-      chargedCredits: z.literal(false)
+      chargedCredits: z.literal(false),
+      resetAt: z.string().datetime()
     })),
-    429: response("Rate limit or daily question allowance reached.", errorSchema),
+    429: response("Rate limit or daily question allowance reached. Daily exhaustion includes the reset time.", errorSchema.extend({
+      remaining: z.literal(0).optional(),
+      limit: z.number().int().positive().optional(),
+      resetAt: z.string().datetime().optional()
+    })),
     503: response("The visitor IP or inference provider is unavailable.", errorSchema)
   }
 });

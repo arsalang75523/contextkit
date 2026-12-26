@@ -616,6 +616,30 @@ export class ExperienceService {
     };
   }
 
+  async earningActivity(ownerId: string) {
+    const [records, sales, purchases] = await Promise.all([
+      this.recordsFromIndex(`experience-owner:${ownerId}:`),
+      this.kv.getMany<SkillSaleRecord>(sellerSalePrefix(ownerId)),
+      this.kv.getMany<SkillSaleRecord>(purchasePrefix(ownerId))
+    ]);
+    const skills = records.filter(record => record.ownerId === ownerId && (record.kind === "verified-skill" || record.skill));
+    const paidSales = sales.filter(sale => sale.sellerId === ownerId && sale.buyerId !== ownerId && sellerEarnings(sale) > 0);
+    const uniqueSales = new Map(paidSales.map(sale => [sale.id, sale]));
+    const uniquePurchases = new Map(purchases
+      .filter(sale => sale.buyerId === ownerId && sale.sellerId !== ownerId && sale.amountUsd > 0)
+      .map(sale => [sale.id, sale]));
+    const confirmedPurchases = await Promise.all([...uniquePurchases.values()]
+      .map(purchase => this.purchaseConfirmed(purchase, false)));
+
+    return {
+      created: new Set(skills.map(stableSkillId)).size,
+      published: new Set(skills.filter(wasReleased).map(stableSkillId)).size,
+      sold: uniqueSales.size,
+      bought: confirmedPurchases.filter(Boolean).length,
+      sellerRevenueUsd: Number([...uniqueSales.values()].reduce((total, sale) => total + sellerEarnings(sale), 0).toFixed(6))
+    };
+  }
+
   async sellerBetaStatus(ownerId: string) {
     const env = readEnv({ env: this.env });
     const granted = await this.kv.get<{ granted: boolean; updatedAt: string }>(sellerBetaKey(ownerId));
