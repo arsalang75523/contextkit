@@ -8,6 +8,8 @@
   "description": "Context Infrastructure for AI Agents.",
   "scripts": {
     "test": "node --import tsx --test src/**/*.test.ts scripts/*.test.mjs",
+    "acp:preview": "node --import tsx --test src/services/virtuals-acp-preview.test.ts src/lib/virtuals-acp-escrow.test.ts",
+    "acp:observe": "tsx scripts/check-virtuals-acp.ts",
     "verify": "npm run build --workspace @basedchef/contextkit && npm run typecheck && npm test && npm run autocapture:test && npm test --workspace @basedchef/contextkit-cli && npm test --workspace @basedchef/contextkit && npm run typecheck --workspaces --if-present && npm run build",
     "smoke": "node scripts/smoke-test.mjs",
     "crawl:check": "node scripts/check-discovery.mjs",

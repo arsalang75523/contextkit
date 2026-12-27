@@ -14,7 +14,11 @@ import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReviewReport } from "@/services/skill-review-service";
 import { AppKV } from "@/storage/app-kv";
-import type { ConversationMessage, SkillEvidenceRepairInput } from "@/types/api";
+import { conversationRequestSchema, experienceSearchSchema, type ConversationMessage, type SkillEvidenceRepairInput } from "@/types/api";
+import type { AcpOperation } from "@/lib/virtuals-acp-catalog";
+import { ContextService } from "./context-service";
+import { VirtualsAcpPreview } from "./virtuals-acp-preview";
+import { AcpTestTransport, acpFixtureBuyer, acpFixtureProvider } from "./virtuals-acp-test-fixture";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
 
@@ -286,6 +290,59 @@ test("two accounts publish, buy with native account credits, and install a verif
     headers: { Cookie: `ck_session=${session}` }
   }, env);
 
+  const transport = new AcpTestTransport();
+  let fixtureFailure = "";
+  const acp = new VirtualsAcpPreview({
+    expectedProvider: acpFixtureProvider, store: dbKv, apiKeys: keys, transport,
+    async executeFixture({ route, operation, body, owner, idempotencyKey }) {
+      if (operation === "memory-enrichment") {
+        const request = conversationRequestSchema.parse(body);
+        assert.ok(!owner && request.messages);
+        const data = await new ContextService({ env, requestId: "req_acp_fixture" }).memoryEnrichment({ ...request, messages: request.messages });
+        return { fulfilled: true, data: { status: 200, data } };
+      }
+      if (operation === "skill-search") {
+        assert.equal(owner, undefined);
+        const data = await service.search(experienceSearchSchema.parse(body));
+        return { fulfilled: true, data: { status: 200, data } };
+      }
+      // The harness uses throwaway account credits on the disposable database, not ACP money.
+      const apiKey = owner?.id === seller.id ? sellerKey : owner?.id === buyer.id ? buyerKey : null;
+      assert.ok(apiKey);
+      const response = await app.request(route, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey,
+          "X-ContextKit-Payment-Mode": "credit"
+        },
+        body: JSON.stringify(body)
+      }, env);
+      const data = await response.json();
+      if (!response.ok) {
+        fixtureFailure = operation + ": HTTP " + response.status;
+        return { fulfilled: false };
+      }
+      return { fulfilled: true, data: { status: response.status, data, charged: response.headers.get("X-ContextKit-Credit-Charged") } };
+    }
+  });
+  const acpRequest = async (operation: AcpOperation, body: unknown, apiKey?: string) => {
+    fixtureFailure = "";
+    const intent = await acp.prepare({ operation, body, apiKey, clientWallet: acpFixtureBuyer });
+    const job = transport.add(intent.requirement);
+    assert.equal(await acp.handle(job), "quoted", operation);
+    transport.fund(job);
+    const submitted = await acp.handle(job);
+    assert.equal(submitted, "submitted", fixtureFailure || operation);
+    const access = { apiKey, resultSecret: intent.resultSecret };
+    assert.equal(await acp.result(intent.requirement.intentId, access), null);
+    transport.settle(job);
+    assert.equal(await acp.handle(job), "completed", operation);
+    const receipt = await acp.result(intent.requirement.intentId, access);
+    assert.equal(receipt?.operation, operation);
+    const result = receipt?.data as { status: number; data: unknown; charged?: string };
+    return Response.json(result.data, { status: result.status, headers: result.charged ? { "X-ContextKit-Credit-Charged": result.charged } : undefined });
+  };
+
   const compileInput = {
     messages: [
       { role: "user", content: "Repair this Bankr x402 timeout without changing the response." },
@@ -306,7 +363,7 @@ test("two accounts publish, buy with native account credits, and install a verif
   assert.equal(conflicting.status, 400);
   assert.equal(await credits.balance(seller.id), beforeCompile);
   assert.equal(inference.mock.callCount(), 0);
-  const compileResponse = await post("compile", sellerKey, { ...compileInput, llmModel });
+  const compileResponse = await acpRequest("skill-compile", { ...compileInput, llmModel }, sellerKey);
   assert.equal(compileResponse.status, 200);
   const compiled = await compileResponse.json() as Awaited<ReturnType<ExperienceService["consider"]>>;
   if (!compiled.experience || !("id" in compiled.experience) || !compiled.experience.skill?.skillMarkdown) {
@@ -473,14 +530,13 @@ test("two accounts publish, buy with native account credits, and install a verif
     assert.equal(await underReview.publicListing(skillId), null);
     assert.equal((await underReview.publish(publish, live)).experience.visibility, "public");
   });
-  const pushResponse = await post("push", sellerKey, {
+  const pushResponse = await acpRequest("skill-push", {
     mode: "skill-push",
     skillId,
-    publishToken: compiled.publishToken,
     repository,
     version,
     files: bundleFiles
-  });
+  }, sellerKey);
   assert.equal(pushResponse.status, 201);
   const pushed = await pushResponse.json() as Awaited<ReturnType<ExperienceService["pushBundle"]>>;
   assert.equal(pushed.stored, true);
@@ -528,14 +584,7 @@ test("two accounts publish, buy with native account credits, and install a verif
     /skill_version_immutable/
   );
 
-  const publishResponse = await post("publish", sellerKey, {
-    mode: "skill-repository-publish",
-    skillId,
-    publishToken: compiled.publishToken,
-    priceUsd: 0.99,
-    visibility: "public",
-    userApproved: true
-  });
+  const publishResponse = await acpRequest("skill-publish", { skillId, userApproved: true }, sellerKey);
   assert.equal(publishResponse.status, 201);
   const published = await publishResponse.json() as Awaited<ReturnType<ExperienceService["publish"]>>;
   assert.equal(published.experience.llmModel, llmModel);
@@ -554,6 +603,9 @@ test("two accounts publish, buy with native account credits, and install a verif
   const publicPreview = await app.request(`/api/public/skills/${skillId}`, undefined, env);
   assert.equal(publicPreview.status, 200);
   assert.equal((await publicPreview.json() as { listing: typeof listing }).listing.llmModel, llmModel);
+  const acpSearch = await (await acpRequest("skill-search", { query: repository })).json() as Awaited<ReturnType<ExperienceService["search"]>>;
+  assert.equal(acpSearch.count, 1);
+  assert.equal(acpSearch.results[0]?.id, skillId);
 
   const inspected = await service.search({
     mode: "skill-inspect",
@@ -567,7 +619,7 @@ test("two accounts publish, buy with native account credits, and install a verif
   assert.equal("content" in (inspected.results[0]?.repository?.manifest.files[0] ?? {}), false);
 
   assert.equal((await post("clone", sellerKey, { skillId })).status, 403);
-  const buyResponse = await post("clone", buyerKey, { skillId });
+  const buyResponse = await acpRequest("skill-clone", { skillId }, buyerKey);
   assert.equal(buyResponse.status, 200);
   assert.equal(buyResponse.headers.get("X-ContextKit-Credit-Charged"), "0.990000");
   const purchase = await buyResponse.json() as Awaited<ReturnType<ExperienceService["buy"]>>;
@@ -764,6 +816,14 @@ test("two accounts publish, buy with native account credits, and install a verif
     assert.deepEqual(await credits.events(buyer.id), buyerEvents);
     assert.deepEqual(await kv.get(`skill-sale-settlement:${receipt}`, "json"), saleSettlement);
     assert.equal((await service.sellerDashboard(seller.id)).totals.purchases, 1);
+  });
+  await t.test("an anonymous ACP Core job calls ContextKit with no buyer key", async () => {
+    inference.mock.mockImplementation(async () => Response.json({ choices: [{ message: {
+      content: '{"stablePreferences":["Use reproducible examples"],"confidence":0.9}'
+    } }] }));
+    const output = await acpRequest("memory-enrichment", { messages: [{ role: "user", content: "Use reproducible examples." }] });
+    assert.deepEqual((await output.json() as { stablePreferences: string[] }).stablePreferences, ["Use reproducible examples"]);
+    assert.deepEqual(transport.quotes.map(quote => quote.amountMicros), [290_000, 10_000, 10_000, 50_000, 990_000, 190_000]);
   });
 });
 
