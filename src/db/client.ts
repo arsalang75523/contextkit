@@ -3,6 +3,7 @@ import postgres from "postgres";
 import * as schema from "@/db/schema";
 
 let cached: PostgresJsDatabase<typeof schema> | null = null;
+let cachedClient: ReturnType<typeof postgres> | null = null;
 
 export function hasDatabaseUrl() {
   return Boolean(process.env.DATABASE_URL);
@@ -19,8 +20,16 @@ export function db() {
       idle_timeout: 20,
       connect_timeout: 10
     });
+    cachedClient = client;
     cached = drizzle(client, { schema });
   }
 
   return cached;
+}
+
+export async function closeDatabase() {
+  const client = cachedClient;
+  cachedClient = null;
+  cached = null;
+  await client?.end({ timeout: 5 });
 }

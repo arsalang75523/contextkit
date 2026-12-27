@@ -14,10 +14,10 @@ import { ApiKeyService } from "@/services/api-key-service";
 import { CreditService } from "@/services/credit-service";
 import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReviewReport } from "@/services/skill-review-service";
 import { AppKV } from "@/storage/app-kv";
-import { conversationRequestSchema, experienceSearchSchema, type ConversationMessage, type SkillEvidenceRepairInput } from "@/types/api";
+import type { ConversationMessage, SkillEvidenceRepairInput } from "@/types/api";
 import type { AcpOperation } from "@/lib/virtuals-acp-catalog";
-import { ContextService } from "./context-service";
 import { VirtualsAcpPreview } from "./virtuals-acp-preview";
+import { acpStagingExecutor } from "./virtuals-acp-stage";
 import { AcpTestTransport, acpFixtureBuyer, acpFixtureProvider } from "./virtuals-acp-test-fixture";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
 import { ExperienceService, type ExperienceRecord } from "./experience-service";
@@ -291,48 +291,19 @@ test("two accounts publish, buy with native account credits, and install a verif
   }, env);
 
   const transport = new AcpTestTransport();
-  let fixtureFailure = "";
   const acp = new VirtualsAcpPreview({
     expectedProvider: acpFixtureProvider, store: dbKv, apiKeys: keys, transport,
-    async executeFixture({ route, operation, body, owner, idempotencyKey }) {
-      if (operation === "memory-enrichment") {
-        const request = conversationRequestSchema.parse(body);
-        assert.ok(!owner && request.messages);
-        const data = await new ContextService({ env, requestId: "req_acp_fixture" }).memoryEnrichment({ ...request, messages: request.messages });
-        return { fulfilled: true, data: { status: 200, data } };
-      }
-      if (operation === "skill-search") {
-        assert.equal(owner, undefined);
-        const data = await service.search(experienceSearchSchema.parse(body));
-        return { fulfilled: true, data: { status: 200, data } };
-      }
-      // The harness uses throwaway account credits on the disposable database, not ACP money.
-      const apiKey = owner?.id === seller.id ? sellerKey : owner?.id === buyer.id ? buyerKey : null;
-      assert.ok(apiKey);
-      const response = await app.request(route, {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey,
-          "X-ContextKit-Payment-Mode": "credit"
-        },
-        body: JSON.stringify(body)
-      }, env);
-      const data = await response.json();
-      if (!response.ok) {
-        fixtureFailure = operation + ": HTTP " + response.status;
-        return { fulfilled: false };
-      }
-      return { fulfilled: true, data: { status: response.status, data, charged: response.headers.get("X-ContextKit-Credit-Charged") } };
+    async executeFixture(input) {
+      const apiKey = input.owner?.id === seller.id ? sellerKey : input.owner?.id === buyer.id ? buyerKey : undefined;
+      return acpStagingExecutor(env, apiKey).execute(input);
     }
   });
   const acpRequest = async (operation: AcpOperation, body: unknown, apiKey?: string) => {
-    fixtureFailure = "";
     const intent = await acp.prepare({ operation, body, apiKey, clientWallet: acpFixtureBuyer });
     const job = transport.add(intent.requirement);
     assert.equal(await acp.handle(job), "quoted", operation);
     transport.fund(job);
-    const submitted = await acp.handle(job);
-    assert.equal(submitted, "submitted", fixtureFailure || operation);
+    assert.equal(await acp.handle(job), "submitted", operation);
     const access = { apiKey, resultSecret: intent.resultSecret };
     assert.equal(await acp.result(intent.requirement.intentId, access), null);
     transport.settle(job);

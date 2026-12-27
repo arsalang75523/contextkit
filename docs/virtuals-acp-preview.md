@@ -1,6 +1,6 @@
 # ContextKit Virtuals ACP preview
 
-This is an offline provider preview, not an ACP deployment. No offering is edited, no signer is installed, and no money is moved. It is deliberately not wired to a production HTTP route or a signing transport.
+The offline provider preview runs without credentials or network access. The separate Base Sepolia pilot uses the official ACP CLI and can issue only provider quotes and nonsecret submissions. Nothing here is wired to production HTTP, mainnet, token launch, or payout wallets.
 
 | Offering | Operations | ContextKit authorization |
 | --- | --- | --- |
@@ -33,9 +33,20 @@ With the official CLI installed and authorized for an existing testnet job, run 
 
 To corroborate funding, append `OPERATION FUND_TX`. For settlement, additionally append `SUBMIT_TX COMPLETE_TX EXPECTED_RESULT_HASH`. Use the operation and expected deliverable hash from the provider's own prepared request, never from the job description. The verifier pins the Virtuals SDK's Base Sepolia escrow contract and test token, verifies the matching events and token transfers in safe blocks, and blocks Buy settlement when the net payment does not cover the seller share. Hooks, subscriptions, and unsupported transaction batching are not verified.
 
+## Run the Base Sepolia pilot
+
+1. Set `ACP_TESTNET_PROVIDER` to the **testnet provider** address. Use a locally authorized testnet CLI with the intended agent selected. Run `npm run acp:testnet -- check`. `ACP_TESTNET_READ_OK` means the selected wallet matches and the CLI can read v2 jobs; no provider write was attempted.
+2. Use a new loopback Postgres database and role with the same name, `contextkit_acp_test_<8-to-24-character-suffix>`. Set and export `ACP_TESTNET_DATABASE_URL`. Apply repository migrations to that database only. Keep the production `DATABASE_URL` unset when running the pilot, then run `npm run acp:testnet -- init`. It refuses an existing ContextKit database with records.
+3. Use `npm run acp:testnet -- fixture-account` for disposable buyer and seller API keys. Keep the output local. Use a separate buyer wallet to create jobs; the evaluator must be the buyer. Core and Compile also require an explicitly supplied `ACP_TESTNET_COMPUTE_API_KEY` and may consume inference credits. No production provider key is loaded automatically.
+4. Run `npm run acp:testnet -- prepare` with a JSON object on standard input containing `operation`, `body`, `clientWallet`, and (for Marketplace operations) the fixture `apiKey`. Pass only the returned `requirement` into an ACP job. Keep the result secret, API key, and private input out of the job.
+5. Run `npm run acp:testnet -- step --apply` for that one known job with `jobId` as a string on standard input. Include the same fixture `apiKey` for account-owned operations. After the buyer's testnet funding, include `fundingTxHash` and wait for the safe block if needed. After submission and buyer approval, additionally provide `submitTxHash` and `completeTxHash`. The CLI does not create or fund buyer jobs or approve escrow.
+6. Run `npm run acp:testnet -- result` with `intentId` and the original `resultSecret` (anonymous) or an API key of the same test account (Marketplace). A privately stored result is returned only after verified settlement. If a step reports `review`, inspect the history; do not reset state or repeat an uncertain write.
+
+This operator-driven pilot uses disposable credits and records, and is not a production paid service. The real ACP testnet requires separate login and signer approval. No production registration, migration, or deployment is part of this procedure.
+
 ## Go-live gate
 
-1. Obtain authorized ACP testnet access and connect the provider's signing transport to the verified job state. Keep credentials and mainnet operations out of the preview.
+1. Obtain authorized ACP testnet access and run all five offerings end to end through the pilot. Keep credentials and mainnet operations out of the preview.
 2. Establish one billing path: do not combine buyer credit debits with an ACP fee. For Buy, account for net proceeds and the seller obligation before granting a real entitlement. Agree on a deliverable the buyer can verify before approving, without leaking private files.
 3. Expose authorized first-party intent creation and result retrieval only after reviewing retention, access controls, and operational reconciliation. Verify all five complete end to end on testnet before opening public order intake or launching the token.
 

@@ -4,7 +4,7 @@ import { createPublicClient, custom, encodeAbiParameters, encodeEventTopics, enc
   toHex, zeroAddress, type Address, type EIP1193RequestFn, type Hex
 } from "viem";
 import { baseSepolia } from "viem/chains";
-import { acpEscrowAbi, acpTestnetContract, acpTestnetToken, verifyAcpTestnetEscrow } from "./virtuals-acp-escrow";
+import { acpEscrowAbi, acpTestnetContract, acpTestnetToken, readAcpTestnetJob, verifyAcpTestnetEscrow } from "./virtuals-acp-escrow";
 
 const jobId = 42n;
 const price = 990_000n;
@@ -87,6 +87,16 @@ test("confirms exact confirmed Base Sepolia escrow and matching release, without
   assert.deepEqual(await verifyAcpTestnetEscrow(terms, reader), { status: "funded", grossMicros: 990_000 });
   assert.deepEqual(await verifyAcpTestnetEscrow({ ...terms, settlement }, reader), { status: "settled", grossMicros: 990_000, netMicros: 900_000 });
   assert.deepEqual([...new Set(calls)].sort(), ["eth_call", "eth_chainId", "eth_getBlockByNumber", "eth_getTransactionReceipt"]);
+});
+
+test("a Base Sepolia quote requires a canonical open job and a plain buyer-evaluated escrow", async () => {
+  assert.deepEqual(await readAcpTestnetJob(terms, fixture({ job: { status: 0, budget: 0n } }).reader),
+    { status: "open", amountMicros: 0n });
+  assert.deepEqual(await readAcpTestnetJob(terms, fixture({ job: { status: 0 } }).reader),
+    { status: "budget_set", amountMicros: price });
+  assert.equal(await readAcpTestnetJob(terms, fixture({ job: { evaluator: seller } }).reader), null);
+  assert.equal(await readAcpTestnetJob(terms, fixture({ job: { status: 1, expiredAt: 99 } }).reader), null);
+  assert.equal(await readAcpTestnetJob(terms, fixture({ chainId: 8453 }).reader), null);
 });
 
 test("rejects replay across chains/jobs, a different buyer or provider, hooks, wrong tokens, and amount mismatch", async () => {

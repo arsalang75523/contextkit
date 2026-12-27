@@ -45,6 +45,24 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const position = (a: TransactionReceipt, b: TransactionReceipt) =>
   a.blockNumber < b.blockNumber || (a.blockNumber === b.blockNumber && a.transactionIndex < b.transactionIndex);
 
+export async function readAcpTestnetJob(terms: Pick<Terms, "chainId" | "jobId" | "client" | "provider">, reader: Reader = acpTestnetReader()) {
+  const id = acpJobId(terms.jobId), client = acpWallet(terms.client), provider = acpWallet(terms.provider);
+  if (terms.chainId !== acpPreviewChainId || !id || !client || !provider || client === provider ||
+    await reader.getChainId() !== acpPreviewChainId) return null;
+  const safe = await reader.getBlock({ blockTag: "safe" });
+  if (safe.number === null || !safe.hash) return null;
+  const blockNumber = safe.number;
+  const [job, token] = await Promise.all([
+    reader.readContract({ address: acpTestnetContract, abi: acpEscrowAbi, functionName: "getJob", args: [BigInt(id)], blockNumber }),
+    reader.readContract({ address: acpTestnetContract, abi: acpEscrowAbi, functionName: "paymentToken", blockNumber })
+  ]);
+  if (!same(token, acpTestnetToken) || !same(job.client, client) || !same(job.provider, provider) ||
+    !same(job.evaluator, client) || !same(job.hook, zeroAddress) || (await reader.getBlock({ blockNumber })).hash !== safe.hash) return null;
+  const status = (["open", "funded", "submitted", "completed", "rejected", "expired"] as const)[job.status];
+  if (!status || (status === "open" || status === "funded") && BigInt(job.expiredAt) <= safe.timestamp) return null;
+  return { status: status === "open" && job.budget > 0n ? "budget_set" as const : status, amountMicros: job.budget };
+}
+
 function transfers(receipt: TransactionReceipt, from: string, to: string) {
   return receipt.logs.flatMap(log => {
     if (log.removed || !same(log.address, acpTestnetToken) || !same(log.transactionHash, receipt.transactionHash) ||
