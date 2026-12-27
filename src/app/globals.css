@@ -60,6 +60,10 @@ body:has(.ck-home-page) .ck-main {
   padding-top: 0;
 }
 
+body:has(.ck-home-page) .ck-main:focus-visible {
+  outline: none;
+}
+
 .ck-site-header {
   background: transparent;
   transition: background-color 300ms ease, backdrop-filter 300ms ease, padding 300ms ease;
