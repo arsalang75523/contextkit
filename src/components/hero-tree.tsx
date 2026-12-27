@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 type Point = { x: number; y: number };
 
@@ -15,13 +15,13 @@ type Stroke = {
 };
 
 type WindPoint = Point & { windSinWeight: number; windCosWeight: number };
-type CanopyStroke = Omit<Stroke, "points"> & { points: WindPoint[]; headerFade: number };
-type CurrentSegment = { end: WindPoint; control?: WindPoint; distance: number; length: number };
-type CurrentCurve = { start: WindPoint; end: WindPoint; control?: WindPoint };
-type BranchPath = { start: WindPoint; segments: CurrentSegment[]; length: number };
-type BranchArm = { path: BranchPath; offshoots: BranchPath[] };
-type BranchCurrent = { stem: BranchPath; arms: [BranchArm, BranchArm] };
-type CurrentTiming = { start: number; fork: number; offshoots: number; end: number };
+type CanopyStroke = Omit<Stroke, "points"> & { points: WindPoint[]; curves: SignalCurve[]; headerFade: number };
+type SignalCurve = { start: WindPoint; end: WindPoint; control?: WindPoint; width: number };
+type SignalSegment = SignalCurve & { distance: number; length: number };
+type SignalPath = { id: string; lead?: SignalCurve; mainBranch: boolean; segments: SignalSegment[]; length: number };
+type SignalTarget = { id: string; center: Point; halfWidth: number; halfHeight: number };
+type BranchTrace = { parent?: BranchTrace; curves: SignalCurve[]; startDistance: number; endDistance: number };
+type SignalBeat = { active: string | null; pulse?: { path: SignalPath; progress: number } };
 type RootFilament = {
   start: Point;
   control: [Point, Point];
@@ -33,13 +33,13 @@ type RootFilament = {
 
 type Tree = {
   strokes: CanopyStroke[];
-  currents: BranchCurrent[];
-  currentTiming: CurrentTiming | null;
   root: RootFilament[];
   cx: number;
   crownY: number;
   mobile: boolean;
 };
+
+const mainBranchWidth = 1.65;
 
 function mulberry32(seed: number) {
   let state = seed >>> 0;
@@ -246,7 +246,6 @@ function growCanopy(width: number, crownY: number, left: number, right: number, 
 }
 
 function pruneLowerLeftBranches(strokes: Stroke[], left: number, crownY: number, mobile: boolean) {
-  const innerReach = mobile ? 72 : 118;
   return strokes.flatMap((stroke) => {
     if (stroke.source !== "fan") return [stroke];
     // Drop the leftmost drooping limb that sits below the crown.
@@ -255,9 +254,9 @@ function pruneLowerLeftBranches(strokes: Stroke[], left: number, crownY: number,
     const maxY = Math.max(...stroke.points.map((point) => point.y));
     // Drop the two drooping continuations of the next lower-left limb.
     if (maxY > crownY + 6) return [];
-    if (stroke.depth !== 0) return [stroke];
-    // Keep the inner stub that feeds the remaining canopy, and clip the long horizontal extra branch.
-    const kept = stroke.points.filter((point) => point.x >= left - innerReach);
+    // On mobile the fork is visible, so keep its parent all the way to the join.
+    if (stroke.depth !== 0 || mobile) return [stroke];
+    const kept = stroke.points.filter((point) => point.x >= left - 118);
     return kept.length > 1 ? [{ ...stroke, points: kept }] : [];
   });
 }
@@ -279,12 +278,8 @@ function prepareCanopy(strokes: Stroke[], cx: number, crownY: number, mobile: bo
       return { ...point, windSinWeight: bend * Math.cos(phase), windCosWeight: bend * Math.sin(phase) };
     });
     const headerFade = topY < 28 ? 0.5 : topY < 72 ? 0.76 : 1;
-    return { ...stroke, points, headerFade };
+    return { ...stroke, points, curves: strokeCurves(points, stroke.width), headerFade };
   });
-}
-
-function branchTipClearance(height: number) {
-  return Math.min(96, height * 0.22);
 }
 
 function mixWind(a: WindPoint, b: WindPoint, t: number): WindPoint {
@@ -295,107 +290,144 @@ function mixWind(a: WindPoint, b: WindPoint, t: number): WindPoint {
   };
 }
 
-function strokeCurves({ points }: CanopyStroke): CurrentCurve[] {
+function strokeCurves(points: WindPoint[], width: number): SignalCurve[] {
   return points.slice(1).map((point, index) => {
     const next = points[index + 2];
     return {
       start: index ? mixWind(points[index], point, 0.5) : points[0],
       control: next ? point : undefined,
-      end: next ? mixWind(point, next, 0.5) : point
+      end: next ? mixWind(point, next, 0.5) : point,
+      width
     };
   });
 }
 
-// Range bounds use a curve index plus a fractional position inside that curve.
-function curveRange(curves: CurrentCurve[], from: number, to: number): CurrentCurve[] {
-  return curves.flatMap((curve, index) => {
-    const a = Math.max(0, from - index);
-    const b = Math.min(1, to - index);
-    if (b <= a) return [];
-    if (a === 0 && b === 1) return [curve];
-    if (!curve.control) return [{ start: mixWind(curve.start, curve.end, a), end: mixWind(curve.start, curve.end, b) }];
-    const left = mixWind(curve.start, curve.control, b);
-    const end = mixWind(left, mixWind(curve.control, curve.end, b), b);
-    const control = mixWind(left, end, a / b);
-    const start = mixWind(mixWind(curve.start, left, a / b), control, a / b);
-    return [{ start, control, end }];
-  });
+function sliceCurve(curve: SignalCurve, a: number, b: number): SignalCurve {
+  if (a === 0 && b === 1) return curve;
+  if (!curve.control) return { ...curve, start: mixWind(curve.start, curve.end, a), end: mixWind(curve.start, curve.end, b) };
+  const left = mixWind(curve.start, curve.control, b);
+  const end = mixWind(left, mixWind(curve.control, curve.end, b), b);
+  const control = mixWind(left, end, a / b);
+  return { ...curve, start: mixWind(mixWind(curve.start, left, a / b), control, a / b), control, end };
 }
 
-function measureCurrent(curves: CurrentCurve[]): BranchPath {
-  let length = 0;
-  const segments = curves.map(({ start, control, end }) => {
-    const span = Math.hypot(end.x - start.x, end.y - start.y);
-    const segment = { control, end, distance: length, length: span };
-    length += span;
-    return segment;
-  });
-  return { start: curves[0].start, segments, length };
+const curveLength = ({ start, end }: SignalCurve) => Math.hypot(end.x - start.x, end.y - start.y);
+const still = (point: Point): WindPoint => ({ ...point, windSinWeight: 0, windCosWeight: 0 });
+
+function connectedBranches(strokes: CanopyStroke[]): BranchTrace[] {
+  const tips = new Map<string, BranchTrace>();
+  const branches: BranchTrace[] = [];
+  const primary = strokes.filter(stroke => stroke.source === "fan")
+    .sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0));
+  for (const stroke of primary) {
+    const level = stroke.depth ?? 0;
+    const key = (depth: number, p: Point) => `${stroke.fanIndex}:${depth}:${p.x}:${p.y}`;
+    const parent = tips.get(key(level - 1, stroke.points[0]));
+    // Only follow exact tip joins, so a signal cannot jump between crossing branches.
+    if (!parent && level !== 0) continue;
+    const { curves } = stroke;
+    if (!curves.length) continue;
+    const startDistance = parent?.endDistance ?? 0;
+    const branch = { parent, curves, startDistance, endDistance: startDistance + curves.reduce((n, c) => n + curveLength(c), 0) };
+    tips.set(key(level, curves[curves.length - 1].end), branch);
+    branches.push(branch);
+  }
+  return branches;
 }
 
-function prepareBranchCurrents(strokes: CanopyStroke[], width: number, height: number, mobile: boolean): BranchCurrent[] {
-  const joins = new Map<string, CanopyStroke[]>();
-  const joinKey = (fan: number, depth: number, point: Point) => `${fan}:${depth}:${point.x}:${point.y}`;
-  for (const stroke of strokes) {
-    if (stroke.source !== "fan" || stroke.fanIndex === undefined || !stroke.depth) continue;
-    const key = joinKey(stroke.fanIndex, stroke.depth, stroke.points[0]);
-    const atJoint = joins.get(key);
-    if (atJoint) atJoint.push(stroke);
-    else joins.set(key, [stroke]);
+function insidePill({ center, halfWidth, halfHeight }: SignalTarget, point: Point) {
+  const x = Math.max(0, Math.abs(point.x - center.x) - (halfWidth - halfHeight));
+  const y = point.y - center.y;
+  return x * x + y * y <= (halfHeight - 3) ** 2;
+}
+
+function branchTo(branches: BranchTrace[], target: SignalTarget, entry: Point) {
+  type Match = { branch: BranchTrace; index: number; at: number; score: number };
+  let nearest: Match | undefined;
+  let hit: Match | undefined;
+  for (const branch of branches) {
+    let distance = branch.startDistance;
+    for (const [index, { start, end, control, width }] of branch.curves.entries()) {
+      const dx = end.x - start.x, dy = end.y - start.y;
+      const length = Math.hypot(dx, dy);
+      if (!length) continue;
+      const at = Math.max(0, Math.min(1, ((entry.x - start.x) * dx + (entry.y - start.y) * dy) / (length * length)));
+      const gap = Math.hypot(entry.x - (start.x + dx * at), entry.y - (start.y + dy * at));
+      const score = gap + (distance + length * at) * 0.035;
+      if (!nearest || score < nearest.score) nearest = { branch, index, at, score };
+
+      // Prefer branches that already enter the pill, rather than inventing a final hop.
+      if (Math.abs(start.x - target.center.x) <= target.halfWidth + length &&
+          Math.abs(start.y - target.center.y) <= target.halfHeight + length) {
+        for (const t of [at, 0, 0.25, 0.5, 0.75, 1]) {
+          const point = control ? mix(mix(start, control, t), mix(control, end, t), t) : mix(start, end, t);
+          if (!insidePill(target, point) || distance + length * t < 8) continue;
+          const cost = Math.hypot(entry.x - point.x, entry.y - point.y) + (distance + length * t) * 0.035 +
+            Math.max(0, 0.9 - width) * 23;
+          if (!hit || cost < hit.score) hit = { branch, index, at: t, score: cost };
+        }
+      }
+      distance += length;
+    }
   }
+  const best = hit ?? nearest;
+  if (!best) return null;
+  const { branch, index, at } = best;
+  const trail = [branch.curves.slice(0, index)];
+  for (let parent = branch.parent; parent; parent = parent.parent) trail.push(parent.curves);
+  const curves = trail.reverse().flat();
+  const partial = at > 0 ? sliceCurve(branch.curves[index], 0, at) : null;
+  if (partial) curves.push(partial);
+  return { curves, tip: partial?.end ?? branch.curves[index].start, reachesPill: Boolean(hit) };
+}
 
-  const tipOf = (stroke: CanopyStroke) => stroke.points[stroke.points.length - 1];
-  function outgoing(stroke: CanopyStroke, point: Point) {
-    if (stroke.fanIndex === undefined || stroke.depth === undefined) return [];
-    return joins.get(joinKey(stroke.fanIndex, stroke.depth + 1, point)) ?? [];
+function targetEdge(target: SignalTarget, from: Point) {
+  let inside = 0;
+  let outside = 1;
+  for (let i = 0; i < 12; i += 1) {
+    const t = (inside + outside) / 2;
+    if (insidePill(target, mix(target.center, from, t))) inside = t;
+    else outside = t;
   }
+  return still(mix(target.center, from, inside));
+}
 
-  function forkAtTip(fanIndex: number) {
-    const stem = strokes.find(stroke => stroke.source === "fan" && stroke.fanIndex === fanIndex && stroke.depth === 0);
-    if (!stem) return null;
-    const arms = [...outgoing(stem, tipOf(stem))].sort((a, b) => tipOf(a).y - tipOf(b).y);
-    if (arms.length < 2) return null;
-    return { stem: strokeCurves(stem), upper: arms[0], lower: arms[1] };
-  }
-
-  const compact = width < 365 || height < 640;
-  const left = forkAtTip(mobile ? 3 : 4);
-  const right = forkAtTip(mobile ? (compact ? 6 : 7) : 16);
-  if (!left || !right) return [];
-
-  const leftStop = mobile ? (compact ? 0.59 : 0.93) : 0.94;
-  const rightStop = mobile ? (compact ? 0.53 : 0.94) : 0.96;
-  const isVisible = (point: Point) => point.x > 4 && point.x < width - 4 &&
-    point.y > branchTipClearance(height) + height * 0.04;
-  function makeArm(stroke: CanopyStroke, stop: number, route = strokeCurves(stroke)): BranchArm {
-    const marked = measureCurrent(curveRange(route, 0, route.length * stop));
-    const children = outgoing(stroke, tipOf(stroke));
-    if (children.length !== 3 || !isVisible(tipOf(stroke))) return { path: marked, offshoots: [] };
-
-    const next = children.map(child => {
-      const curves = strokeCurves(child);
-      const joint = child.points.findIndex((point, index) => index > 0 && outgoing(child, point).length > 0);
-      // Interior shoots start at a control point; stop on the curve at that joint.
-      const end = joint < 0 || joint === child.points.length - 1 ? curves.length : joint === 1 ? 2 / 3 : joint - 0.5;
-      return curveRange(curves, 0, end);
+function signalPaths(tree: Tree, targets: SignalTarget[]): SignalPath[] {
+  const crown = { x: tree.cx, y: tree.crownY };
+  const joint = tree.root.find(filament => filament.fade)?.start ?? crown;
+  const branches = targets.some(target => target.center.y <= tree.crownY) ? connectedBranches(tree.strokes) : [];
+  return targets.flatMap(target => {
+    const belowCanopy = target.center.y > tree.crownY;
+    const entry = targetEdge(target, belowCanopy ? joint : crown);
+    const branch = belowCanopy ? null : branchTo(branches, target, entry);
+    const start = branch?.tip ?? still(joint);
+    const end = branch ? targetEdge(target, start) : entry;
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const last = branch?.curves.at(-1);
+    const previous = last?.control ?? last?.start;
+    const tx = previous ? start.x - previous.x : 0;
+    const ty = previous ? start.y - previous.y : 0;
+    const tangent = Math.hypot(tx, ty);
+    const reach = tangent > 0 && tx * dx + ty * dy > 0 ? Math.hypot(dx, dy) * 0.42 / tangent : 0;
+    const control = {
+      ...mixWind(start, end, 0.5),
+      x: start.x + (reach ? tx * reach : dx * (belowCanopy ? 0.27 : 0.5) - dy * 0.09),
+      y: start.y + (reach ? ty * reach : dy * (belowCanopy ? 0.55 : 0.5) + dx * 0.09)
+    };
+    const lead = branch?.reachesPill ? undefined : {
+      start, control, end, width: 0.7
+    };
+    const mainBranch = Boolean(branch);
+    let length = 0;
+    const segments = [...(branch?.curves ?? []), ...(lead ? [lead] : [])].flatMap(curve => {
+      const span = curveLength(curve);
+      if (span < 0.01) return [];
+      const segment = { ...curve, width: mainBranch ? mainBranchWidth : curve.width, distance: length, length: span };
+      length += span;
+      return [segment];
     });
-    if (next.some(curves => !curves.length || !isVisible(curves[curves.length - 1].end))) return { path: marked, offshoots: [] };
-    return { path: measureCurrent(route), offshoots: next.map(measureCurrent) };
-  }
-
-  let lowerRight = makeArm(right.lower, rightStop);
-  const rise = !mobile ? forkAtTip(17)?.upper : undefined;
-  if (rise) {
-    // The marked lower-right route changes limbs at their visible crossing.
-    // These fractions identify the crossing in the seeded desktop canopy.
-    const curves = strokeCurves(rise);
-    const route = [...curveRange(strokeCurves(right.lower), 0, 14.0067), ...curveRange(curves, 10.2825, curves.length)];
-    lowerRight = makeArm(rise, 1, route);
-  }
-  return [
-    { stem: measureCurrent(left.stem), arms: [makeArm(left.upper, leftStop), makeArm(left.lower, mobile ? leftStop : 0.952)] },
-    { stem: measureCurrent(right.stem), arms: [makeArm(right.upper, rightStop), lowerRight] }
-  ];
+    return length > 0 ? [{ id: target.id, lead, mainBranch, segments, length }] : [];
+  });
 }
 
 function buildTree(width: number, height: number): Tree {
@@ -405,34 +437,12 @@ function buildTree(width: number, height: number): Tree {
   const crownY = height * (mobile ? 0.5 : 0.618);
   const spread = mobile ? 20 : 29;
   const strokes = prepareCanopy(growCanopy(width, crownY, cx - spread, cx + spread, mobile, rng), cx, crownY, mobile);
-  const currents = prepareBranchCurrents(strokes, width, height, mobile);
   return {
     strokes,
-    currents,
-    currentTiming: getCurrentTiming(currents, height),
     root: buildSignalRoot(strokes, cx, crownY, height, spread, mobile),
     cx,
     crownY,
     mobile
-  };
-}
-
-function getCurrentTiming(currents: BranchCurrent[], height: number): CurrentTiming | null {
-  if (!currents.length) return null;
-  const arms = currents.flatMap(current => current.arms);
-  const offshoots = arms.flatMap(arm => arm.offshoots);
-  const tips = (offshoots.length ? offshoots : arms.map(arm => arm.path))
-    .map(path => path.segments[path.segments.length - 1].end.y);
-  const start = height * 0.006;
-  const headerInset = Math.min(64, height * 0.12);
-  const visibleTravel = Math.max(4, Math.min(...tips) - headerInset - start);
-  // Reach every split while the upper tips are still visible; finish as the lowest lit tip leaves.
-  const end = Math.max(start + visibleTravel, Math.max(...tips) - headerInset);
-  return {
-    start,
-    fork: start + visibleTravel * (offshoots.length ? 0.45 : 0.57),
-    offshoots: offshoots.length ? start + visibleTravel * 0.79 : end,
-    end
   };
 }
 
@@ -536,18 +546,11 @@ function drawSignalRoot(ctx: CanvasRenderingContext2D, root: RootFilament[], gro
 }
 
 function drawStroke(ctx: CanvasRenderingContext2D, stroke: CanopyStroke, bendX: (point: WindPoint) => number) {
-  const points = stroke.points;
-  if (points.length < 2) return;
+  const [first] = stroke.curves;
+  if (!first) return;
   ctx.beginPath();
-  ctx.moveTo(bendX(points[0]), points[0].y);
-  let x = bendX(points[1]);
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const nextX = bendX(points[i + 1]);
-    const midY = (points[i].y + points[i + 1].y) / 2;
-    ctx.quadraticCurveTo(x, points[i].y, (x + nextX) / 2, midY);
-    x = nextX;
-  }
-  ctx.lineTo(x, points[points.length - 1].y);
+  ctx.moveTo(bendX(first.start), first.start.y);
+  for (const curve of stroke.curves) appendCurve(ctx, curve, bendX);
   ctx.stroke();
 }
 
@@ -555,83 +558,95 @@ function mix(a: Point, b: Point, progress: number): Point {
   return { x: a.x + (b.x - a.x) * progress, y: a.y + (b.y - a.y) * progress };
 }
 
-function drawCurrentPath(
-  ctx: CanvasRenderingContext2D,
-  path: BranchPath,
-  progress: number,
-  strength: number,
-  head: number,
-  mobile: boolean,
-  bendX: (point: WindPoint) => number
-) {
-  const distance = path.length * progress;
-  if (distance <= 0) return;
-  const from = { x: bendX(path.start), y: path.start.y };
-  let to = from;
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  for (const segment of path.segments) {
-    if (segment.distance >= distance) break;
-    const end = { x: bendX(segment.end), y: segment.end.y };
-    const t = Math.min(1, (distance - segment.distance) / segment.length);
-    if (segment.control) {
-      const control = { x: bendX(segment.control), y: segment.control.y };
-      const first = t === 1 ? control : mix(to, control, t);
-      to = t === 1 ? end : mix(first, mix(control, end, t), t);
-      ctx.quadraticCurveTo(first.x, first.y, to.x, to.y);
-    } else {
-      to = t === 1 ? end : mix(to, end, t);
-      ctx.lineTo(to.x, to.y);
-    }
-  }
-
-  const glow = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
-  glow.addColorStop(0, `rgba(34, 197, 94, ${strength * 0.08})`);
-  glow.addColorStop(0.75, `rgba(34, 197, 94, ${strength * 0.15})`);
-  glow.addColorStop(1, `rgba(74, 222, 128, ${strength * (0.17 + head * 0.13)})`);
-  ctx.strokeStyle = glow;
-  ctx.lineWidth = mobile ? 4 : 5.2;
-  ctx.stroke();
-
-  const core = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
-  core.addColorStop(0, `rgba(34, 197, 94, ${strength * 0.23})`);
-  core.addColorStop(0.66, `rgba(34, 197, 94, ${strength * 0.51})`);
-  core.addColorStop(1, `rgba(182, 255, 202, ${strength * (0.55 + head * 0.39)})`);
-  ctx.strokeStyle = core;
-  ctx.lineWidth = mobile ? 1.05 : 1.4;
-  ctx.stroke();
+function signalBeat(paths: SignalPath[], elapsed: number): SignalBeat {
+  const travel = 1380;
+  const lit = 740;
+  const step = travel + lit + 150;
+  const tour = paths.length * step;
+  if (!tour || elapsed < 1600) return { active: null };
+  const t = (elapsed - 1600) % (tour + 1500);
+  const path = paths[Math.floor(t / step)];
+  if (!path) return { active: null };
+  const local = t % step;
+  if (local < travel) return { active: null, pulse: { path, progress: local / travel } };
+  return { active: local < travel + lit ? path.id : null };
 }
 
-function drawBranchCurrents(
-  ctx: CanvasRenderingContext2D,
-  tree: Tree,
-  width: number,
-  height: number,
-  scroll: number,
-  grow: number,
-  bendX: (point: WindPoint) => number
-) {
-  const timing = tree.currentTiming;
-  if (!timing || scroll <= timing.start || scroll >= height || grow <= 0.32) return;
-  const phase = (from: number, to: number) => Math.max(0, Math.min(1, (scroll - from) / (to - from)));
-  const stemProgress = phase(timing.start, timing.fork);
-  const armProgress = phase(timing.fork, timing.offshoots);
-  const offshootPhase = timing.offshoots < timing.end ? phase(timing.offshoots, timing.end) : 0;
-  const offshootProgress = 1 - (1 - offshootPhase) ** 2;
-  const strength = Math.min(1, (grow - 0.32) / 0.18) * Math.min(1, stemProgress / 0.16);
+function appendCurve(ctx: CanvasRenderingContext2D, { control, end }: SignalCurve, bendX: (point: WindPoint) => number) {
+  if (control) ctx.quadraticCurveTo(bendX(control), control.y, bendX(end), end.y);
+  else ctx.lineTo(bendX(end), end.y);
+}
 
-  ctx.save();
+function drawSignalBranches(ctx: CanvasRenderingContext2D, paths: SignalPath[], grow: number, bendX: (point: WindPoint) => number) {
+  ctx.strokeStyle = `rgba(232, 232, 232, ${Math.max(0, grow - 0.28) * 0.47})`;
+  ctx.lineWidth = mainBranchWidth;
   ctx.beginPath();
-  ctx.rect(0, 0, width, tree.crownY);
-  ctx.clip();
-  for (const { stem, arms } of tree.currents) {
-    drawCurrentPath(ctx, stem, stemProgress, strength, Math.max(0, 1 - armProgress * 8), tree.mobile, bendX);
-    for (const { path, offshoots } of arms) {
-      drawCurrentPath(ctx, path, armProgress, strength, offshoots.length ? Math.max(0, 1 - offshootProgress * 8) : 1, tree.mobile, bendX);
-      for (const offshoot of offshoots) drawCurrentPath(ctx, offshoot, offshootProgress, strength, 1, tree.mobile, bendX);
-    }
+  for (const { mainBranch, segments } of paths) {
+    if (!mainBranch) continue;
+    const { start } = segments[0];
+    ctx.moveTo(bendX(start), start.y);
+    for (const segment of segments) appendCurve(ctx, segment, bendX);
   }
-  ctx.restore();
+  ctx.stroke();
+  for (const { mainBranch, lead } of paths) {
+    if (mainBranch || !lead) continue;
+    ctx.lineWidth = lead.width;
+    ctx.beginPath();
+    ctx.moveTo(bendX(lead.start), lead.start.y);
+    appendCurve(ctx, lead, bendX);
+    ctx.stroke();
+  }
+}
+
+function drawSignal(ctx: CanvasRenderingContext2D, path: SignalPath, progress: number, mobile: boolean, tight: boolean, bendX: (point: WindPoint) => number) {
+  const head = path.length * progress;
+  const tail = Math.max(0, head - Math.min(path.length * 0.33, mobile ? 32 : 56));
+  if (head - tail < 0.5) return;
+  const pieces: SignalCurve[] = [];
+  for (const segment of path.segments) {
+    if (segment.distance >= head) break;
+    if (segment.distance + segment.length <= tail) continue;
+    const a = Math.max(0, (tail - segment.distance) / segment.length);
+    const b = Math.min(1, (head - segment.distance) / segment.length);
+    pieces.push(sliceCurve(segment, a, b));
+  }
+  if (!pieces.length) return;
+  const from = pieces[0].start, to = pieces[pieces.length - 1].end;
+  const core = ctx.createLinearGradient(bendX(from), from.y, bendX(to), to.y);
+  core.addColorStop(0, "rgba(34, 197, 94, 0)");
+  if (tight) core.addColorStop(0.18, "rgba(37, 238, 101, 0.78)");
+  core.addColorStop(0.58, tight ? "rgba(72, 255, 131, 1)" : "rgba(74, 222, 128, 0.78)");
+  core.addColorStop(1, "rgba(190, 255, 208, 0.98)");
+  if (tight) {
+    // Match the stroke underneath the pulse instead of drawing a glow outside it.
+    ctx.strokeStyle = core;
+    let width = 0;
+    for (const piece of pieces) {
+      if (piece.width !== width) {
+        if (width) ctx.stroke();
+        width = piece.width;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(bendX(piece.start), piece.start.y);
+      }
+      appendCurve(ctx, piece, bendX);
+    }
+    ctx.stroke();
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(bendX(from), from.y);
+  for (const piece of pieces) appendCurve(ctx, piece, bendX);
+  const glow = ctx.createLinearGradient(bendX(from), from.y, bendX(to), to.y);
+  glow.addColorStop(0, "rgba(34, 197, 94, 0)");
+  glow.addColorStop(0.55, "rgba(34, 197, 94, 0.18)");
+  glow.addColorStop(1, "rgba(74, 222, 128, 0.40)");
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = mobile ? 4.2 : 5.5;
+  ctx.stroke();
+  ctx.strokeStyle = core;
+  ctx.lineWidth = mobile ? 1.45 : 1.95;
+  ctx.stroke();
 }
 
 function drawTree(
@@ -641,17 +656,16 @@ function drawTree(
   height: number,
   time: number,
   grow: number,
-  scroll: number,
-  animateWind: boolean
+  paths: SignalPath[],
+  pulse: SignalBeat["pulse"],
+  animateWind: boolean,
 ) {
   ctx.clearRect(0, 0, width, height);
   const { strokes, root, cx, crownY, mobile } = tree;
-  const lift = Math.min(1, scroll / Math.max(1, height * 0.42));
 
   const halo = ctx.createRadialGradient(cx, crownY - height * 0.04, 4, cx, crownY - 8, width * (mobile ? 0.22 : 0.13));
-  halo.addColorStop(0, `rgba(34, 197, 94, ${0.22 + lift * 0.18})`);
-  halo.addColorStop(0.55, `rgba(34, 197, 94, ${0.06 + lift * 0.06})`);
-  halo.addColorStop(1, "rgba(34, 197, 94, 0)");
+  halo.addColorStop(0, "rgba(162, 184, 173, 0.09)");
+  halo.addColorStop(1, "rgba(162, 184, 173, 0)");
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, width, height);
 
@@ -670,10 +684,14 @@ function drawTree(
     drawStroke(ctx, stroke, bendX);
   }
 
-  if (animateWind) drawBranchCurrents(ctx, tree, width, height, scroll, grow, bendX);
+  drawSignalBranches(ctx, paths, grow, bendX);
+  if (pulse) drawSignal(ctx, pulse.path, pulse.progress, mobile, width > 768, bendX);
 }
 
-export function HeroTree() {
+export function HeroTree({ targetsRef, onArrival }: {
+  targetsRef: RefObject<HTMLDivElement | null>;
+  onArrival: (id: string | null) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -681,54 +699,83 @@ export function HeroTree() {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const labels = Array.from(targetsRef.current?.querySelectorAll<HTMLElement>("[data-signal-target]") ?? []);
     let frame = 0;
     let running = true;
+    let visible = true;
     let tree: Tree | null = null;
+    let paths: SignalPath[] = [];
     let viewWidth = 0;
     let viewHeight = 0;
-    let scrollY = window.scrollY;
+    let lastArrival: string | null = null;
     const started = performance.now();
 
     const paint = (time: number) => {
       if (!tree) return;
-      const grow = reduce ? 1 : Math.min(1, (time - started) / 1700);
-      drawTree(ctx, tree, viewWidth, viewHeight, reduce ? 0 : time, grow, scrollY, !reduce);
+      const reduce = motion.matches;
+      const elapsed = time - started;
+      const grow = reduce ? 1 : Math.min(1, Math.max(0, elapsed / 1700));
+      const beat = reduce ? { active: null } : signalBeat(paths, elapsed);
+      if (beat.active !== lastArrival) {
+        lastArrival = beat.active;
+        onArrival(beat.active);
+      }
+      drawTree(ctx, tree, viewWidth, viewHeight, reduce ? 0 : time, grow, paths, beat.pulse, !reduce);
     };
 
     const resize = () => {
+      if (!running) return;
       const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (!tree || viewWidth !== rect.width || viewHeight !== rect.height) tree = buildTree(rect.width, rect.height);
       viewWidth = rect.width;
       viewHeight = rect.height;
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      tree = buildTree(rect.width, rect.height);
+      paths = signalPaths(tree, labels.flatMap(label => {
+        const id = label.dataset.signalTarget;
+        const box = label.getBoundingClientRect();
+        return id && box.width && box.height ? [{
+          id, center: { x: box.left + box.width / 2 - rect.left, y: box.top + box.height / 2 - rect.top },
+          halfWidth: box.width / 2, halfHeight: box.height / 2
+        }] : [];
+      }));
       paint(performance.now());
     };
 
-    const onScroll = () => {
-      scrollY = window.scrollY;
-    };
-
     const tick = (time: number) => {
-      if (!running) return;
-      paint(time);
+      if (!running || motion.matches) return;
+      if (visible) paint(time);
       frame = window.requestAnimationFrame(tick);
     };
 
+    const refreshMotion = () => {
+      window.cancelAnimationFrame(frame);
+      paint(performance.now());
+      if (!motion.matches) frame = window.requestAnimationFrame(tick);
+    };
+
     resize();
+    const layout = new ResizeObserver(resize);
+    layout.observe(canvas);
+    labels.forEach(label => layout.observe(label));
+    const viewport = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
+    viewport.observe(canvas);
     window.addEventListener("resize", resize);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    if (!reduce) frame = window.requestAnimationFrame(tick);
+    motion.addEventListener("change", refreshMotion);
+    if (!motion.matches) frame = window.requestAnimationFrame(tick);
     return () => {
       running = false;
       window.cancelAnimationFrame(frame);
+      layout.disconnect();
+      viewport.disconnect();
       window.removeEventListener("resize", resize);
-      window.removeEventListener("scroll", onScroll);
+      motion.removeEventListener("change", refreshMotion);
     };
-  }, []);
+  }, [onArrival, targetsRef]);
 
   return <canvas ref={canvasRef} className="ck-hero-tree" aria-hidden="true" />;
 }

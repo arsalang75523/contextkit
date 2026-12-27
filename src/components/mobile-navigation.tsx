@@ -4,12 +4,15 @@ import { ArrowUpRight, Github, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { homeNavigation } from "@/lib/home-navigation";
 import { contactDevLink, dashboardLink, navigationGroups, navigationState } from "@/lib/site";
 
 export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: string; githubStarCount?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const isHome = pathname === "/";
+  const groups = isHome ? [{ title: "Explore", links: homeNavigation.header }] : navigationGroups;
 
   useEffect(() => {
     dialog.current?.close();
@@ -70,15 +73,17 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
             </button>
           </div>
           <nav aria-label="Mobile site navigation" className="space-y-3">
-            <Link
-              href={dashboardLink.href}
-              onClick={closeMenu}
-              {...navigationState(pathname, dashboardLink.href)}
-              className="ck-button ck-button--secondary w-full"
-            >
-              {dashboardLink.label}
-            </Link>
-            {navigationGroups.map(({ title, links }) => (
+            {isHome ? null : (
+              <Link
+                href={dashboardLink.href}
+                onClick={closeMenu}
+                {...navigationState(pathname, dashboardLink.href)}
+                className="ck-button ck-button--secondary w-full"
+              >
+                {dashboardLink.label}
+              </Link>
+            )}
+            {groups.map(({ title, links }) => (
               <Fragment key={title}>
               {links.some(({ href }) => href === contactDevLink.href) ? (
                 <a href={githubUrl} onClick={closeMenu} className="ck-button ck-button--secondary w-full !justify-start">

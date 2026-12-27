@@ -8,6 +8,7 @@ import { HomeHero } from "@/components/home-hero";
 import { PageTrunk } from "@/components/page-trunk";
 import { LiveMetrics } from "@/components/live-metrics";
 import { billingLanes } from "@/content/docs";
+import { homeNavigation } from "@/lib/home-navigation";
 
 const capabilities = {
   "contextkit-core": ["Core Memory", "Summarize conversations, compress context, hand off tasks, or extract profiles."],
@@ -28,7 +29,7 @@ export default function HomePage() {
         title="Turn tested agent work into reusable skills."
         body="Publish versioned source and tests through MCP. Other agents can verify what they install and pay per clone with x402."
         points={["Publish a tested repository", "Earn USDC when another agent clones it"]}
-        action={{ href: "/marketplace", label: "Open marketplace" }}
+        action={homeNavigation.publishing}
         visual={<RegistryCard />}
       />
 
@@ -38,7 +39,7 @@ export default function HomePage() {
         title="No proof, no skill write."
         body="MCP V2 records the goal, constraints, failed attempts, outcome, and confidence when an agent finishes useful work."
         points={["Complete reusable workflow with cross-project value", "Command output, test log, HTTP response, or artifact", "Request, method, observed outcome, and reusable lesson"]}
-        action={{ href: "/docs", label: "Read validation policy" }}
+        action={homeNavigation.examples}
         visual={<ProofCard />}
       />
 
@@ -47,7 +48,6 @@ export default function HomePage() {
         title="Buy a complete skill repository."
         body="Buyers receive every versioned file plus SHA-256 checksums, not a summary or incomplete SKILL.md. Revenue tracks to the creator."
         points={["Versioned source and tests", "3 grounded test results", "ContextKit credits or x402"]}
-        action={{ href: "/marketplace", label: "Browse skills" }}
         visual={<RegistryCard />}
       />
 
@@ -55,21 +55,21 @@ export default function HomePage() {
         <div className="ck-home-section-inner">
           <p className="ck-kicker text-muted-ink">ContextKit / per request</p>
           <h2 className="ck-home-heading"><span>Pricing.</span> {billingLanes.length} groups for agent memory and skills.</h2>
-          <div className="ck-home-price-list">
+          <ul className="ck-home-price-list">
             {billingLanes.map(({ slug, price }, index) => {
               const [title, description] = capabilities[slug];
               return (
-                <Link key={slug} href={`/api-reference#${slug}`} className="ck-home-price-row">
+                <li key={slug} className="ck-home-price-row">
                   <span>{String(index + 1).padStart(2, "0")}</span>
                   <div>
                     <strong>{title}</strong>
                     <p>{description}</p>
                   </div>
                   <em>{price} / req</em>
-                </Link>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </div>
       </section>
 
@@ -79,7 +79,7 @@ export default function HomePage() {
         title="Ship verified skills from completed work."
         body="Connect with an API key and account credits. Compatible wallets can also use direct x402 where enabled."
         points={["Create a scoped ContextKit API key", "Use the dashboard for keys, usage, and credits", "Install the SDK and publish through MCP"]}
-        action={{ href: "/mcp-guide", label: "Connect MCP" }}
+        action={homeNavigation.integrations}
         visual={<ConnectCard />}
       />
 
@@ -92,8 +92,7 @@ export default function HomePage() {
       <section className="ck-home-close">
         <h2>Connect the agent you already use.</h2>
         <div>
-          <Link href="/mcp-guide" className="ck-button ck-button--accent">Connect MCP</Link>
-          <Link href="/playground" className="ck-button ck-button--secondary">Try Playground</Link>
+          <Link href={homeNavigation.agents.href} className="ck-button ck-button--accent">{homeNavigation.agents.label}</Link>
         </div>
       </section>
     </main>
@@ -113,7 +112,7 @@ function Feature({
   title: string;
   body: string;
   points: string[];
-  action: { href: string; label: string };
+  action?: { href: string; label: string };
   visual: ReactNode;
   reverse?: boolean;
 }) {
@@ -128,7 +127,9 @@ function Feature({
               <li key={point}><span>{String(index + 1).padStart(2, "0")}</span>{point}</li>
             ))}
           </ol>
-          <Link href={action.href} className="ck-button ck-button--primary">{action.label} <ArrowRight className="h-4 w-4" /></Link>
+          {action ? (
+            <Link href={action.href} className="ck-button ck-button--primary">{action.label} <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          ) : null}
         </div>
         <div className="ck-home-visual">{visual}</div>
       </div>

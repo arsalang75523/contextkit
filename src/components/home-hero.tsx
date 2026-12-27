@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUp, Cable, FileCheck2, KeyRound, Search, Store, WalletCards } from "lucide-react";
+import { ArrowUp, Cable, Code2, Map, Play, Store, WalletCards, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HeroTree } from "@/components/hero-tree";
+import { homeNavigation } from "@/lib/home-navigation";
 import {
   GUIDE_CHAT_MAX_QUESTION_CHARS,
   GUIDE_CHAT_PLACEHOLDER,
@@ -14,14 +15,14 @@ import {
   type GuideChatMessage
 } from "@/lib/guide-chat";
 
-const pills = [
-  { href: "/marketplace", label: "Skill registry", icon: Store, active: true, x: "17%", y: "54%" },
-  { href: "/mcp-guide", label: "MCP", icon: Cable, x: "11%", y: "36%" },
-  { href: "/docs", label: "Compile", icon: FileCheck2, x: "31%", y: "18%" },
-  { href: "/playground", label: "Playground", icon: Search, x: "57%", y: "15%" },
-  { href: "/x402", label: "x402", icon: WalletCards, x: "76%", y: "30%" },
-  { href: "/docs", label: "Docs", icon: KeyRound, x: "84%", y: "50%" }
-];
+const pillLayout: Record<(typeof homeNavigation.tree)[number]["href"], { icon: LucideIcon; x: string; y: string }> = {
+  "/marketplace": { icon: Store, x: "17%", y: "54%" },
+  "/mcp-guide": { icon: Cable, x: "11%", y: "36%" },
+  "/demo": { icon: Play, x: "31%", y: "18%" },
+  "/api-reference": { icon: Code2, x: "57%", y: "15%" },
+  "/x402": { icon: WalletCards, x: "76%", y: "30%" },
+  "/roadmap": { icon: Map, x: "84%", y: "50%" }
+};
 
 const facts = [
   ["Capture", "MCP submits completed reusable work."],
@@ -67,6 +68,8 @@ function GuideChatAnswer({ content }: { content: string }) {
 }
 
 export function HomeHero() {
+  const [litPill, setLitPill] = useState<string | null>(null);
+  const pillsRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<GuideChatMessage[]>([]);
   const [pending, setPending] = useState(false);
@@ -142,19 +145,23 @@ export function HomeHero() {
   return (
     <section className="ck-home-hero">
       <div className="ck-hero-stage">
-        <HeroTree />
-        <div className="ck-hero-pills" aria-label="ContextKit features">
-          {pills.map((pill) => (
-            <Link
-              key={pill.label}
-              href={pill.href}
-              className={`ck-hero-pill ${pill.active ? "is-active" : ""}`}
-              style={{ ["--pill-x" as string]: pill.x, ["--pill-y" as string]: pill.y }}
-            >
-              <pill.icon aria-hidden="true" className="h-3.5 w-3.5" />
-              {pill.label}
-            </Link>
-          ))}
+        <HeroTree targetsRef={pillsRef} onArrival={setLitPill} />
+        <div ref={pillsRef} className="ck-hero-pills" aria-label="ContextKit features">
+          {homeNavigation.tree.map(({ href, label }) => {
+            const { icon: Icon, x, y } = pillLayout[href];
+            return (
+              <Link
+                key={href}
+                href={href}
+                data-signal-target={href}
+                className={`ck-hero-pill${litPill === href ? " is-active" : ""}`}
+                style={{ ["--pill-x" as string]: x, ["--pill-y" as string]: y }}
+              >
+                <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                {label}
+              </Link>
+            );
+          })}
         </div>
         <form className="ck-hero-composer" onSubmit={event => {
           event.preventDefault();

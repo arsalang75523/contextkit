@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { homeNavigation } from "@/lib/home-navigation";
 import { navigationState, site } from "@/lib/site";
 
 const featured = new Set(["/marketplace", "/playground", "/pricing", "/docs", "/mcp-guide"]);
+const featuredLinks = site.nav.filter(({ href }) => featured.has(href));
 
 export function SiteNavigation() {
   const pathname = usePathname();
   return (
     <nav aria-label="Site navigation" className="ck-site-nav hidden items-center xl:flex">
-      {site.nav.filter(({ href }) => featured.has(href)).map(({ href, label }) => (
+      {(pathname === "/" ? homeNavigation.header : featuredLinks).map(({ href, label }) => (
         <Link key={href} href={href} {...navigationState(pathname, href)} className="ck-tab whitespace-nowrap">
           {label}
         </Link>
