@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 
 const run = promisify(execFile);
 const baseUrl = "https://contextkit.pro/api/virtuals-acp/worker";
@@ -54,16 +54,51 @@ export function jobRef(chainId, id) {
     BigInt(jobId) < 2n ** 256n ? { chainId, jobId } : null;
 }
 
-export function checkOfferings(expected, actual) {
-  if (!Array.isArray(expected) || expected.length !== 5 || !Array.isArray(actual)) return false;
+export function offeringIssues(expected, actual) {
+  if (!Array.isArray(expected) || expected.length !== 5 || !Array.isArray(actual)) return ["registry"];
   const normalized = name => typeof name === "string" ? name.toLowerCase().replace(/[-_]/g, "") : "";
-  return expected.every(spec => {
-    const matches = actual.filter(offering => normalized(offering.name) === normalized(spec.name));
-    const row = matches[0], price = Number(row?.priceValue);
-    return matches.length === 1 && row && /^(?:fixed)$/i.test(row.priceType) && Number.isFinite(price) &&
-      price === spec.priceMicros / 1_000_000 && typeof row.description === "string" &&
-      !/discovery.only|does not (?:take|accept) payment/i.test(row.description);
+  return expected.flatMap(spec => {
+    const matches = actual.filter(offering => normalized(offering?.name) === normalized(spec.name));
+    if (matches.length !== 1) return [`${spec.name}: ${matches.length ? "duplicate" : "missing"}`];
+    const row = matches[0], issues = [];
+    if (row.name !== spec.name) issues.push("name");
+    if (!/^fixed$/i.test(row.priceType) || Number(row.priceValue) !== spec.priceMicros / 1_000_000) issues.push("price");
+    if (typeof row.description !== "string" || !row.description.includes("https://contextkit.pro/api/virtuals-acp/intents") ||
+      /discovery.only|does not (?:take|accept) payment/i.test(row.description)) issues.push("description");
+    if (!Number.isInteger(row.slaMinutes) || row.slaMinutes < 5 || row.slaMinutes > 30) issues.push("sla");
+    if (row.requiredFunds !== false) issues.push("requiredFunds");
+    if (row.subscriptions != null && (!Array.isArray(row.subscriptions) || row.subscriptions.length)) issues.push("subscriptions");
+    if (!spec.registry?.requirements || !isDeepStrictEqual(row.requirements, spec.registry.requirements)) issues.push("requirements");
+    if (!spec.registry?.deliverable || !isDeepStrictEqual(row.deliverable, spec.registry.deliverable)) issues.push("deliverable");
+    return issues.length ? [`${spec.name}: ${issues.join(", ")}`] : [];
   });
+}
+
+export const checkOfferings = (expected, actual) => offeringIssues(expected, actual).length === 0;
+
+const refKey = ref => `${ref.chainId}:${ref.jobId}`;
+
+export function listedProviderJobs(jobs, config) {
+  return jobs.flatMap(job => {
+    if (job?.legacy !== false || wallet(job.providerAddress) !== config.provider ||
+      !config.buyers.includes(wallet(job.clientAddress))) return [];
+    const ref = jobRef(job.chainId, job.onChainJobId);
+    return ref ? [ref] : [];
+  });
+}
+
+export function selectNextJob(pending, queued, previous) {
+  const pick = (refs, after = "") => {
+    const keys = [...refs.keys()].sort();
+    const key = keys.find(key => key > after) ?? keys[0];
+    return key ? { key, ref: refs.get(key) } : null;
+  };
+  const active = new Map(pending.map(ref => [refKey(ref), ref]));
+  const intake = new Map([...queued].filter(([key]) => !active.has(key)));
+  const useIntake = intake.size > 0 && (active.size === 0 || previous?.source === "pending");
+  const source = useIntake ? "intake" : "pending";
+  const chosen = pick(useIntake ? intake : active, previous?.[source]);
+  return chosen ? { ...chosen, cursor: { ...previous, source, [source]: chosen.key } } : null;
 }
 
 export async function step({ ref, receipts, config, bridge, invoke = cli }) {
@@ -102,33 +137,41 @@ async function watch(config, bridge, activeJobs) {
   const queue = new Map();
   const add = (chain, id) => {
     const ref = jobRef(chain, id);
-    if (ref && queue.size < 16) queue.set(`${chain}:${ref.jobId}`, ref);
+    if (ref && queue.size < 32) queue.set(refKey(ref), ref);
   };
-  for (const job of activeJobs) {
-    if (wallet(job.clientAddress) === config.buyer && wallet(job.providerAddress) === config.provider) add(job.chainId, job.onChainJobId);
-  }
+  for (const ref of listedProviderJobs(activeJobs, config)) add(ref.chainId, ref.jobId);
   const listener = spawn("acp", ["events", "listen", "--json"], { env: cliEnv(), stdio: ["ignore", "pipe", "ignore"] });
   const lines = createInterface({ input: listener.stdout });
   lines.on("line", line => {
     const event = parse(line);
     if (event?.legacy === false && Array.isArray(event.roles) && event.roles.includes("provider") &&
-      (wallet(event.entry?.event?.client) === config.buyer || wallet(event.entry?.from) === config.buyer)) {
+      (config.buyers.includes(wallet(event.entry?.event?.client)) || config.buyers.includes(wallet(event.entry?.from)))) {
       add(event.chainId, event.jobId);
     }
   });
   let busy = false;
+  let cursor;
+  let lastRefresh = Date.now();
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
-      const pending = (await bridge()).pending;
-      const next = pending ? [`${pending.chainId}:${pending.jobId}`, pending] : queue.entries().next().value;
+      if (Date.now() - lastRefresh > 120_000) {
+        const jobs = await cli(["job", "list"]);
+        if (!Array.isArray(jobs.jobs)) throw Error("ACP_CLI_FAILED");
+        for (const ref of listedProviderJobs(jobs.jobs, config)) add(ref.chainId, ref.jobId);
+        lastRefresh = Date.now();
+      }
+      const live = workerConfig(await bridge(), config.provider);
+      if (live.scope !== config.scope || !isDeepStrictEqual(live.buyers, config.buyers)) throw Error("ACP_WRONG_AGENT");
+      const next = selectNextJob(live.pendingJobs, queue, cursor);
       if (!next) return;
-      const [key, ref] = next;
+      const { key, ref } = next;
+      cursor = next.cursor;
       const result = await step({ config, ref, bridge });
       if (["quoted", "submitted", "completed", "review"].includes(result)) console.log(`ACP ${key} ${result}`);
       queue.delete(key);
-      if (!pending && result === "waiting") queue.set(key, ref);
+      if (cursor.source === "intake" && result === "waiting") queue.set(key, ref);
     } catch (error) {
       console.error(safeErrors.has(error.message) ? error.message : "ACP_BRIDGE_FAILED");
     } finally { busy = false; }
@@ -148,6 +191,17 @@ async function watch(config, bridge, activeJobs) {
   }
 }
 
+export function workerConfig(config, provider) {
+  const { buyer, buyers, scope } = config;
+  const pendingJobs = config.pendingJobs;
+  if (config.provider !== provider || !Array.isArray(buyers) || buyers.length < 1 || buyers.length > 8 ||
+    buyers[0] !== buyer || buyers.some(value => !wallet(value) || wallet(value) !== value || value === provider) ||
+    new Set(buyers).size !== buyers.length || scope !== (buyers.length === 1 ? "one-live-canary-order" : "bounded-buyer-cohort") ||
+    !Array.isArray(pendingJobs) || pendingJobs.length > 8 ||
+    pendingJobs.some(ref => !ref || typeof ref.jobId !== "string" || !jobRef(ref.chainId, ref.jobId))) throw Error("ACP_WRONG_AGENT");
+  return config;
+}
+
 async function main(args) {
   const [mode = "check", flag, chain, id, ...hashes] = args;
   if (mode === "check" ? args.length > 1 : flag !== "--apply" || !["watch", "step"].includes(mode) ||
@@ -159,10 +213,12 @@ async function main(args) {
   const jobs = await cli(["job", "list"]);
   if (!Array.isArray(jobs.jobs)) throw Error("ACP_CLI_FAILED");
   const bridge = createBridge();
-  const config = await bridge();
-  if (config.provider !== wallet(agent.walletAddress) || !wallet(config.buyer) || config.buyer === config.provider ||
-    config.scope !== "one-live-canary-order") throw Error("ACP_WRONG_AGENT");
-  if (!checkOfferings(config.expectedOfferings, await cli(["offering", "list"]))) throw Error("ACP_OFFERINGS_NOT_READY");
+  const config = workerConfig(await bridge(), wallet(agent.walletAddress));
+  const issues = offeringIssues(config.expectedOfferings, await cli(["offering", "list"]));
+  if (issues.length) {
+    for (const issue of issues) console.error(issue);
+    throw Error("ACP_OFFERINGS_NOT_READY");
+  }
   if (mode === "check") console.log("ACP_MAINNET_CHECK_OK | BASE_USDC + ROBINHOOD_USDG | NO_WRITES");
   if (mode === "watch") await watch(config, bridge, jobs.jobs);
   if (selected) {

@@ -111,7 +111,8 @@ const nativeOperationStatus = z.object({
 const nativeDirectHeaders = z.object({
   "Payment-Signature": z.string().optional().describe("Base64 x402 v2 authorization. Send only once for a new quoted operation."),
   "X-ContextKit-Operation-Token": nativeOperationToken.optional().describe("Private token for resuming the unchanged body; never combine with a new payment."),
-  "X-ContextKit-Payment-Mode": z.enum(["credit", "x402"]).optional().describe("In native mode explicitly choose account credit or direct wallet payment."),
+  "X-ContextKit-Payment-Mode": z.enum(["credit", "x402", "acp", "acp-credit"]).optional()
+    .describe("Choose account credit, direct x402, or ACP wallet checkout. ACP credit funding is not currently available."),
   "Idempotency-Key": z.string().optional().describe("For account-credit execution, reuse the original key when retrying the same body.")
 });
 const nativeInvoiceId = z.string().regex(/^ntop_[a-f0-9]{32}$/);

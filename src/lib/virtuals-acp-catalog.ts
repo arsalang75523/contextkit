@@ -35,15 +35,30 @@ const schemas = {
 export type AcpOperation = keyof typeof schemas;
 export type AcpGroup = "core" | "search" | "compile" | "write" | "buy";
 export const acpOfferingNames = {
-  core: "contextkit-core",
-  search: "contextkitsearch",
-  compile: "contextkit-compile",
-  write: "contextkit-write",
-  buy: "contextkit-buy"
+  core: "contextkit_core",
+  search: "contextkit_search",
+  compile: "contextkit_compile",
+  write: "contextkit_write",
+  buy: "contextkit_buy"
 } as const satisfies Record<AcpGroup, string>;
 
-export const acpIntentId = z.string().regex(/^aci_[a-f0-9]{48}$/);
+const intentPattern = "^aci_[a-f0-9]{48}$";
+export const acpIntentId = z.string().regex(new RegExp(intentPattern));
 export const acpRequirementSchema = z.object({ intentId: acpIntentId }).strict();
+const registryRequirements = {
+  type: "object",
+  properties: { intentId: { type: "string", pattern: intentPattern } },
+  required: ["intentId"],
+  additionalProperties: false
+};
+
+const summaries = {
+  core: "Summarize, compress, or hand off agent context, or extract a profile or memory.",
+  search: "Search or inspect verified public ContextKit skills.",
+  compile: "Compile a completed workflow into a private skill draft.",
+  write: "Save or push a skill, or publish it with explicit approval.",
+  buy: "Buy or clone a published skill into your ContextKit library."
+} satisfies Record<AcpGroup, string>;
 
 export function acpOperationSpec(name: string) {
   if (!Object.hasOwn(schemas, name)) return null;
@@ -66,8 +81,30 @@ export function acpExpectedOfferings() {
     if (!first || operations.some(spec => spec.priceMicros !== first.priceMicros || spec.accountRequired !== first.accountRequired)) {
       throw new Error("acp_fixed_offering_mismatch");
     }
+    const operationNames = operations.map(spec => spec.operation);
     return { group, name: acpOfferingNames[group], priceMicros: first.priceMicros,
-      accountRequired: first.accountRequired, operations: operations.map(spec => spec.operation) };
+      accountRequired: first.accountRequired, operations: operationNames,
+      registry: {
+        description: summaries[group] + " Prepare an intent at https://contextkit.pro/api/virtuals-acp/intents before ordering. " +
+          "Send only the intentId in ACP; pay once through ACP and retrieve the private result after settlement." +
+          (first.accountRequired ? " A ContextKit account and API key are required on ContextKit, not in ACP." : ""),
+        priceType: "fixed",
+        priceValue: first.priceMicros / 1_000_000,
+        slaMinutes: 10,
+        requiredFunds: false,
+        requirements: registryRequirements,
+        deliverable: {
+          type: "object",
+          properties: {
+            type: { const: "contextkit-acp-result" },
+            intentId: { type: "string", pattern: intentPattern },
+            operation: { enum: operationNames },
+            note: { type: "string" }
+          },
+          required: ["type", "intentId", "operation", "note"],
+          additionalProperties: false
+        }
+      } };
   });
 }
 

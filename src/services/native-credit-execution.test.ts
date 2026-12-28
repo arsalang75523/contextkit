@@ -81,6 +81,19 @@ test("ACP API cutover only creates new ACP intents, replays old orders, and comm
     assert.equal(reply.acp.priceMicros, 50_000);
     assert.deepEqual(Object.keys(reply.acp.requirement), ["intentId"]);
   }
+  const optIn = { ...env, CONTEXTKIT_ACP_REQUIRED: "false" };
+  const optInHeaders = { ...headers, "X-ContextKit-Payment-Mode": "acp" };
+  for (const path of ["/api/skills/search", "/api/x402/skills/search"]) {
+    const res = await post(path, { query: "opt-in" }, optIn, optInHeaders);
+    assert.equal(res.status, 402, await res.clone().text());
+    assert.equal(res.headers.get("X-ContextKit-Credit-Charged"), "0");
+    assert.equal((await res.json() as { acp: { offering: string } }).acp.offering, "contextkit_search");
+    assert.equal((await post(path, { query: "opt-in" }, optIn, { ...optInHeaders, "X-ContextKit-Operation-Token": "old" })).status, 409);
+    const sponsored = await post(path, { query: "opt-in" }, optIn, { ...headers, "X-ContextKit-Payment-Mode": "acp-credit" });
+    assert.equal(sponsored.status, 503);
+    assert.equal(sponsored.headers.get("X-ContextKit-Credit-Charged"), "0");
+  }
+  assert.equal((await post("/api/skills/search", { query: "fixture" }, optIn, { ...optInHeaders, "Idempotency-Key": originalId })).status, 200);
   assert.equal((await post("/api/skills/search", { query: "fixture" }, { ...env, CONTEXTKIT_ACP_MAINNET_ENABLED: "false" })).status, 503);
   assert.equal(await credits.balance(owner), balance);
   assert.equal((await app.request("/api/virtuals-acp/worker", {}, env)).status, 404);

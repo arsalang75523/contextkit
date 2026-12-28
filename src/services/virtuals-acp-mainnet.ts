@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { keccak256, stringToHex } from "viem";
 import { nativeX402Chains } from "@/lib/native-x402-chains";
-import { acpIntentId, acpOperationSpec, parseAcpInput, type AcpOperation } from "@/lib/virtuals-acp-catalog";
+import { acpIntentId, acpOfferingNames, acpOperationSpec, parseAcpInput, type AcpOperation } from "@/lib/virtuals-acp-catalog";
 import { acpJobId, acpMainnetNetwork, acpWallet, observeAcpMainnetHistory } from "@/lib/virtuals-acp-history";
 import { findAcpMainnetReceipts, readAcpMainnetJob, verifyAcpMainnetEscrow, type AcpMainnetReceiptHints } from "@/lib/virtuals-acp-escrow";
 import { AppKV, type LockedKV } from "@/storage/app-kv";
@@ -35,8 +35,9 @@ export type AcpMainnetSettlement = Extract<Awaited<ReturnType<typeof verifyAcpMa
 type AdvanceResult = { status: "ignored" | "waiting" | "review" | "completed" } |
   { status: "quote"; priceMicros: number; currency: "USDC" | "USDG" } | { status: "submit"; deliverable: string };
 type WorkResult = { kind: "prepared" | "result"; data: unknown };
+type ActiveOrder = { ref: AcpJobRef; client: string; ownerId?: string; expiresAt: number };
 type Options = {
-  provider: string; buyer: string; store: AppKV;
+  provider: string; buyer: string; additionalBuyers?: readonly string[]; store: AppKV;
   keys: Pick<ApiKeyService, "authenticate" | "isLiveWriteKey">;
   preflight(input: AcpMainnetExecution): Promise<void>;
   stage(input: AcpMainnetExecution): Promise<WorkResult>;
@@ -49,18 +50,23 @@ type Options = {
 
 export class VirtualsAcpMainnet {
   private readonly activeKey: string;
+  readonly buyers: readonly string[];
 
   constructor(private readonly opts: Options) {
-    if (acpWallet(opts.provider) !== opts.provider || acpWallet(opts.buyer) !== opts.buyer || opts.buyer === opts.provider) {
+    const buyers = [opts.buyer, ...(opts.additionalBuyers ?? [])];
+    if (acpWallet(opts.provider) !== opts.provider || buyers.length > 8 || new Set(buyers).size !== buyers.length ||
+      buyers.some(buyer => acpWallet(buyer) !== buyer || buyer === opts.provider)) {
       throw new Error("acp_wallet_configuration");
     }
+    this.buyers = Object.freeze(buyers);
     this.activeKey = "virtuals-acp-mainnet:active:" + opts.provider;
   }
 
   async prepare(input: { chainId: number; operation: string; clientWallet: string; body: unknown }, apiKey?: string) {
     const network = acpMainnetNetwork(input.chainId);
     const operation = acpOperationSpec(input.operation);
-    if (!network || !operation || acpWallet(input.clientWallet) !== this.opts.buyer) throw new Error("invalid_acp_intent");
+    const client = acpWallet(input.clientWallet);
+    if (!network || !operation || !client || !this.buyers.includes(client)) throw new Error("invalid_acp_intent");
     const owner = apiKey ? await this.owner(apiKey) : undefined;
     if (operation.accountRequired ? !owner : !!apiKey) throw new Error("invalid_acp_credentials");
     const body = parseAcpInput(operation.operation, input.body);
@@ -69,20 +75,25 @@ export class VirtualsAcpMainnet {
     const secret = owner ? undefined : randomBytes(32).toString("hex");
     const now = this.now();
     const intent: Intent = { id, chainId: input.chainId, operation: operation.operation, body, owner,
-      client: this.opts.buyer, provider: this.opts.provider, state: "prepared",
+      client, provider: this.opts.provider, state: "prepared",
       ...(secret && { secretHash: digest(secret) }), acceptUntil: now + acceptMs, expiresAt: now + retainMs };
     await this.opts.preflight(intent);
     await this.save(this.opts.store, intent, { state: "prepared" });
-    return { requirement: { intentId: id }, resultSecret: secret, priceMicros: operation.priceMicros,
+    return { requirement: { intentId: id }, resultSecret: secret, priceMicros: operation.priceMicros, offering: acpOfferingNames[operation.group],
       chainId: intent.chainId, asset: nativeX402Chains[network].symbol, provider: intent.provider, acceptUntil: new Date(intent.acceptUntil).toISOString() };
   }
 
-  async pending() { return await this.opts.store.get<AcpJobRef>(this.activeKey); }
+  async pendingJobs() {
+    const active = await this.activeOrders(this.opts.store);
+    return Array.isArray(active) ? active.map(entry => entry.ref) : active ? [active] : [];
+  }
+
+  async pending() { return (await this.pendingJobs())[0] ?? null; }
 
   async result(id: string, credential?: string) {
     if (!acpIntentId.safeParse(id).success || !credential) return null;
     const intent = await this.opts.store.get<Intent>(intentKey(id));
-    if (!intent || intent.provider !== this.opts.provider || intent.client !== this.opts.buyer) return null;
+    if (!intent || intent.provider !== this.opts.provider) return null;
     if (intent.owner) {
       if ((await this.owner(credential))?.id !== intent.owner.id) return null;
     } else if (!intent.secretHash || !/^[a-f0-9]{64}$/.test(credential) ||
@@ -96,13 +107,14 @@ export class VirtualsAcpMainnet {
     const network = acpMainnetNetwork(ref.chainId);
     if (!network || acpJobId(ref.jobId) !== ref.jobId) return { status: "ignored" };
     const observed = observeAcpMainnetHistory(history, { ...ref, provider: this.opts.provider });
-    if (observed.status !== "observed" || observed.client !== this.opts.buyer) return { status: "ignored" };
+    if (observed.status !== "observed") return { status: "ignored" };
     const key = intentKey(observed.intentId);
     const intent = await this.opts.store.get<Intent>(key);
     const spec = intent && acpOperationSpec(intent.operation);
     if (!intent || !spec || intent.chainId !== ref.chainId || intent.client !== observed.client ||
       intent.provider !== observed.provider || intent.expiresAt <= this.now() ||
-      (intent.ref && !sameRef(intent.ref, ref)) || intent.state === "closed") return { status: "ignored" };
+      (intent.ref ? !sameRef(intent.ref, ref) : !this.buyers.includes(intent.client)) ||
+      intent.state === "closed") return { status: "ignored" };
     if (intent.state === "completed") return { status: "completed" };
     const terms = { ...ref, client: intent.client, provider: intent.provider, operation: intent.operation };
     try {
@@ -119,9 +131,16 @@ export class VirtualsAcpMainnet {
           chainJob.expiresAt * 1000 > this.now() + maxJobMs || !await this.permitted(intent)) return { status: "waiting" };
         await this.opts.preflight(intent);
         return lock(async (store, current) => {
-          if (current.ref || current.state !== "prepared" || current.acceptUntil < this.now() ||
-            await store.get(this.activeKey) || await store.get(jobKey(ref))) return { status: "waiting" };
-          await store.set(this.activeKey, ref, new Date(current.expiresAt));
+          if (current.ref || current.state !== "prepared" || current.acceptUntil < this.now() || await store.get(jobKey(ref))) {
+            return { status: "waiting" };
+          }
+          const active = await this.activeOrders(store);
+          // Drain orders from the original canary format before admitting another.
+          if (active && !Array.isArray(active)) return { status: "waiting" };
+          const entries = active ?? [];
+          if (entries.length >= this.buyers.length || entries.some(entry =>
+            entry.client === current.client || (current.owner && entry.ownerId === current.owner.id))) return { status: "waiting" };
+          await this.saveActiveOrders(store, [...entries, { ref, client: current.client, ownerId: current.owner?.id, expiresAt: current.expiresAt }]);
           await store.set(jobKey(ref), current.id, new Date(current.expiresAt));
           await this.save(store, current, { state: "quoting", ref, startBlock: String(chainJob.blockNumber) });
           return { status: "quote", priceMicros: spec.priceMicros, currency: nativeX402Chains[network].symbol };
@@ -184,7 +203,21 @@ export class VirtualsAcpMainnet {
 
   private async close(store: LockedKV, intent: Intent, result?: string) {
     await this.save(store, intent, { state: result ? "completed" : "closed", body: {}, data: result });
-    if (intent.ref && sameRef(await store.get<AcpJobRef>(this.activeKey), intent.ref)) await store.delete(this.activeKey);
+    if (!intent.ref) return;
+    const active = await this.activeOrders(store);
+    if (Array.isArray(active)) {
+      await this.saveActiveOrders(store, active.filter(entry => !sameRef(entry.ref, intent.ref!)));
+    } else if (sameRef(active, intent.ref)) await store.delete(this.activeKey);
+  }
+
+  private async activeOrders(store: LockedKV) {
+    const active = await store.get<AcpJobRef | ActiveOrder[]>(this.activeKey);
+    return Array.isArray(active) ? active.filter(entry => entry.expiresAt > this.now()) : active;
+  }
+
+  private async saveActiveOrders(store: LockedKV, entries: ActiveOrder[]) {
+    if (!entries.length) return store.delete(this.activeKey);
+    return store.set(this.activeKey, entries, new Date(Math.max(...entries.map(entry => entry.expiresAt))));
   }
 
   private async permitted(intent: Intent) {

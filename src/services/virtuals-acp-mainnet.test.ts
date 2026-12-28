@@ -8,12 +8,12 @@ import { acpMainnetContract } from "@/lib/virtuals-acp-escrow";
 import { VirtualsAcpMainnet } from "./virtuals-acp-mainnet";
 
 const buyer = "0x" + "ab".repeat(20), provider = "0x" + "cd".repeat(20);
+const secondBuyer = "0x" + "21".repeat(20), outsider = "0x" + "34".repeat(20);
 const now = 1_800_000_000_000;
 const receipts = { fundingTxHash: toHex(1, { size: 32 }), submitTxHash: toHex(2, { size: 32 }), completeTxHash: toHex(3, { size: 32 }) };
 const skillId = "exp_" + "a".repeat(24);
 
-async function fixture(network: keyof typeof nativeX402Chains) {
-  const data = new Map<string, string>();
+async function fixture(network: keyof typeof nativeX402Chains, data = new Map<string, string>(), additionalBuyers: string[] = []) {
   const kv = {
     get: async (key: string) => JSON.parse(data.get(key) ?? "null"),
     put: async (key: string, value: string) => { data.set(key, value); },
@@ -24,7 +24,7 @@ async function fixture(network: keyof typeof nativeX402Chains) {
   const keys = new ApiKeyService({ CONTEXTKIT_KV: kv });
   const key = (await keys.create({ name: "ACP fixture", environment: "live", scopes: ["context:write"] }, "acct_test")).key;
   const phase = { status: "open" as "open" | "funded" | "completed" | "expired", gross: 0, verify: true, staged: 0, fulfilled: 0 };
-  const orders = new VirtualsAcpMainnet({ provider, buyer, store: new AppKV(kv), keys, now: () => now,
+  const orders = new VirtualsAcpMainnet({ provider, buyer, additionalBuyers, store: new AppKV(kv), keys, now: () => now,
     async readJob() { return { status: phase.status, blockNumber: 50n, amountMicros: BigInt(phase.gross), expiresAt: now / 1000 + 600 }; },
     async findReceipts() { return receipts; },
     async verifyEscrow() {
@@ -57,6 +57,7 @@ for (const network of ["base", "robinhood"] as const) test(`new orders bind once
     const id = order.requirement.intentId, credential = requireKey ? key : order.resultSecret;
     assert.equal(order.priceMicros, price);
     assert.equal(order.asset, symbol);
+    assert.match(order.offering, /^contextkit_[a-z]+$/);
     assert.equal(JSON.stringify([...data.values()]).includes(key), false);
     assert.equal((await orders.advance(ref, history(id, "0x" + "12".repeat(20)))).status, "ignored");
     const quote = await Promise.all([orders.advance(ref, history(id)), orders.advance(ref, history(id))]);
@@ -83,4 +84,42 @@ for (const network of ["base", "robinhood"] as const) test(`new orders bind once
     assert.deepEqual(await orders.result(id, credential), { status: "completed", operation, paidVia: "virtuals-acp", creditsDebited: 0, data: "not shared with Virtuals" });
     assert.equal(await orders.pending(), null);
   }
+});
+
+test("an authorized cohort can settle concurrently on Base and Robinhood, but cannot quote two jobs for one wallet", async () => {
+  const base = await fixture("base", undefined, [secondBuyer]);
+  const robinhood = await fixture("robinhood", base.data, [secondBuyer]);
+  const input = { operation: "skill-search", body: { query: "fixture" } };
+  const prepare = (f: typeof base, clientWallet: string) =>
+    f.orders.prepare({ ...input, chainId: f.ref.chainId, clientWallet });
+  await assert.rejects(prepare(base, outsider), /invalid_acp_intent/);
+  const one = await prepare(base, buyer), duplicate = await prepare(robinhood, buyer), two = await prepare(robinhood, secondBuyer);
+  assert.equal((await base.orders.advance(base.ref, base.history(one.requirement.intentId))).status, "quote");
+  assert.equal((await robinhood.orders.advance(robinhood.ref, robinhood.history(duplicate.requirement.intentId))).status, "waiting");
+  assert.equal((await robinhood.orders.advance(robinhood.ref, robinhood.history(two.requirement.intentId, buyer))).status, "ignored");
+  assert.equal((await robinhood.orders.advance(robinhood.ref, robinhood.history(two.requirement.intentId, secondBuyer))).status, "quote");
+  assert.deepEqual(await base.orders.pendingJobs(), [base.ref, robinhood.ref]);
+  for (const [f, order, client] of [[base, one, buyer], [robinhood, two, secondBuyer]] as const) {
+    f.phase.gross = 50000;
+    f.phase.status = "funded";
+    const advance = () => f.orders.advance(f.ref, f.history(order.requirement.intentId, client));
+    assert.equal((await advance()).status, "submit");
+    f.phase.status = "completed";
+    assert.equal((await advance()).status, "completed");
+    assert.equal((await f.orders.result(order.requirement.intentId, order.resultSecret) as { creditsDebited: number }).creditsDebited, 0);
+    assert.equal((await f.orders.pendingJobs()).length, f === base ? 1 : 0);
+  }
+});
+
+test("a second wallet cannot quote concurrently for the same ContextKit account", async () => {
+  const base = await fixture("base", undefined, [secondBuyer]);
+  const robinhood = await fixture("robinhood", base.data, [secondBuyer]);
+  const prepareBuy = (f: typeof base, clientWallet: string) =>
+    f.orders.prepare({ operation: "skill-buy", body: { skillId }, chainId: f.ref.chainId, clientWallet }, f.key);
+  const one = await prepareBuy(base, buyer), two = await prepareBuy(robinhood, secondBuyer);
+  assert.equal((await base.orders.advance(base.ref, base.history(one.requirement.intentId))).status, "quote");
+  assert.equal((await robinhood.orders.advance(robinhood.ref, robinhood.history(two.requirement.intentId, secondBuyer))).status, "waiting");
+  base.phase.status = "expired";
+  assert.equal((await base.orders.advance(base.ref, base.history(one.requirement.intentId))).status, "ignored");
+  assert.equal((await robinhood.orders.advance(robinhood.ref, robinhood.history(two.requirement.intentId, secondBuyer))).status, "quote");
 });

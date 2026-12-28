@@ -22,6 +22,8 @@ const result = z.object({ intentId: z.string().max(52) }).strict();
 const bearer = (header: string | undefined) => /^Bearer ([a-zA-Z0-9_-]{1,160})$/i.exec(header ?? "")?.[1];
 export const acpRequired = (env: AppBindings["Bindings"] = {}) =>
   (env.CONTEXTKIT_ACP_REQUIRED ?? process.env.CONTEXTKIT_ACP_REQUIRED) === "true";
+export const acpRequested = (c: Context<AppBindings>) =>
+  ["acp", "acp-credit"].includes(c.req.header("X-ContextKit-Payment-Mode") ?? "");
 
 const apiOperations: Readonly<Record<string, AcpOperation>> = {
   summarize: "summarize", "compress-context": "compress-context", handoff: "handoff",
@@ -35,8 +37,12 @@ export async function acpApiCheckout(c: Context<AppBindings>) {
   c.header("Cache-Control", "private, no-store");
   c.header("X-ContextKit-Credit-Charged", "0");
   if (c.req.header("X-ContextKit-Payment-Mode") === "acp-credit") return creditFundingUnavailable(c);
+  if (c.req.header("X-ContextKit-Operation-Token") || c.req.header("Payment-Signature")) {
+    return c.json({ error: { code: "conflicting_payment_methods",
+      message: "Do not open another payment. Check or resume the original x402 order first." } }, 409);
+  }
   const config = service(c.env ?? {});
-  if (!config) return c.json({ error: { code: "acp_unavailable", message: "New orders require ACP; no charge was made." } }, 503);
+  if (!config) return c.json({ error: { code: "acp_unavailable", message: "ACP checkout is unavailable. No charge was made." } }, 503);
   const path = c.req.path.replace(/^\/api\/(?:x402\/)?/, "");
   const operation = Object.hasOwn(apiOperations, path) ? apiOperations[path] : undefined;
   const spec = operation && acpOperationSpec(operation);
@@ -50,14 +56,9 @@ export async function acpApiCheckout(c: Context<AppBindings>) {
     message: "Supply the buyer wallet and chain headers to prepare this request, then open an ACP job. No payment has been made." }, acp: checkout }, 402);
   if (chain !== "8453" && chain !== "4663" || !acpWallet(wallet)) return c.json({ error: { code: "invalid_acp_buyer_or_chain" } }, 422);
   try {
-    const raw = await c.req.json<Record<string, unknown>>();
-    let body = raw;
-    if (raw.contextId && (spec.group === "core" || spec.group === "compile" || operation === "experience-save")) {
-      if (typeof raw.contextId !== "string" || !/^ctx_[a-f0-9]{24}$/.test(raw.contextId)) throw new Error("invalid_acp_intent");
-      const stored = await new AppKV().get<{ messages: unknown[] }>("context:" + raw.contextId);
-      if (!stored) throw new Error("invalid_acp_intent");
-      const { contextId: _contextId, ...rest } = raw;
-      body = { ...rest, messages: raw.messages ?? stored.messages };
+    let body = await c.req.json<Record<string, unknown>>();
+    if (body.contextId && (spec.group === "core" || spec.group === "compile" || operation === "experience-save")) {
+      return c.json({ error: { code: "acp_messages_required", message: "Provide the messages directly for ACP. No payment was made." } }, 422);
     }
     if (operation === "skill-inspect" || operation === "skill-buy" || operation === "skill-clone" || operation === "skill-publish") {
       const skillId = body.skillId ?? body.experienceId ?? body.listingId;
@@ -76,11 +77,15 @@ function service(env: AppBindings["Bindings"]) {
   const enabled = env.CONTEXTKIT_ACP_MAINNET_ENABLED ?? process.env.CONTEXTKIT_ACP_MAINNET_ENABLED;
   const provider = acpWallet(env.CONTEXTKIT_ACP_MAINNET_PROVIDER ?? process.env.CONTEXTKIT_ACP_MAINNET_PROVIDER);
   const buyer = acpWallet(env.CONTEXTKIT_ACP_MAINNET_BUYER ?? process.env.CONTEXTKIT_ACP_MAINNET_BUYER);
+  const rawBuyers = (env.CONTEXTKIT_ACP_MAINNET_ADDITIONAL_BUYERS ?? process.env.CONTEXTKIT_ACP_MAINNET_ADDITIONAL_BUYERS ?? "").trim();
+  const additionalBuyers = rawBuyers ? rawBuyers.split(",").map(value => acpWallet(value.trim())) : [];
   const token = env.CONTEXTKIT_ACP_WORKER_TOKEN ?? process.env.CONTEXTKIT_ACP_WORKER_TOKEN;
   if (enabled !== "true" || !provider || !buyer || provider === buyer || !token || !/^[a-f0-9]{64}$/.test(token) ||
-    env.CONTEXTKIT_KV || !hasDatabaseUrl()) return null;
+    additionalBuyers.length > 7 || additionalBuyers.some(value => !value || value === provider || value === buyer) ||
+    new Set(additionalBuyers).size !== additionalBuyers.length || env.CONTEXTKIT_KV || !hasDatabaseUrl()) return null;
+  const buyers = additionalBuyers.filter((value): value is string => value !== null);
   return { provider, buyer, token, orders: new VirtualsAcpMainnet({
-    provider, buyer, store: new AppKV(), keys: new ApiKeyService(env), ...acpMainnetExecutor(env)
+    provider, buyer, additionalBuyers: buyers, store: new AppKV(), keys: new ApiKeyService(env), ...acpMainnetExecutor(env)
   }) };
 }
 
@@ -129,8 +134,10 @@ virtualsAcpRoutes.post("/virtuals-acp/results", async c => {
 virtualsAcpRoutes.get("/virtuals-acp/worker", async c => {
   const config = service(c.env ?? {});
   if (!config || !authenticWorker(bearer(c.req.header("authorization")), config.token)) return c.notFound();
-  return c.json({ provider: config.provider, buyer: config.buyer, expectedOfferings: acpExpectedOfferings(),
-    pending: await config.orders.pending(), scope: "one-live-canary-order" });
+  const pendingJobs = await config.orders.pendingJobs();
+  return c.json({ provider: config.provider, buyer: config.buyer, buyers: config.orders.buyers, expectedOfferings: acpExpectedOfferings(),
+    pending: pendingJobs[0] ?? null, pendingJobs,
+    scope: config.orders.buyers.length === 1 ? "one-live-canary-order" : "bounded-buyer-cohort" });
 });
 
 virtualsAcpRoutes.post("/virtuals-acp/worker/advance", async c => {

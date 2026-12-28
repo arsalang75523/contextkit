@@ -12,6 +12,7 @@
     "acp:observe": "tsx scripts/check-virtuals-acp.ts",
     "acp:testnet": "NODE_ENV=test tsx scripts/run-virtuals-acp-testnet.ts",
     "acp:mainnet:check": "tsx scripts/check-virtuals-acp-mainnet.ts",
+    "acp:mainnet:offerings": "node --import tsx scripts/virtuals-acp-offerings.ts",
     "acp:mainnet:worker": "node scripts/virtuals-acp-worker.mjs",
     "acp:mainnet:test": "node --import tsx --test src/services/virtuals-acp-mainnet.test.ts src/lib/virtuals-acp-escrow.test.ts scripts/virtuals-acp-worker.test.mjs",
     "acp:credit:test": "NODE_ENV=test node --import tsx --test src/services/virtuals-acp-credit-preview.test.ts",

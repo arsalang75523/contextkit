@@ -33,7 +33,7 @@ import { createId } from "@/utils/id";
 import { endpointPricing } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payment-provider";
 import { finalizeNativeResult, nativeCreditPaymentRequired, replayLegacyCreditOrder } from "@/middleware/native-credit";
-import { acpApiCheckout, acpRequired } from "@/routes/virtuals-acp";
+import { acpApiCheckout, acpRequested, acpRequired } from "@/routes/virtuals-acp";
 import { NativeCreditExecutionError } from "@/services/native-credit-execution";
 import { nativeDirectEnabled, nativeDirectPaymentRequired, nativeDirectRequested } from "@/middleware/native-x402-operation";
 import { log } from "@/lib/logger";
@@ -896,8 +896,8 @@ function apiCreditOrX402PaymentRequired(endpoint: keyof typeof endpointPricing) 
     if (marketplace && (!key?.ownerId || key.environment !== "live")) {
       return c.json({ error: { code: "account_required", message: "Use a live ContextKit API key owned by your Marketplace account.", requestId: c.get("requestId") } }, 403);
     }
-    if (acpRequired(c.env)) {
-      if (c.req.header("X-ContextKit-Operation-Token")) return nativeDirectPaymentRequired(endpoint)(c, next);
+    if (acpRequested(c) || acpRequired(c.env)) {
+      if (!acpRequested(c) && c.req.header("X-ContextKit-Operation-Token")) return nativeDirectPaymentRequired(endpoint)(c, next);
       return await replayLegacyCreditOrder(c) ?? acpApiCheckout(c);
     }
     if (paymentProvider(c.env ?? {}) !== "native") {
