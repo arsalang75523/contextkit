@@ -13,6 +13,7 @@ import { nativeX402Chains, type NativeX402Chain } from "@/lib/native-x402";
 import { nativePayoutConfig, nativePayoutNetworks } from "@/lib/native-payout-config";
 import { nativePayoutCheckpoint, verifyNativePayoutReceipt } from "@/lib/native-x402-receipt";
 import { hasDatabaseUrl } from "@/db/client";
+import { confirmedAcpSale } from "@/services/virtuals-acp-purchase";
 
 export type SellerPayoutRecord = {
   id: string;
@@ -137,10 +138,12 @@ export class SellerPayoutService {
     const native = this.nativePayouts();
     const confirmedUsd = sales.filter(s => s.sellerId === ownerId && s.bankrPayer && /^0x[0-9a-f]{64}$/i.test(s.settledTxHash ?? ""))
       .reduce((n, s) => n + sellerEarnings(s), 0);
-    const nativeRevenueUsd = sales.filter(s => s.sellerId === ownerId && !s.bankrPayer && /^cred_[a-f0-9]{24}$/.test(s.nativeCreditDebitId ?? ""))
+    const nativeRevenueUsd = sales.filter(s => s.sellerId === ownerId && !s.bankrPayer && !s.acpPaymentRef && /^cred_[a-f0-9]{24}$/.test(s.nativeCreditDebitId ?? ""))
       .reduce((n, s) => n + sellerEarnings(s), 0);
+    const acpRevenue = await Promise.all(sales.filter(s => s.sellerId === ownerId && s.acpPaymentRef)
+      .map(async sale => await confirmedAcpSale(store, sale) ? sellerEarnings(sale) : 0));
     const strictLedger = native || paymentProvider(this.env) === "native" || process.env.CONTEXTKIT_AUTO_PAYOUTS_ENABLED === "true";
-    const eligibleUsd = strictLedger ? confirmedUsd + nativeRevenueUsd : grossRevenueUsd;
+    const eligibleUsd = strictLedger ? confirmedUsd + nativeRevenueUsd + acpRevenue.reduce((n, usd) => n + usd, 0) : grossRevenueUsd;
     const availableUsd = money(Math.max(eligibleUsd - paidOutUsd - reservedUsd, 0));
     return {
       grossRevenueUsd,

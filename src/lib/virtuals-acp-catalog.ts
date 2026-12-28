@@ -2,7 +2,7 @@ import { z } from "zod";
 import { nativeServices } from "@/lib/native-x402-catalog";
 import { endpointPricing } from "@/lib/pricing";
 import {
-  experienceBuySchema, experienceConsiderSchema, experiencePublishSchema, experienceSearchSchema, messageSchema,
+  experienceBuySchema, experienceConsiderSchema, experiencePublishSchema, experienceSaveSchema, experienceSearchSchema, messageSchema,
   operationModeSchema, skillBundlePushSchema
 } from "@/types/api";
 
@@ -22,6 +22,7 @@ const schemas = {
   "skill-inspect": z.object({ skillId }).strict(),
   "skill-compile": experienceConsiderSchema,
   "skill-push": skillBundlePushSchema,
+  "experience-save": experienceSaveSchema,
   "skill-publish": z.object({
     skillId,
     userApproved: z.literal(true),
@@ -57,6 +58,19 @@ export function acpOperationSpec(name: string) {
   };
 }
 
+export function acpExpectedOfferings() {
+  const specs = Object.keys(schemas).map(operation => acpOperationSpec(operation)!);
+  return (Object.keys(acpOfferingNames) as AcpGroup[]).map(group => {
+    const operations = specs.filter(spec => spec.group === group);
+    const first = operations[0];
+    if (!first || operations.some(spec => spec.priceMicros !== first.priceMicros || spec.accountRequired !== first.accountRequired)) {
+      throw new Error("acp_fixed_offering_mismatch");
+    }
+    return { group, name: acpOfferingNames[group], priceMicros: first.priceMicros,
+      accountRequired: first.accountRequired, operations: operations.map(spec => spec.operation) };
+  });
+}
+
 export function parseAcpInput(operation: AcpOperation, input: unknown): Record<string, unknown> {
   const parsed = schemas[operation].safeParse(input);
   if (!parsed.success) throw new Error("invalid_acp_input");
@@ -72,5 +86,6 @@ export function parseAcpInput(operation: AcpOperation, input: unknown): Record<s
   if (operation === "skill-push" && (body.mode !== "skill-push" || body.publishToken)) {
     throw new Error("invalid_acp_input");
   }
+  if (operation === "experience-save" && body.contextId) throw new Error("invalid_acp_input");
   return body;
 }

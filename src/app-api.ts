@@ -12,6 +12,7 @@ import { authRoutes } from "@/routes/auth";
 import { agentCreditTopUpRoutes } from "@/routes/agent-credit-topups";
 import { nativeCreditTopUpRoutes } from "@/routes/native-credit-topups";
 import { nativeX402OperationRoutes } from "@/routes/native-x402-operations";
+import { virtualsAcpRoutes } from "@/routes/virtuals-acp";
 import { analyticsRoutes } from "@/routes/analytics";
 import { tokenRoutes } from "@/routes/tokens";
 import { publicRoutes } from "@/routes/public";
@@ -27,7 +28,7 @@ app.use("*", requestContext);
 app.use("*", secureHeaders());
 app.use("*", cors({
   origin: "*",
-  allowHeaders: ["Content-Type", "Authorization", "X-Payment", "X402-Payment", "Payment-Signature", "X-Agent-Id", "Idempotency-Key", "X-ContextKit-Operation-Token", "X-ContextKit-Payment-Mode"],
+  allowHeaders: ["Content-Type", "Authorization", "X-Payment", "X402-Payment", "Payment-Signature", "X-Agent-Id", "Idempotency-Key", "X-ContextKit-Operation-Token", "X-ContextKit-Payment-Mode", "X-ContextKit-ACP-Client-Wallet", "X-ContextKit-ACP-Chain-Id"],
   exposeHeaders: ["RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "Retry-After", "X-Request-Id", "Payment-Required", "Payment-Response", "X-ContextKit-Operation-Id", "X-ContextKit-Operation-Status", "X-ContextKit-Operation-Token", "X-ContextKit-Credit-Charged", "X-ContextKit-Billing-Id", "X-ContextKit-Paid-Via"]
 }));
 app.use("*", payloadLimit());
@@ -43,6 +44,7 @@ app.route("/", authRoutes);
 app.route("/", agentCreditTopUpRoutes);
 app.route("/", nativeCreditTopUpRoutes);
 app.route("/", nativeX402OperationRoutes);
+app.route("/", virtualsAcpRoutes);
 app.route("/", analyticsRoutes);
 app.route("/", tokenRoutes);
 app.route("/", contextRoutes);

@@ -1,7 +1,13 @@
 import { z } from "zod";
+import { nativeX402Chains, type NativeX402Chain } from "@/lib/native-x402-chains";
 import { acpRequirementSchema } from "@/lib/virtuals-acp-catalog";
 
 export const acpPreviewChainId = 84532;
+export function acpMainnetNetwork(chainId: number): NativeX402Chain | null {
+  if (chainId === nativeX402Chains.base.chainId) return "base";
+  if (chainId === nativeX402Chains.robinhood.chainId) return "robinhood";
+  return null;
+}
 export const acpWallet = (value: unknown) => typeof value === "string" && /^0x(?!0{40}$)[\da-f]{40}$/i.test(value) ? value.toLowerCase() : null;
 export const acpJobId = (value: unknown) => {
   const id = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
@@ -21,7 +27,7 @@ const entry = z.object({
 });
 const history = z.object({
   jobId: z.unknown(),
-  chainId: z.literal(acpPreviewChainId),
+  chainId: z.number(),
   protocol: z.literal("v2"),
   status,
   entries: z.array(entry).max(800)
@@ -29,10 +35,21 @@ const history = z.object({
 
 // Observation only: history status does not authorize execution or prove escrow or settlement.
 export function observeAcpTestnetHistory(input: unknown, expected: { jobId: string; provider: string }) {
+  return observeHistory(input, { ...expected, chainId: acpPreviewChainId });
+}
+
+export function observeAcpMainnetHistory(input: unknown, expected: { chainId: number; jobId: string; provider: string }) {
+  if (!acpMainnetNetwork(expected.chainId)) return { status: "history-unverified" } as const;
+  return observeHistory(input, expected);
+}
+
+function observeHistory(input: unknown, expected: { chainId: number; jobId: string; provider: string }) {
   const parsed = history.safeParse(input);
-  if (!parsed.success || acpJobId(parsed.data.jobId) !== expected.jobId) return { status: "history-unverified" } as const;
+  if (!parsed.success || parsed.data.chainId !== expected.chainId || acpJobId(parsed.data.jobId) !== expected.jobId) {
+    return { status: "history-unverified" } as const;
+  }
   const { entries, status: jobStatus } = parsed.data;
-  if (entries.some(item => (item.chainId !== undefined && item.chainId !== acpPreviewChainId)
+  if (entries.some(item => (item.chainId !== undefined && item.chainId !== expected.chainId)
     || (item.onChainJobId !== undefined && acpJobId(item.onChainJobId) !== expected.jobId))) {
     return { status: "history-unverified" } as const;
   }
@@ -49,7 +66,7 @@ export function observeAcpTestnetHistory(input: unknown, expected: { jobId: stri
   try {
     const parsedRequirement = acpRequirementSchema.safeParse(JSON.parse(content));
     if (parsedRequirement.success) {
-      return { status: "observed", chainId: acpPreviewChainId, jobStatus, client, provider,
+      return { status: "observed", chainId: expected.chainId, jobStatus, client, provider,
         intentId: parsedRequirement.data.intentId } as const;
     }
   } catch {

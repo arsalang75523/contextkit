@@ -44,6 +44,34 @@ To corroborate funding, append `OPERATION FUND_TX`. For settlement, additionally
 
 This operator-driven pilot uses disposable credits and records, and is not a production paid service. The real ACP testnet requires separate login and signer approval. No production registration, migration, or deployment is part of this procedure.
 
+## Mainnet checks (read-only)
+
+Run `npm run acp:mainnet:check` for Base (USDC) and Robinhood Chain (USDG), or append `-- base` or `-- robinhood` for one network. No account or keys are needed. The check reads each chain ID, ACP contract payment token, token decimals, and fee settings at a safe block. It lists the five expected offerings from the ContextKit catalog; it does not verify the agent's registry entries, signer, or live order intake. This does not replace the ContextKit credit top-up or seller payout flow.
+
+For an existing job, `npm run acp:mainnet:check -- NETWORK receipt JOB_ID OPERATION CLIENT PROVIDER FUND_TX` verifies exact funding in the canonical token. Append `SUBMIT_TX COMPLETE_TX EXPECTED_RESULT_HASH` to also verify delivery and release to the provider. Use the provider's own bound intent to identify the operation, participants and expected hash. Do not use a buyer-controlled description or paste a private key, capability, payload, or skill bundle. These checks support fixed-price, buyer-evaluated jobs without hooks or batched job actions only.
+
+The reference includes the chain, escrow contract, and job ID. Use it for deduplication in a future settlement ledger, never as an access credential. This command neither starts work nor changes credit balances or skill ownership. Funding alone must not grant a paid skill; Buy must verify the net transfer can cover the seller share.
+
+References: [Virtuals v2 SDK](https://github.com/Virtual-Protocol/acp-node-v2), [ACP provider workflow](https://os.virtuals.io/acp/cli/provider-workflow), [Robinhood Chain token contracts](https://docs.robinhood.com/chain/contracts/).
+
+## Mainnet order pilot and API cutover
+
+With flags unset, existing API billing stays unchanged. Enable `CONTEXTKIT_ACP_MAINNET_ENABLED=true` only with PostgreSQL, the existing bot's wallet in `CONTEXTKIT_ACP_MAINNET_PROVIDER`, a separate authorized buyer wallet in `CONTEXTKIT_ACP_MAINNET_BUYER`, and a dedicated random 32-byte hex `CONTEXTKIT_ACP_WORKER_TOKEN`. Store the worker token only in server and worker secrets, never in ACP messages. The pilot accepts one active job at a time and only from that buyer. Buy requires the provider wallet to match the configured seller payout treasury for the selected chain.
+
+On the authorized runtime for the existing seller, run `npm run acp:mainnet:worker -- check`. It checks the selected wallet, ACP CLI access, and five fixed-price offerings without submitting anything. A missing or restricted signer, unavailable bridge, or discovery-only registry entry is not readiness. Configure each listing to accept an `intentId` and explain that the private result is retrieved after settlement. Do not publish credential values. Start `npm run acp:mainnet:worker -- watch --apply` only after scoped seller authorization and approval to accept real orders.
+
+Both entry points use the same private intent. From Virtuals, first POST `{chainId, clientWallet, operation, body}` to `/api/virtuals-acp/intents`; open the job with only the returned `requirement`. From an existing paid ContextKit API route, `CONTEXTKIT_ACP_REQUIRED=true` returns an ACP checkout in HTTP 402. Send `X-ContextKit-ACP-Chain-Id` and `X-ContextKit-ACP-Client-Wallet` to prepare that same request. The caller funds and approves the ACP job through its own authorized wallet. The API does not sign or charge on the caller's behalf. Use buyer evaluation, no hooks or subscription, and an expiry within 30 minutes. Send the private result credential in the Authorization header to `POST /api/virtuals-acp/results` with the intent ID.
+
+Verify live settlement for all five offerings before changing production checkout. The ACP-only flag stops NEW credit and x402 orders; existing idempotent credit receipts, valid x402 resume tokens, balances, and Library entitlements are preserved. The pilot's buyer restriction still applies while this flag is set, so do not flip it for the public deployment during canary testing. Playground and other free previews are not paid orders. ACP does not run a second separately billed Skill Review.
+
+## Credit-funded ACP rehearsal
+
+The direct `virtuals-wallet` route never debits ContextKit credit. The distinct `contextkit-credit` route is not live: if explicitly selected, it returns `acp_credit_funding_unavailable` rather than falling back to another payment rail. On legacy API routes using the ACP cutover, select it with `X-ContextKit-Payment-Mode: acp-credit`.
+
+`npm run acp:credit:test` with `ACP_CREDIT_FIXTURE_DATABASE_URL` runs an accounting rehearsal only, in a disposable loopback database named `contextkit_acp_test_<8-to-24-character-suffix>` with the matching role and password. It holds spendable credit, records a single debit after simulated confirmed delivery, releases unsent or fully returned holds, and leaves uncertain payments reserved. It verifies order ID, chain, sender, recipient and amount. It has no production route, transactions or signer.
+
+Real delegated funding needs separate authorization under the [ACP Developer Agreement](https://app.virtuals.io/acp_developer_agreement.pdf#page=2), a dedicated ContextKit buyer wallet separate from the provider, scoped spending controls and real funding/return reconciliation. Do not report related-wallet settlement as independent new customer revenue.
+
 ## Go-live gate
 
 1. Obtain authorized ACP testnet access and run all five offerings end to end through the pilot. Keep credentials and mainnet operations out of the preview.

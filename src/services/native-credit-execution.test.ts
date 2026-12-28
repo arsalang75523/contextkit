@@ -14,6 +14,8 @@ import { renderSkillMarkdown, validateSkill, type VerifiedSkillDraft } from "@/s
 import { createId } from "@/utils/id";
 import type { SkillSaleRecord } from "@/services/skill-sale-settlement";
 import { nativeX402Chains } from "@/lib/native-x402";
+import { acpMainnetContract } from "@/lib/virtuals-acp-escrow";
+import { acpMainnetExecutor } from "@/services/virtuals-acp-executor";
 
 const dbUrl = process.env.NATIVE_PAYMENT_TEST_DATABASE_URL;
 const config = { CONTEXTKIT_PAYMENT_PROVIDER: "native", CONTEXTKIT_COMPUTE_PROVIDER: "virtuals", VIRTUALS_API_KEY: "test-only", CONTEXTKIT_NATIVE_PAYOUTS_ENABLED: "true",
@@ -43,6 +45,74 @@ function skillFixture(name: string): VerifiedSkillDraft {
   };
   return { ...draft, skillMarkdown: renderSkillMarkdown(draft) };
 }
+
+test("ACP API cutover only creates new ACP intents, replays old orders, and commits seller earnings without credit debits", { skip: !dbUrl }, async t => {
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));
+  const original = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = dbUrl;
+  t.after(() => { if (original === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = original; });
+  const owner = `acct_${randomUUID()}`, seller = `acct_${randomUUID()}`;
+  const keys = new ApiKeyService(), credits = new CreditService(), kv = new AppKV();
+  const key = await keys.create({ environment: "live", scopes: ["context:write"], name: "ACP buyer" }, owner);
+  await credits.grant({ ownerId: owner, amountUsd: 3 });
+  const buyer = "0x" + "9c".repeat(20), provider = config.CONTEXTKIT_NATIVE_ROBINHOOD_PAYOUT_FROM;
+  const env = { ...config, CONTEXTKIT_ACP_REQUIRED: "true", CONTEXTKIT_ACP_MAINNET_ENABLED: "true",
+    CONTEXTKIT_ACP_MAINNET_PROVIDER: provider, CONTEXTKIT_ACP_MAINNET_BUYER: buyer, CONTEXTKIT_ACP_WORKER_TOKEN: "3a".repeat(32) };
+  const post = (path: string, data: unknown, e: typeof config & Partial<typeof env>, headers: Record<string, string> = {}) => app.request(path, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.key}`, ...headers },
+    body: JSON.stringify(data)
+  }, e);
+  const originalId = randomUUID();
+  const legacy = await post("/api/skills/search", { query: "fixture" }, config, { "Idempotency-Key": originalId });
+  assert.equal(legacy.status, 200, await legacy.clone().text());
+  const balance = await credits.balance(owner);
+  assert.equal(balance, 2.95);
+  const historical = await post("/api/skills/search", { query: "fixture" }, env, { "Idempotency-Key": originalId });
+  assert.equal(historical.status, 200);
+  assert.deepEqual(await historical.json(), await legacy.json());
+  assert.equal((await post("/api/skills/search", { query: "changed" }, env, { "Idempotency-Key": originalId })).status, 409);
+  const headers = { "X-ContextKit-ACP-Chain-Id": "4663", "X-ContextKit-ACP-Client-Wallet": buyer };
+  for (const path of ["/api/skills/search", "/api/x402/skills/search"]) {
+    const res = await post(path, { query: "new fixture" }, env, { ...headers, "X-ContextKit-Payment-Mode": "credit" });
+    assert.equal(res.status, 402, await res.clone().text());
+    assert.equal(res.headers.get("Payment-Required"), null);
+    const reply = await res.json() as { acp: { asset: string; requirement: { intentId: string }; priceMicros: number } };
+    assert.equal(reply.acp.asset, "USDG");
+    assert.equal(reply.acp.priceMicros, 50_000);
+    assert.deepEqual(Object.keys(reply.acp.requirement), ["intentId"]);
+  }
+  assert.equal((await post("/api/skills/search", { query: "fixture" }, { ...env, CONTEXTKIT_ACP_MAINNET_ENABLED: "false" })).status, 503);
+  assert.equal(await credits.balance(owner), balance);
+  assert.equal((await app.request("/api/virtuals-acp/worker", {}, env)).status, 404);
+
+  const id = createId("exp"), skill = skillFixture(`acp-fixture-${id.slice(4)}`), validation = validateSkill(skill);
+  assert.equal(validation.eligible, true);
+  const time = new Date().toISOString();
+  const listing: ExperienceRecord = { id, ownerId: seller, title: skill.name, summary: skill.description, content: skill.skillMarkdown,
+    constraints: [], decisions: [], tags: skill.tags, confidence: 0.95, source: "acp-test", visibility: "public", priceUsd: 0.99,
+    sales: 0, earnedUsd: 0, createdAt: time, updatedAt: time, publishedAt: time, kind: "verified-skill", skill, validation };
+  await kv.set(`experience:${id}`, listing);
+  await kv.set(`experience-owner:${seller}:${id}`, { id });
+  const prepared = await post("/api/skills/buy", { skillId: id }, env, headers);
+  assert.equal(prepared.status, 402, await prepared.clone().text());
+  const executor = acpMainnetExecutor(env), service = new ExperienceService(env);
+  const input = { id: "aci_" + "d".repeat(48), operation: "skill-buy" as const, body: { skillId: id }, chainId: 4663, client: buyer, provider,
+    owner: { id: owner, keyId: key.record.id } };
+  const staged = await executor.stage(input);
+  assert.equal((await service.buyerLibrary(owner)).count, 0);
+  // The receipt verifier has its own RPC fixtures. This witness exercises the atomic DB write.
+  const proof = { status: "settled" as const, network: "robinhood" as const, chainId: 4663 as const, asset: nativeX402Chains.robinhood.asset,
+    symbol: "USDG" as const, paymentRef: `acp:4663:${acpMainnetContract}:${BigInt("0x" + id.slice(4))}`, grossMicros: 990_000, netMicros: 891_000 };
+  await assert.rejects(executor.fulfill(input, staged, { ...proof, netMicros: 799_999 }), /invalid_acp_purchase_payment/);
+  assert.equal((await service.buyerLibrary(owner)).count, 0);
+  await executor.fulfill(input, staged, proof);
+  assert.equal((await service.access({ skillId: id }, owner)).access, "permanent");
+  const sale = (await kv.getMany<SkillSaleRecord>(`seller-sale:${seller}:`))[0];
+  assert.equal(sale.acpPaymentRef, proof.paymentRef);
+  assert.equal(sale.nativeCreditDebitId, undefined);
+  assert.equal((await new SellerPayoutService(env).summary(seller)).availableUsd, 0.8);
+  assert.equal(await credits.balance(owner), balance);
+});
 
 test("native API credits, compile refunds, and purchase + seller obligation are atomic and never contact Bankr", { skip: !dbUrl }, async t => {
   assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));

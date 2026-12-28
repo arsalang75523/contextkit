@@ -43,6 +43,7 @@ import type { SaleAuthorization } from "@/lib/base-usdc";
 import { assertSkillReviewPassed, SkillReviewService } from "@/services/skill-review-service";
 import { ApiKeyService } from "@/services/api-key-service";
 import { commitNativeCreditPurchase } from "@/services/native-credit-execution";
+import { acpPurchasePaymentKey, commitAcpPurchase, confirmedAcpSale, type AcpSalePayment } from "@/services/virtuals-acp-purchase";
 import { readNodeTapEvidence, readRepairProof } from "@/services/skill-compile-evidence";
 import { skillPublishingProgress } from "@/content/skill-publishing";
 import { site } from "@/lib/site";
@@ -96,6 +97,7 @@ export type ExperienceRecord = {
 export type ExperienceInputContext = {
   ownerId: string;
   reviewKeyId?: string;
+  skipAutomaticReview?: boolean;
   requestId?: string;
   messages?: ConversationMessage[];
   contextMetadata?: Record<string, unknown>;
@@ -950,7 +952,11 @@ export class ExperienceService {
     if (this.env.CONTEXTKIT_KV && process.env.NODE_ENV === "production") await persist(this.kv);
     else await this.kv.withLocks([recordKey(record.id), versionKey], persist);
 
-    const review = reviewRequired ? await this.reviewPushedBundle(skillId, context, bundle.manifest.digest) : undefined;
+    const review = reviewRequired
+      ? context.skipAutomaticReview
+        ? { status: "blocked" as const, digest: bundle.manifest.digest, chargedUsd: 0, publishApproved: false, reason: "skill_review_not_authorized_by_acp" }
+        : await this.reviewPushedBundle(skillId, context, bundle.manifest.digest)
+      : undefined;
     const bundleBlocked = !bundle.validation.publishEligible ? skillPublishingProgress("validate", "blocked",
       "This stored version is not publish-eligible. Keep it private and do not overwrite its version.", checkpoint) : null;
     const reviewProgress = review?.status === "running"
@@ -1167,7 +1173,8 @@ export class ExperienceService {
     bankrPayer?: string,
     authorization?: SaleAuthorization,
     checkoutRequestId?: string,
-    nativeCreditChargeId?: string
+    nativeCreditChargeId?: string,
+    acpPayment?: AcpSalePayment
   ) {
     const id = input.experienceId ?? input.skillId ?? input.listingId ?? "";
     const target = await this.kv.get<ExperienceRecord>(recordKey(id));
@@ -1184,8 +1191,11 @@ export class ExperienceService {
       if (!validation.eligible) throw new Error("experience_not_found");
       const rootId = stableSkillId(record);
       const claimKey = purchaseClaimKey(buyerId, rootId);
-      const atomicCheckout = Boolean(bankrPayer || nativeCreditChargeId) && !this.env.CONTEXTKIT_KV && hasDatabaseUrl();
+      const atomicCheckout = Boolean(bankrPayer || nativeCreditChargeId || acpPayment) && !this.env.CONTEXTKIT_KV && hasDatabaseUrl();
       if (nativeCreditChargeId && (!atomicCheckout || bankrPayer || identityStrength !== "account")) throw new Error("native_purchase_storage_required");
+      if (acpPayment && (!atomicCheckout || bankrPayer || nativeCreditChargeId || authorization || identityStrength !== "account")) {
+        throw new Error("acp_purchase_storage_required");
+      }
       if (!atomicCheckout && await this.kv.increment(claimKey) > 1) throw new Error("already_purchased");
 
       const purchaseId = createId("buy");
@@ -1225,7 +1235,9 @@ export class ExperienceService {
           }, store);
         };
         if (atomicCheckout) {
-          await this.kv.withLocks([claimKey, recordKey(record.id)], async (store, tx) => {
+          const keys = [claimKey, recordKey(record.id)];
+          if (acpPayment) keys.push(acpPurchasePaymentKey(acpPayment.proof.paymentRef));
+          await this.kv.withLocks(keys, async (store, tx) => {
             if (await store.get(claimKey)) throw new Error("already_purchased");
             const current = await store.get<ExperienceRecord>(recordKey(record.id));
             if (!current?.skill || current.visibility !== "public" || current.ownerId !== record.ownerId ||
@@ -1235,10 +1247,11 @@ export class ExperienceService {
             const nativeCreditDebitId = nativeCreditChargeId ? await commitNativeCreditPurchase(store, tx, {
               chargeId: nativeCreditChargeId, buyerId, listingId: record.id, purchaseId, amountUsd
             }) : undefined;
+            const acpPaymentRef = acpPayment ? await commitAcpPurchase(store, tx, acpPayment, sale) : undefined;
             await store.set(claimKey, 1);
             await persist(store, { ...current, sales: current.sales + 1,
-              earnedUsd: nativeCreditDebitId ? Number((current.earnedUsd + sellerAmountUsd).toFixed(6)) : current.earnedUsd,
-              updatedAt: now }, { ...sale, ...(nativeCreditDebitId && { nativeCreditDebitId }) });
+              earnedUsd: nativeCreditDebitId || acpPaymentRef ? Number((current.earnedUsd + sellerAmountUsd).toFixed(6)) : current.earnedUsd,
+              updatedAt: now }, { ...sale, ...(nativeCreditDebitId && { nativeCreditDebitId }), ...(acpPaymentRef && { acpPaymentRef }) });
           });
         } else {
           await persist(this.kv, updated);
@@ -1477,6 +1490,7 @@ export class ExperienceService {
   }
 
   private async purchaseConfirmed(purchase: SkillSaleRecord, recover = true) {
+    if (purchase.acpPaymentRef) return confirmedAcpSale(this.kv, purchase);
     if (!purchase.bankrPayer) return true;
     const sale = await this.kv.get<SkillSaleRecord>(sellerSaleKey(purchase.sellerId, purchase.id));
     if (sale?.settledTxHash) return true;

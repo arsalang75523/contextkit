@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { requireApiKey } from "@/middleware/auth";
 import { nativeCreditPaymentRequired } from "@/middleware/native-credit";
+import { acpApiCheckout, acpRequired } from "@/routes/virtuals-acp";
 import { NativeOperationError, NativeX402OperationService, operationStatus, type NativeOperationIdentity } from "@/services/native-x402-operation";
 import { conversationRequestSchema, experienceSearchSchema, type BillableEndpoint } from "@/types/api";
 import type { AppBindings } from "@/types/bindings";
@@ -28,6 +29,7 @@ export function nativeDirectPaymentRequired(endpoint: BillableEndpoint) {
 }
 
 async function runNativeDirect(c: Context<AppBindings>, next: () => Promise<void>, endpoint: BillableEndpoint) {
+  if (acpRequired(c.env) && !c.req.header("X-ContextKit-Operation-Token")) return acpApiCheckout(c);
   c.header("Cache-Control", "private, no-store");
   const service = new NativeX402OperationService(c.env);
   try {

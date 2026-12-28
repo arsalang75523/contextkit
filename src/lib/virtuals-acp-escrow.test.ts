@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPublicClient, custom, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, erc20Abi, parseAbiParameters,
+import { createPublicClient, custom, encodeAbiParameters, encodeEventTopics, encodeFunctionData, encodeFunctionResult, erc20Abi, parseAbiParameters,
   toHex, zeroAddress, type Address, type EIP1193RequestFn, type Hex
 } from "viem";
 import { baseSepolia } from "viem/chains";
-import { acpEscrowAbi, acpTestnetContract, acpTestnetToken, readAcpTestnetJob, verifyAcpTestnetEscrow } from "./virtuals-acp-escrow";
+import { nativeX402Chains } from "./native-x402-chains";
+import { acpExpectedOfferings } from "./virtuals-acp-catalog";
+import { acpEscrowAbi, acpMainnetContract, acpTestnetContract, acpTestnetToken, checkAcpMainnetDeployment, readAcpTestnetJob,
+  verifyAcpMainnetEscrow, verifyAcpTestnetEscrow, type AcpMainnetNetwork
+} from "./virtuals-acp-escrow";
 
 const jobId = 42n;
 const price = 990_000n;
@@ -31,8 +35,8 @@ function funded(id = jobId, value = price, address: Address = acpTestnetContract
   return { address, topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "JobFunded", args: { client: buyer, jobId: id } }), data: amountData(value) };
 }
 
-function released(value = net): TestLog {
-  return { address: acpTestnetContract, topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "PaymentReleased", args: { provider: seller, jobId } }),
+function released(value = net, address: Address = acpTestnetContract): TestLog {
+  return { address, topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "PaymentReleased", args: { provider: seller, jobId } }),
     data: amountData(value) };
 }
 
@@ -42,10 +46,16 @@ const completed: TestLog = { address: acpTestnetContract,
   topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "JobCompleted", args: { evaluator: buyer, jobId } }), data: hash(1) };
 
 function fixture(options: {
-  job?: Partial<typeof defaultJob>; chainId?: number; token?: Address; safe?: number; reorg?: number;
+  job?: Partial<typeof defaultJob>; network?: AcpMainnetNetwork; chainId?: number; token?: Address; safe?: number; reorg?: number;
+  tokenDecimals?: number; platformFee?: bigint; evaluatorFee?: bigint; net?: bigint;
   fundingLogs?: readonly TestLog[]; submissionLogs?: readonly TestLog[]; settlementLogs?: readonly TestLog[]; fundingStatus?: Hex; fundingMissing?: boolean;
 } = {}) {
   const calls: string[] = [];
+  const network = options.network && nativeX402Chains[options.network];
+  const contract = network ? acpMainnetContract : acpTestnetContract;
+  const token = network ? network.asset : acpTestnetToken;
+  const budget = options.job?.budget ?? price;
+  const netAmount = options.net ?? net;
   const reply = (block: number, tx: Hex, logs: readonly TestLog[], status: Hex = "0x1") => ({
     blockHash: hash(block), blockNumber: toHex(block), transactionHash: tx, transactionIndex: "0x0", status,
     logs: logs.map((log, index) => ({ ...log, blockHash: hash(block), blockNumber: toHex(block),
@@ -54,7 +64,7 @@ function fixture(options: {
   const request = (async ({ method, params = [] }: { method: string; params?: unknown[] }) => {
     calls.push(method);
     switch (method) {
-      case "eth_chainId": return toHex(options.chainId ?? 84532);
+      case "eth_chainId": return toHex(options.chainId ?? (network ? network.chainId : 84532));
       case "eth_getBlockByNumber": {
         const n = params[0] === "safe" ? options.safe ?? 100 : Number(params[0]);
         return { hash: hash(n === options.reorg ? n + 1 : n), number: toHex(n), timestamp: toHex(100) };
@@ -62,17 +72,29 @@ function fixture(options: {
       case "eth_call": {
         assert.equal(params[1], toHex(options.safe ?? 100));
         const { data, to } = params[0] as { data: Hex; to: Address };
-        assert.equal(to.toLowerCase(), acpTestnetContract);
-        return data.length === 10
-          ? encodeFunctionResult({ abi: acpEscrowAbi, functionName: "paymentToken", result: options.token ?? acpTestnetToken })
-          : encodeFunctionResult({ abi: acpEscrowAbi, functionName: "getJob", result: { ...defaultJob, ...options.job } });
+        if (data === encodeFunctionData({ abi: erc20Abi, functionName: "decimals" })) {
+          assert.equal(to.toLowerCase(), token);
+          return encodeFunctionResult({ abi: erc20Abi, functionName: "decimals", result: options.tokenDecimals ?? 6 });
+        }
+        assert.equal(to.toLowerCase(), contract);
+        if (data === encodeFunctionData({ abi: acpEscrowAbi, functionName: "paymentToken" })) {
+          return encodeFunctionResult({ abi: acpEscrowAbi, functionName: "paymentToken", result: options.token ?? token });
+        }
+        if (data === encodeFunctionData({ abi: acpEscrowAbi, functionName: "platformFeeBP" })) {
+          return encodeFunctionResult({ abi: acpEscrowAbi, functionName: "platformFeeBP", result: options.platformFee ?? 100n });
+        }
+        if (data === encodeFunctionData({ abi: acpEscrowAbi, functionName: "evaluatorFeeBP" })) {
+          return encodeFunctionResult({ abi: acpEscrowAbi, functionName: "evaluatorFeeBP", result: options.evaluatorFee ?? 50n });
+        }
+        assert.equal(data, encodeFunctionData({ abi: acpEscrowAbi, functionName: "getJob", args: [jobId] }));
+        return encodeFunctionResult({ abi: acpEscrowAbi, functionName: "getJob", result: { ...defaultJob, ...options.job } });
       }
       case "eth_getTransactionReceipt": {
         if (params[0] === fundingTxHash) return options.fundingMissing ? null :
-          reply(50, fundingTxHash, options.fundingLogs ?? [funded(), transfer(buyer, acpTestnetContract, price)], options.fundingStatus);
-        if (params[0] === submitTxHash) return reply(60, submitTxHash, options.submissionLogs ?? [submitted]);
+          reply(50, fundingTxHash, options.fundingLogs ?? [funded(jobId, budget, contract), transfer(buyer, contract, budget, token)], options.fundingStatus);
+        if (params[0] === submitTxHash) return reply(60, submitTxHash, options.submissionLogs ?? [{ ...submitted, address: contract }]);
         if (params[0] === completeTxHash) return reply(70, completeTxHash,
-          options.settlementLogs ?? [completed, released(), transfer(acpTestnetContract, seller, net)]);
+          options.settlementLogs ?? [{ ...completed, address: contract }, released(netAmount, contract), transfer(contract, seller, netAmount, token)]);
         throw new Error("unexpected transaction");
       }
       default: throw new Error("unexpected or mutating RPC: " + method);
@@ -135,4 +157,80 @@ test("completion needs the correct deliverable and an actual net transfer coveri
     assert.equal((await verifyAcpTestnetEscrow({ ...terms, settlement }, fixture(options).reader)).status, "unverified");
   }
   assert.equal((await verifyAcpTestnetEscrow({ ...terms, settlement }, fixture({ job: { status: 2 } }).reader)).status, "pending");
+});
+
+test("mainnet check verifies separate Base USDC and Robinhood USDG deployments with public reads only", async () => {
+  for (const network of ["base", "robinhood"] as const) {
+    const { reader, calls } = fixture({ network });
+    const { chainId, asset, symbol } = nativeX402Chains[network];
+    assert.deepEqual(await checkAcpMainnetDeployment(network, reader), {
+      network, chainId, contract: acpMainnetContract, asset, symbol, status: "verified", decimals: 6, safeBlock: "100",
+      platformFeeBps: 100, evaluatorFeeBps: 50
+    });
+    assert.deepEqual([...new Set(calls)].sort(), ["eth_call", "eth_chainId", "eth_getBlockByNumber"]);
+  }
+  assert.equal((await checkAcpMainnetDeployment("robinhood", fixture({ network: "base" }).reader)).status, "unverified");
+  assert.equal((await checkAcpMainnetDeployment("robinhood", fixture({ network: "robinhood", token: nativeX402Chains.base.asset }).reader)).status, "unverified");
+  assert.equal((await checkAcpMainnetDeployment("base", fixture({ network: "base", tokenDecimals: 18 }).reader)).status, "unverified");
+  assert.equal((await checkAcpMainnetDeployment("base", fixture({ network: "base", platformFee: 10_000n }).reader)).status, "unverified");
+});
+
+test("all five mainnet offerings retain their price and account scope, and verify all operations on both networks", async () => {
+  const offerings = acpExpectedOfferings();
+  assert.deepEqual(offerings.map(({ group, priceMicros, accountRequired }) => [group, priceMicros, accountRequired]), [
+    ["core", 190_000, false], ["search", 50_000, false], ["compile", 290_000, true],
+    ["write", 10_000, true], ["buy", 990_000, true]
+  ]);
+  assert.equal(offerings.flatMap(offering => offering.operations).length, 13);
+  for (const network of ["base", "robinhood"] as const) {
+    const { chainId, asset, symbol } = nativeX402Chains[network];
+    for (const offering of offerings) for (const operation of offering.operations) {
+      const grossMicros = offering.priceMicros, netMicros = grossMicros * 99 / 100;
+      const proof = { ...terms, chainId, operation };
+      const expected = { network, chainId, asset, symbol, grossMicros, paymentRef: `acp:${chainId}:${acpMainnetContract}:${jobId}` };
+      const fundedJob = fixture({ network, job: { budget: BigInt(grossMicros), status: 1 } });
+      assert.deepEqual(await verifyAcpMainnetEscrow(network, proof, fundedJob.reader), { status: "funded", ...expected });
+      const completedJob = fixture({ network, job: { budget: BigInt(grossMicros) }, net: BigInt(netMicros) });
+      assert.deepEqual(await verifyAcpMainnetEscrow(network, { ...proof, settlement }, completedJob.reader),
+        { status: "settled", netMicros, ...expected });
+    }
+  }
+});
+
+test("mainnet rejects wrong chain, asset, decimals, terms, stale jobs, and ambiguous funding receipts", async () => {
+  const network = "robinhood";
+  const { chainId, asset } = nativeX402Chains[network];
+  const proof = { ...terms, chainId };
+  for (const changes of [
+    { network: "base" as const },
+    { token: nativeX402Chains.base.asset },
+    { tokenDecimals: 18 },
+    { job: { evaluator: seller } },
+    { job: { hook: buyer } },
+    { job: { expiredAt: 99 } },
+    { job: { budget: price + 1n } },
+    { job: { status: 2 } },
+    { job: { status: 3 } },
+    { fundingLogs: [funded(jobId, price, acpMainnetContract), transfer(buyer, acpMainnetContract, price, nativeX402Chains.base.asset)] },
+    { fundingLogs: [funded(jobId, price, acpMainnetContract), funded(jobId + 1n, price, acpMainnetContract),
+      transfer(buyer, acpMainnetContract, price, asset)] }
+  ] satisfies NonNullable<Parameters<typeof fixture>[0]>[]) {
+    const { reader } = fixture({ network, ...changes, job: { status: 1, ...changes.job } });
+    assert.equal((await verifyAcpMainnetEscrow(network, proof, reader)).status, "unverified");
+  }
+  assert.equal((await verifyAcpMainnetEscrow(network, { ...proof, chainId: 8453 }, fixture({ network }).reader)).status, "unverified");
+  assert.equal((await verifyAcpMainnetEscrow(network, proof, fixture({ network, job: { status: 1 }, reorg: 50 }).reader)).status, "pending");
+});
+
+test("mainnet settlement checks the public result hash, the provider's transfer and seller coverage", async () => {
+  for (const network of ["base", "robinhood"] as const) {
+    const { chainId, asset } = nativeX402Chains[network];
+    const proof = { ...terms, chainId, settlement };
+    for (const changes of [
+      { net: 799_999n },
+      { submissionLogs: [{ ...submitted, address: acpMainnetContract, data: hash(900) }] },
+      { settlementLogs: [{ ...completed, address: acpMainnetContract }, released(net, acpMainnetContract), transfer(acpMainnetContract, buyer, net, asset)] }
+    ] as const) assert.equal((await verifyAcpMainnetEscrow(network, proof, fixture({ network, ...changes }).reader)).status, "unverified");
+    assert.equal((await verifyAcpMainnetEscrow(network, proof, fixture({ network, job: { status: 2 } }).reader)).status, "pending");
+  }
 });

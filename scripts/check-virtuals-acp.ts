@@ -47,6 +47,6 @@ if (proof.length === 0) {
       return;
     }
     console.log("ACP_TESTNET_ESCROW_VERIFIED", result.status, "grossMicros=" + result.grossMicros,
-      ...(result.netMicros === undefined ? [] : ["netMicros=" + result.netMicros]));
+      ...(result.status === "settled" ? ["netMicros=" + result.netMicros] : []));
   });
 }

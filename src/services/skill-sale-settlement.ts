@@ -21,6 +21,7 @@ export type SkillSaleRecord = {
   sellerAmountUsd?: number;
   bankrPayer?: string;
   nativeCreditDebitId?: string;
+  acpPaymentRef?: string;
   authorization?: SaleAuthorization;
   settledTxHash?: string;
 };

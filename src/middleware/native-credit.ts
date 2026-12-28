@@ -1,10 +1,24 @@
+import { createHash } from "node:crypto";
 import type { Context } from "hono";
+import { hasDatabaseUrl } from "@/db/client";
 import { compileRefundNote } from "@/lib/compile-credit-refunds";
 import { log } from "@/lib/logger";
 import { NativeCreditExecutionError, NativeCreditExecutionService, type NativeCreditCharge } from "@/services/native-credit-execution";
 import { nativeTopUpPath } from "@/services/native-credit-topup-service";
 import type { BillableEndpoint } from "@/types/api";
 import type { AppBindings } from "@/types/bindings";
+
+export async function replayLegacyCreditOrder(c: Context<AppBindings>) {
+  const apiKey = c.get("apiKey"), key = c.req.header("Idempotency-Key");
+  if (!apiKey || !key || !/^[A-Za-z0-9_-]{16,128}$/.test(key) || c.env?.CONTEXTKIT_KV || !hasDatabaseUrl()) return null;
+  const stored = await new NativeCreditExecutionService(c.env).lookup(
+    apiKey.ownerId ?? `api-key:${apiKey.id}`, c.req.path.replace(/^\/api/, ""), key);
+  if (!stored) return null;
+  if (stored.charge.bodyDigest !== createHash("sha256").update(await c.req.text()).digest("hex")) {
+    return nativeCreditError(c, new NativeCreditExecutionError("native_credit_conflict", 409, "That operation ID already belongs to a different request."));
+  }
+  return stored.result && stored.charge.status !== "reserved" ? creditResponse(stored.charge, stored.result) : replayResponse(c, stored.charge);
+}
 
 export function nativeCreditPaymentRequired(endpoint: BillableEndpoint) {
   return async (c: Context<AppBindings>, next: () => Promise<void>) => {
