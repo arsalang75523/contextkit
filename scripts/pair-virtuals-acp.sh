@@ -4,16 +4,22 @@ set -Eeuo pipefail
 umask 077
 
 stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
-[[ $# -eq 4 ]] || stop "usage: pair RELEASE PROVIDER BUYER PAIRING_PUBLIC_KEY_BASE64"
+mode=pair
+if [[ ${1:-} == --recover ]]; then
+  mode=recover
+  shift
+  [[ $# -eq 3 ]] || stop "usage: pair --recover RELEASE PROVIDER BUYER"
+else
+  [[ $# -eq 4 ]] || stop "usage: pair RELEASE PROVIDER BUYER PAIRING_PUBLIC_KEY_BASE64"
+fi
 release=$1
-provider=${2,,}
-buyer=${3,,}
+provider=$(printf '%s' "$2" | tr 'A-F' 'a-f')
+buyer=$(printf '%s' "$3" | tr 'A-F' 'a-f')
 [[ $release =~ ^[a-f0-9]{40}$ ]] || stop "use a full release commit"
 [[ $provider =~ ^0x[a-f0-9]{40}$ && $buyer =~ ^0x[a-f0-9]{40}$ && $provider != "$buyer" ]] ||
   stop "expected different provider and buyer wallets"
 [[ $provider != 0x0000000000000000000000000000000000000000 && $buyer != 0x0000000000000000000000000000000000000000 ]] ||
   stop "wallets must be nonzero"
-[[ $4 =~ ^[a-zA-Z0-9+/]+={0,2}$ && ${#4} -le 800 ]] || stop "invalid pairing public key"
 cd "$HOME/contextkit"
 exec 9>/run/lock/contextkit-acp-deploy.lock
 flock -n 9 || stop "another ACP operation is running"
@@ -34,6 +40,49 @@ done
 ready() { curl -fsS --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:3000/api/ready >/dev/null; }
 ready || stop "the current app is not ready"
 
+bridge_ready() {
+  [[ -n $1 ]] || return 1
+  docker exec "$1" node -e '
+    (async () => {
+      if (process.env.CONTEXTKIT_ACP_REQUIRED !== "false" || process.env.CONTEXTKIT_ACP_MAINNET_ENABLED !== "true") throw Error();
+      const res = await fetch("http://127.0.0.1:3000/api/virtuals-acp/worker", {
+        headers: { Authorization: "Bearer " + process.env.CONTEXTKIT_ACP_WORKER_TOKEN },
+        signal: AbortSignal.timeout(5000), redirect: "error"
+      });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (data.scope !== "one-live-canary-order" || data.provider !== process.argv[1] || data.buyer !== process.argv[2] ||
+          data.expectedOfferings?.length !== 5 || data.pendingJobs?.length !== 0) throw Error();
+    })().catch(() => { console.error("ACP worker bridge not ready"); process.exitCode = 1; });
+  ' "$provider" "$buyer" </dev/null
+}
+
+print_pairing_box() {
+  [[ -f "$dir/worker.box" && ! -L "$dir/worker.box" && $(wc -c < "$dir/worker.box") -eq 384 ]] ||
+    stop "encrypted worker package not found"
+  printf 'CANARY_BRIDGE_OK | GLOBAL_ACP_OFF | %s/canary.yml\n' "$dir"
+  printf 'ACP_PAIRING_BOX='
+  base64 < "$dir/worker.box" | tr -d '\n'
+  printf '\n'
+}
+
+if [[ $mode == recover ]]; then
+  dir=
+  for file in "${configs[@]}"; do
+    case "$file" in
+      "$HOME"/contextkit-acp-pair.??????/canary.yml)
+        [[ -z $dir ]] || stop "multiple canary overrides on the running container"
+        dir=${file%/canary.yml}
+        ;;
+    esac
+  done
+  [[ -n $dir ]] || stop "the running app does not use a pairing configuration"
+  bridge_ready "$old" || stop "the existing canary did not pass the read-only check"
+  print_pairing_box
+  exit 0
+fi
+
+[[ $4 =~ ^[a-zA-Z0-9+/]+={0,2}$ && ${#4} -le 800 ]] || stop "invalid pairing public key"
 dir=$(mktemp -d "$HOME/contextkit-acp-pair.XXXXXX")
 printf '%s' "$4" | base64 -d | openssl pkey -pubin -inform DER -out "$dir/pair.pub" ||
   stop "could not parse the pairing public key"
@@ -71,28 +120,11 @@ docker inspect -f '{{json .Config.Env}}' "$old" |
   ' "$provider" "$buyer"
 [[ $(docker inspect -f '{{.Id}}' "$("${dc[@]}" ps -q app)") == "$old" ]] || stop "app changed during validation"
 
-bridge_ready() {
-  "${next[@]}" exec -T app node -e '
-    (async () => {
-      const res = await fetch("http://127.0.0.1:3000/api/virtuals-acp/worker", {
-        headers: { Authorization: "Bearer " + process.env.CONTEXTKIT_ACP_WORKER_TOKEN },
-        signal: AbortSignal.timeout(5000), redirect: "error"
-      });
-      if (!res.ok) throw Error();
-      const data = await res.json();
-      if (data.scope !== "one-live-canary-order" || data.provider !== process.argv[1] || data.buyer !== process.argv[2] ||
-          data.expectedOfferings?.length !== 5 || data.pendingJobs?.length !== 0) throw Error();
-    })().catch(() => { console.error("ACP worker bridge not ready"); process.exitCode = 1; });
-  ' "$provider" "$buyer"
-}
-if ! "${next[@]}" up -d --no-deps --no-build --pull never app || ! ready || ! bridge_ready; then
+if ! "${next[@]}" up -d --no-deps --no-build --pull never app || ! ready || ! bridge_ready "$("${next[@]}" ps -q app)"; then
   if "${dc[@]}" up -d --no-deps --no-build --pull never app && ready; then
     stop "canary activation failed; restored the previous app configuration"
   fi
   stop "canary activation and automatic rollback failed; inspect the running app"
 fi
 
-printf 'CANARY_BRIDGE_OK | GLOBAL_ACP_OFF | %s/canary.yml\n' "$dir"
-printf 'ACP_PAIRING_BOX='
-base64 < "$dir/worker.box" | tr -d '\n'
-printf '\n'
+print_pairing_box
