@@ -1,7 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { acpExpectedOfferings } from "../src/lib/virtuals-acp-catalog.ts";
-import { checkOfferings, jobRef, listedProviderJobs, offeringIssues, selectNextJob, step, workerConfig } from "./virtuals-acp-worker.mjs";
+import { checkOfferings, cliEnv, jobRef, listedProviderJobs, offeringIssues, selectNextJob, step, workerConfig } from "./virtuals-acp-worker.mjs";
+
+test("managed ACP keyring settings reach the CLI without bridge secrets or network overrides", () => {
+  const keyring = {
+    PATH: "/usr/local/bin:/usr/bin",
+    HOME: "/home/node",
+    TS_KEYRING_BACKEND: "file",
+    KEYRING_FILE_MASTER_KEY: "a".repeat(64),
+    XDG_CONFIG_HOME: "/home/node/.config",
+    XDG_DATA_HOME: "/home/node/.local/share"
+  };
+  assert.deepEqual(cliEnv({
+    ...keyring,
+    CONTEXTKIT_ACP_WORKER_TOKEN: "b".repeat(64),
+    ACP_WALLET_RPC_URL: "https://rpc.example.test",
+    ACP_SERVER_URL: "https://server.example.test",
+    NODE_OPTIONS: "--require=./unexpected.js",
+    IS_TESTNET: "true",
+    NODE_ENV: "development"
+  }), { ...keyring, IS_TESTNET: "false", NODE_ENV: "production" });
+});
 
 test("worker quotes only one supported, exact-price provider job on its selected mainnet", async () => {
   const provider = "0x" + "ab".repeat(20), ref = jobRef(4663, "19");

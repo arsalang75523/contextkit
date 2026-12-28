@@ -12,9 +12,15 @@ const safeErrors = new Set(["NO_SIGNER", "NO_ACTIVE_AGENT", "NOT_AUTHENTICATED",
   "ACP_BRIDGE_DISABLED_OR_UNAUTHORIZED", "ACP_WRONG_AGENT", "ACP_OFFERINGS_NOT_READY", "ACP_WRITE_UNCERTAIN", "ACP_BRIDGE_FAILED", "ACP_LISTENER_STOPPED",
   "ACP_WORKER_TOKEN_REQUIRED", "ACP_INVALID_JOB", "ACP_USAGE"]);
 
-function cliEnv() {
-  const { PATH, HOME, ACP_CONFIG_DIR, LANG, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS } = process.env;
-  return { PATH, HOME, ACP_CONFIG_DIR, LANG, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, IS_TESTNET: "false", NODE_ENV: "production" };
+const acpCliEnvKeys = [
+  "PATH", "HOME", "ACP_CONFIG_DIR", "LANG", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+  "DBUS_SESSION_BUS_ADDRESS", "TS_KEYRING_BACKEND", "KEYRING_FILE_MASTER_KEY"
+];
+
+export function cliEnv(env = process.env) {
+  // Keep the existing ACP keystore context, not the bridge token or RPC overrides.
+  const selected = Object.fromEntries(acpCliEnvKeys.filter(key => typeof env[key] === "string").map(key => [key, env[key]]));
+  return { ...selected, IS_TESTNET: "false", NODE_ENV: "production" };
 }
 
 const parse = value => { try { return JSON.parse(value); } catch { return null; } };
