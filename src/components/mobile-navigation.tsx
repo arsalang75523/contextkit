@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { homeNavigation } from "@/lib/home-navigation";
-import { contactDevLink, dashboardLink, navigationGroups, navigationState } from "@/lib/site";
+import { dashboardLink, navigationGroups, navigationState } from "@/lib/site";
 
 export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: string; githubStarCount?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -83,9 +83,9 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
                 {dashboardLink.label}
               </Link>
             )}
-            {groups.map(({ title, links }) => (
+            {groups.map(({ title, links }, index) => (
               <Fragment key={title}>
-              {links.some(({ href }) => href === contactDevLink.href) ? (
+              {index === groups.length - 1 ? (
                 <a href={githubUrl} onClick={closeMenu} className="ck-button ck-button--secondary w-full !justify-start">
                   <Github className="h-4 w-4" aria-hidden="true" /> GitHub {githubStarCount}
                   <ArrowUpRight className="ml-auto h-4 w-4" aria-hidden="true" />

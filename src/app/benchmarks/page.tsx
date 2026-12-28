@@ -89,7 +89,7 @@ export default function BenchmarksPage() {
     <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section indexed eyebrow="Agent Benchmark Reference" title="Token reduction examples for ContextKit endpoints.">
         <p className="max-w-3xl text-sm leading-7 text-muted-ink">
-          This page is intentionally kept as a crawlable benchmark reference for agents and search systems. It is not shown in the main navigation.
+          Compare input and output token counts for summaries, context compression, handoffs, and memory enrichment.
         </p>
 
         <ul role="list" aria-label="ContextKit token reduction benchmarks" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">

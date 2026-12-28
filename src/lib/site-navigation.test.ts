@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { homeNavigation } from "./home-navigation";
-import { contactDevLink, dashboardLink, navigationGroups, navigationState, site } from "./site";
+import { dashboardLink, marketplaceLink, navigationGroups, navigationState, site } from "./site";
 
 test("mobile groups expose each desktop route once, excluding the standalone dashboard shortcut", () => {
   const grouped = navigationGroups.flatMap(({ links }) => links.map(({ href }) => href));
@@ -9,12 +9,12 @@ test("mobile groups expose each desktop route once, excluding the standalone das
 
   assert.equal(new Set(desktop).size, desktop.length);
   assert.deepEqual([...grouped, dashboardLink.href].sort(), [
-    "/api-reference", "/contact-dev", "/dashboard", "/demo", "/docs",
+    "/api-reference", "/dashboard", "/demo", "/docs",
     "/marketplace", "/mcp-guide", "/playground", "/pricing", "/roadmap"
   ]);
   assert.deepEqual([...desktop].sort(), [...grouped, dashboardLink.href].sort());
-  assert.equal(desktop.at(-1), contactDevLink.href);
-  assert.equal(grouped.at(-1), contactDevLink.href);
+  assert.equal(desktop.filter(href => href === marketplaceLink.href).length, 1);
+  assert.equal(grouped.filter(href => href === marketplaceLink.href).length, 1);
 });
 
 test("navigation distinguishes the exact page, an active parent, and a shared prefix", () => {
@@ -34,9 +34,10 @@ test("the homepage header, tree, and content do not repeat destinations", () => 
 
   assert.equal(new Set(paths).size, paths.length);
   assert.deepEqual(paths.sort(), [
-    "/ai-agents", "/api-reference", "/contact-dev", "/dashboard", "/demo",
+    "/ai-agents", "/api-reference", "/benchmarks", "/dashboard", "/demo",
     "/docs", "/examples", "/integrations", "/marketplace", "/mcp-guide", "/playground",
     "/pricing", "/roadmap", "/skill-publishing.md", "/x402"
   ]);
-  assert.equal(tree[0].href, "/marketplace");
+  assert.deepEqual(header.at(-1), { href: "/marketplace", label: "Marketplace" });
+  assert.deepEqual(tree[0], { href: "/benchmarks", label: "Benchmarks" });
 });

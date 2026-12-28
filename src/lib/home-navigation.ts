@@ -1,15 +1,15 @@
 import { skillPublishingFilePath } from "@/content/skill-publishing";
-import { contactDevLink } from "@/lib/site";
+import { marketplaceLink } from "@/lib/site";
 
 export const homeNavigation = {
   header: [
     { href: "/playground", label: "Playground" },
     { href: "/pricing", label: "Pricing" },
     { href: "/docs", label: "Docs" },
-    contactDevLink
+    marketplaceLink
   ],
   tree: [
-    { href: "/marketplace", label: "Skill registry" },
+    { href: "/benchmarks", label: "Benchmarks" },
     { href: "/mcp-guide", label: "MCP" },
     { href: "/demo", label: "Demo" },
     { href: "/api-reference", label: "API reference" },

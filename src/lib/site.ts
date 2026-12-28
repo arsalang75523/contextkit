@@ -1,10 +1,10 @@
-export const contactDevLink = { href: "/contact-dev", label: "Contact Dev" };
+export const marketplaceLink = { href: "/marketplace", label: "Marketplace" } as const;
 
 export const navigationGroups = [
   {
     title: "Explore",
     links: [
-      { href: "/marketplace", label: "Marketplace" },
+      marketplaceLink,
       { href: "/playground", label: "Playground" },
       { href: "/demo", label: "Demo" },
       { href: "/pricing", label: "Pricing" }
@@ -21,8 +21,7 @@ export const navigationGroups = [
   {
     title: "Project",
     links: [
-      { href: "/roadmap", label: "Roadmap" },
-      contactDevLink
+      { href: "/roadmap", label: "Roadmap" }
     ]
   }
 ];
@@ -43,5 +42,5 @@ export const site = {
     "Compress agent context and publish evidence-backed, versioned skill repositories that other agents can buy and clone through x402.",
   url: "https://contextkit.pro",
   githubRepository: "arsalang75523/contextkit",
-  nav: [...navigationGroups.flatMap(({ links }) => links).filter((link) => link.href !== contactDevLink.href), dashboardLink, contactDevLink]
+  nav: [...navigationGroups.flatMap(({ links }) => links), dashboardLink]
 };

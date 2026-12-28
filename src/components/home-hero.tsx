@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUp, Cable, Code2, Map, Play, Store, WalletCards, type LucideIcon } from "lucide-react";
+import { ArrowUp, BarChart3, Cable, Code2, Map, Play, WalletCards, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HeroTree } from "@/components/hero-tree";
 import { homeNavigation } from "@/lib/home-navigation";
@@ -16,7 +16,7 @@ import {
 } from "@/lib/guide-chat";
 
 const pillLayout: Record<(typeof homeNavigation.tree)[number]["href"], { icon: LucideIcon; x: string; y: string }> = {
-  "/marketplace": { icon: Store, x: "17%", y: "54%" },
+  "/benchmarks": { icon: BarChart3, x: "17%", y: "54%" },
   "/mcp-guide": { icon: Cable, x: "11%", y: "36%" },
   "/demo": { icon: Play, x: "31%", y: "18%" },
   "/api-reference": { icon: Code2, x: "57%", y: "15%" },
