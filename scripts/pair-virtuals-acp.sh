@@ -5,13 +5,19 @@ umask 077
 
 stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 mode=pair
-if [[ ${1:-} == --recover ]]; then
-  mode=recover
-  shift
-  [[ $# -eq 3 ]] || stop "usage: pair --recover RELEASE PROVIDER BUYER"
-else
-  [[ $# -eq 4 ]] || stop "usage: pair RELEASE PROVIDER BUYER PAIRING_PUBLIC_KEY_BASE64"
-fi
+case ${1:-} in
+  --recover)
+    mode=recover
+    shift
+    [[ $# -eq 3 ]] || stop "usage: pair --recover RELEASE PROVIDER BUYER"
+    ;;
+  --replace-buyer)
+    mode=replace
+    shift
+    [[ $# -eq 4 ]] || stop "usage: pair --replace-buyer RELEASE PROVIDER CURRENT_BUYER NEW_BUYER"
+    ;;
+  *) [[ $# -eq 4 ]] || stop "usage: pair RELEASE PROVIDER BUYER PAIRING_PUBLIC_KEY_BASE64" ;;
+esac
 release=$1
 provider=$(printf '%s' "$2" | tr 'A-F' 'a-f')
 buyer=$(printf '%s' "$3" | tr 'A-F' 'a-f')
@@ -54,7 +60,20 @@ bridge_ready() {
       if (data.scope !== "one-live-canary-order" || data.provider !== process.argv[1] || data.buyer !== process.argv[2] ||
           data.expectedOfferings?.length !== 5 || data.pendingJobs?.length !== 0) throw Error();
     })().catch(() => { console.error("ACP worker bridge not ready"); process.exitCode = 1; });
-  ' "$provider" "$buyer" </dev/null
+  ' "$provider" "$2" </dev/null
+}
+
+apply_override() {
+  local target=$1 current
+  current=$("${dc[@]}" ps -q app </dev/null)
+  [[ -n $current && $(docker inspect -f '{{.Id}}' "$current") == "$old" ]] || stop "app changed during validation"
+  if ! "${next[@]}" up -d --no-deps --no-build --pull never app </dev/null || ! ready ||
+     ! bridge_ready "$("${next[@]}" ps -q app </dev/null)" "$target"; then
+    if "${dc[@]}" up -d --no-deps --no-build --pull never app </dev/null && ready; then
+      stop "canary change failed; restored the previous app configuration"
+    fi
+    stop "canary change and automatic rollback failed; inspect the running app"
+  fi
 }
 
 print_pairing_box() {
@@ -77,8 +96,38 @@ if [[ $mode == recover ]]; then
     esac
   done
   [[ -n $dir ]] || stop "the running app does not use a pairing configuration"
-  bridge_ready "$old" || stop "the existing canary did not pass the read-only check"
+  bridge_ready "$old" "$buyer" || stop "the existing canary did not pass the read-only check"
   print_pairing_box
+  exit 0
+fi
+
+if [[ $mode == replace ]]; then
+  new=$(printf '%s' "$4" | tr 'A-F' 'a-f')
+  [[ $new =~ ^0x[a-f0-9]{40}$ && $new != 0x0000000000000000000000000000000000000000 &&
+     $new != "$provider" && $new != "$buyer" ]] || stop "expected a different nonzero buyer wallet"
+  bridge_ready "$old" "$buyer" || stop "the existing canary is not idle or has a different buyer"
+  dir=$(mktemp -d "$HOME/contextkit-acp-buyer.XXXXXX")
+  printf 'services:\n  app:\n    environment:\n      CONTEXTKIT_ACP_MAINNET_BUYER: "%s"\n' "$new" > "$dir/buyer.yml"
+  next=("${dc[@]}" -f "$dir/buyer.yml")
+  docker inspect -f '{{json .Config.Env}}' "$old" |
+    "${next[@]}" run --rm --no-deps --pull never -T --entrypoint node app -e '
+      const before = Object.fromEntries(JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+        .map(entry => [entry.slice(0, entry.indexOf("=")), entry.slice(entry.indexOf("=") + 1)]));
+      const env = process.env;
+      const allowed = new Set(["HOSTNAME", "TERM", "HOME", "PATH", "CONTEXTKIT_ACP_MAINNET_BUYER"]);
+      const changed = [...new Set([...Object.keys(before), ...Object.keys(env)])]
+        .filter(key => !allowed.has(key) && (before[key] ?? "") !== (env[key] ?? ""));
+      if (changed.length || before.CONTEXTKIT_ACP_MAINNET_BUYER !== process.argv[1] ||
+          env.CONTEXTKIT_ACP_MAINNET_BUYER !== process.argv[2] || env.CONTEXTKIT_ACP_REQUIRED !== "false" ||
+          env.CONTEXTKIT_ACP_MAINNET_ENABLED !== "true" || env.CONTEXTKIT_ACP_MAINNET_ADDITIONAL_BUYERS ||
+          !/^[0-9a-f]{64}$/.test(env.CONTEXTKIT_ACP_WORKER_TOKEN ?? "")) {
+        console.error("STOP: unexpected buyer or unrelated environment changed", changed.join(", "));
+        process.exit(1);
+      }
+    ' "$buyer" "$new"
+  bridge_ready "$old" "$buyer" || stop "the canary changed or received a job during validation"
+  apply_override "$new"
+  printf 'ACP_BUYER_UPDATED | GLOBAL_ACP_OFF | %s | %s/buyer.yml\n' "$new" "$dir"
   exit 0
 fi
 
@@ -118,13 +167,5 @@ docker inspect -f '{{json .Config.Env}}' "$old" |
       process.exit(1);
     }
   ' "$provider" "$buyer"
-[[ $(docker inspect -f '{{.Id}}' "$("${dc[@]}" ps -q app)") == "$old" ]] || stop "app changed during validation"
-
-if ! "${next[@]}" up -d --no-deps --no-build --pull never app || ! ready || ! bridge_ready "$("${next[@]}" ps -q app)"; then
-  if "${dc[@]}" up -d --no-deps --no-build --pull never app && ready; then
-    stop "canary activation failed; restored the previous app configuration"
-  fi
-  stop "canary activation and automatic rollback failed; inspect the running app"
-fi
-
+apply_override "$buyer"
 print_pairing_box
