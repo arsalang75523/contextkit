@@ -10,7 +10,10 @@ const maxLag = 20 * 60;
 const requiredTime = 50 * 60;
 const endpoint = "https://contextkit.pro/api";
 const rpcEndpoint = "https://rpc.mainnet.chain.robinhood.com";
-const rpcMethods = new Set(["eth_chainId", "eth_getBlockByNumber", "eth_call", "eth_getBalance", "eth_getLogs"]);
+const archiveRpcEndpoint = "https://robinhood.drpc.org";
+const stateMethods = new Set(["eth_call", "eth_getBalance"]);
+const archiveRpcMethods = new Set(["eth_chainId", "eth_getBlockByNumber", ...stateMethods]);
+const rpcMethods = new Set([...archiveRpcMethods, "eth_getLogs"]);
 const transientHttp = new Set([408, 429, 500, 502, 503, 504]);
 const retryableRpcCodes = new Set([-32000, -32005]);
 const retryDelays = [1000, 2500];
@@ -40,6 +43,7 @@ async function post(url, body, headers = {}) {
 class PilotRpcError extends Error {
   constructor(read, reason, status, code) {
     super("ACP_PILOT_RPC_FAILED");
+    this.reason = reason;
     this.details = ["READ=" + read, "REASON=" + reason, status && "HTTP=" + status,
       code !== undefined && "RPC_CODE=" + code].filter(Boolean).join(" | ");
   }
@@ -55,17 +59,19 @@ function retryAfterMs(header, now) {
   return Number.isNaN(ms) ? 0 : Math.max(ms, 0);
 }
 
-export function createRobinhoodRpc({ fetcher = fetch, now = Date.now,
+export function createRobinhoodRpc({ historical = false, fetcher = fetch, now = Date.now,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+  const url = historical ? archiveRpcEndpoint : rpcEndpoint;
+  const methods = historical ? archiveRpcMethods : rpcMethods;
   let nextReadAt = 0;
   return async (method, params) => {
-    if (!rpcMethods.has(method)) error("ACP_PILOT_RPC_METHOD_NOT_ALLOWED");
-    const read = method === "eth_getBlockByNumber" ? blockRead(params[0]) : method;
+    if (!methods.has(method)) error("ACP_PILOT_RPC_METHOD_NOT_ALLOWED");
+    const read = (historical ? "archive/" : "") + (method === "eth_getBlockByNumber" ? blockRead(params[0]) : method);
     for (let attempt = 0; ; attempt++) {
       const gap = nextReadAt - now();
       if (gap > 0) await wait(gap);
       nextReadAt = now() + requestGap;
-      const response = await fetcher(rpcEndpoint, {
+      const response = await fetcher(url, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -75,6 +81,11 @@ export function createRobinhoodRpc({ fetcher = fetch, now = Date.now,
       if (body?.jsonrpc === "2.0" && body.id === 1 && body.error == null && body.result != null) return body.result;
 
       const code = Number.isSafeInteger(body?.error?.code) ? body.error.code : undefined;
+      const message = body?.error?.message;
+      if (code === -32000 && stateMethods.has(method) && typeof message === "string" &&
+          /^(?:historical state (?:0x)?[a-f\d]{64} is not available\b|missing trie node\b|required historical state unavailable\b)/i.test(message)) {
+        throw new PilotRpcError(read, "historical-state-unavailable", status, code);
+      }
       const reason = !response ? "transport" : status !== 200 ? "http" : body?.error != null ? "json-rpc" : "invalid-response";
       const failure = new PilotRpcError(read, reason, status, code);
       const backoff = retryDelays[attempt];
@@ -136,7 +147,13 @@ async function readBlock(rpc, tag) {
   return block;
 }
 
-async function checkSafeBalance(rpc, buyer, now) {
+async function readAmount(rpc, method, params) {
+  const amount = await rpc(method, params);
+  if (!isQuantity(amount)) throw new PilotRpcError(method, "invalid-balance");
+  return BigInt(amount);
+}
+
+async function checkSafeBalance({ rpc, archiveRpc, now }, buyer) {
   const id = await rpc("eth_chainId", []);
   if (!isQuantity(id) || BigInt(id) !== BigInt(chain)) throw new PilotRpcError("eth_chainId", "wrong-chain");
   const safe = await readBlock(rpc, "safe");
@@ -147,13 +164,30 @@ async function checkSafeBalance(rpc, buyer, now) {
   if (!Number.isSafeInteger(delay) || delay < 0 || delay > maxLag || headAge > 120 || headAge < -30) {
     error("ACP_PILOT_SAFE_HEAD_STALE");
   }
-  const usd = await rpc("eth_call", [{ to: asset, data: "0x70a08231" + buyer.slice(2).padStart(64, "0") }, safe.number]);
-  const gas = await rpc("eth_getBalance", [buyer, safe.number]);
+  const call = { to: asset, data: "0x70a08231" + buyer.slice(2).padStart(64, "0") };
+  let usd, gas;
+  try {
+    usd = await readAmount(rpc, "eth_call", [call, safe.number]);
+    gas = await readAmount(rpc, "eth_getBalance", [buyer, safe.number]);
+  } catch (e) {
+    if (!(e instanceof PilotRpcError) || e.reason !== "historical-state-unavailable" || !archiveRpc) throw e;
+    const archiveId = await archiveRpc("eth_chainId", []);
+    if (!isQuantity(archiveId) || BigInt(archiveId) !== BigInt(chain)) {
+      throw new PilotRpcError("archive/eth_chainId", "wrong-chain");
+    }
+    const match = await readBlock(archiveRpc, safe.number);
+    if (match.hash !== safe.hash || BigInt(match.timestamp) !== BigInt(safe.timestamp)) {
+      throw new PilotRpcError("archive/safe-anchor", "hash-or-time-mismatch");
+    }
+    const ref = { blockHash: safe.hash, requireCanonical: true };
+    const archiveUsd = await readAmount(archiveRpc, "eth_call", [call, ref]);
+    if (usd !== undefined && usd !== archiveUsd) throw new PilotRpcError("archive/eth_call", "balance-disagreement");
+    usd = archiveUsd;
+    gas = await readAmount(archiveRpc, "eth_getBalance", [buyer, ref]);
+  }
   const anchor = await readBlock(rpc, safe.number);
-  if (!isQuantity(usd)) throw new PilotRpcError("eth_call", "invalid-balance");
-  if (!isQuantity(gas)) throw new PilotRpcError("eth_getBalance", "invalid-balance");
   if (anchor.hash !== safe.hash) throw new PilotRpcError("safe-anchor", "hash-changed");
-  if (BigInt(usd) < BigInt(price) || BigInt(gas) <= 0n) error("ACP_PILOT_BALANCE_NOT_SAFE");
+  if (usd < BigInt(price) || gas <= 0n) error("ACP_PILOT_BALANCE_NOT_SAFE");
   return { safeLagSeconds: delay, safe, latest };
 }
 
@@ -215,7 +249,7 @@ export async function runPilot(args, runtime) {
       !names.every((s) => permitted.includes(s))) {
     error(restrictedRetry ? "ACP_PILOT_VIRTUALS_ONLY_REQUIRED" : "ACP_PILOT_DENY_ALL_REQUIRED");
   }
-  const { safeLagSeconds, safe, latest } = await checkSafeBalance(runtime.rpc, buyer, runtime.now);
+  const { safeLagSeconds, safe, latest } = await checkSafeBalance(runtime, buyer);
   const quote = await runtime.post(endpoint + "/x402/skills/search", {}, { "X-ContextKit-Payment-Mode": "acp" });
   const q = quote.body?.acp;
   if (quote.status !== 402 || quote.creditCharge !== "0" || q?.offering !== offer || q?.priceMicros !== price ||
@@ -272,7 +306,8 @@ if (process.argv[1] === "-" || process.argv[1] === fileURLToPath(import.meta.url
       return { record: JSON.parse(readFileSync(journalPath, "utf8")), modifiedMs: st.mtimeMs };
     };
     const result = await runPilot(process.argv.slice(2), {
-      cli, rpc: createRobinhoodRpc(), post, now: Date.now, exists: () => existsSync(journalPath),
+      cli, rpc: createRobinhoodRpc(), archiveRpc: createRobinhoodRpc({ historical: true }),
+      post, now: Date.now, exists: () => existsSync(journalPath),
       previous, archived: () => existsSync(archivePath),
       archive: (saved) => {
         const current = previous();

@@ -112,7 +112,8 @@ function rpcFixture(...steps) {
 }
 
 const rpcResult = (result) => Response.json({ id: 1, jsonrpc: "2.0", result });
-const rpcFailure = (code) => Response.json({ id: 1, jsonrpc: "2.0", error: { code, message: "private backend details" } });
+const rpcFailure = (code, message = "private backend details") => Response.json({ id: 1, jsonrpc: "2.0", error: { code, message } });
+const missingState = () => rpcFailure(-32000, "historical state " + "a".repeat(64) + " is not available");
 
 test("the public RPC honors Retry-After and paces consecutive reads", async () => {
   const f = rpcFixture(new Response("slow down", { status: 429, headers: { "retry-after": "2" } }),
@@ -145,6 +146,82 @@ test("the RPC stops on nonretryable errors or a Retry-After longer than the shor
   });
   assert.deepEqual([...denied.waits, ...later.waits], []);
   assert.equal(denied.reads.length + later.reads.length, 2);
+});
+
+test("a pruned block is reported without retrying or logging internal node details", async () => {
+  const f = rpcFixture(missingState());
+  await assert.rejects(f.rpc("eth_getBalance", [buyer, "0x1"]), {
+    message: "ACP_PILOT_RPC_FAILED",
+    details: "READ=eth_getBalance | REASON=historical-state-unavailable | HTTP=200 | RPC_CODE=-32000",
+  });
+  assert.deepEqual(f.waits, []);
+});
+
+test("the archive client only sends allowed state and block reads to the fixed archive host", async () => {
+  const reads = [];
+  const archiveRpc = createRobinhoodRpc({ historical: true, fetcher: async (url, request) => {
+    assert.equal(url, "https://robinhood.drpc.org");
+    reads.push(JSON.parse(request.body).method);
+    return rpcResult("0x1237");
+  } });
+  assert.equal(await archiveRpc("eth_chainId", []), "0x1237");
+  for (const name of ["eth_getLogs", "eth_sendRawTransaction"]) {
+    await assert.rejects(archiveRpc(name, []), /METHOD_NOT_ALLOWED/);
+  }
+  assert.deepEqual(reads, ["eth_chainId"]);
+});
+
+async function withArchive(f, { archiveChainId = "0x1237", archiveHash, archiveUsd = "0x17800d", archiveGas = "0x1" } = {}) {
+  const official = f.runtime.rpc;
+  const safe = await official("eth_getBlockByNumber", ["safe", false]);
+  const pruned = rpcFixture(missingState());
+  const reads = [];
+  f.runtime.rpc = async (method, params) => method === "eth_getBalance" ? pruned.rpc(method, params) : official(method, params);
+  f.runtime.archiveRpc = async (method, params) => {
+    reads.push([method, params]);
+    if (method === "eth_chainId") return archiveChainId;
+    if (method === "eth_getBlockByNumber") return { ...safe, hash: archiveHash ?? safe.hash };
+    assert.deepEqual(params[1], { blockHash: safe.hash, requireCanonical: true });
+    if (method === "eth_call") return archiveUsd;
+    assert.equal(method, "eth_getBalance");
+    return archiveGas;
+  };
+  return { safe, reads };
+}
+
+test("pruned official state uses the archive for both balances at the exact verified safe hash", async () => {
+  const f = fixture({ priorAge: 7200 });
+  const { safe, reads } = await withArchive(f);
+  assert.deepEqual(await runPilot(args("--retry-check"), f.runtime), { retryReady: true, safeLagSeconds: 900 });
+  const ref = { blockHash: safe.hash, requireCanonical: true };
+  assert.deepEqual(reads, [
+    ["eth_chainId", []],
+    ["eth_getBlockByNumber", [safe.number, false]],
+    ["eth_call", [{ to: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", data: "0x70a08231" + buyer.slice(2).padStart(64, "0") }, ref]],
+    ["eth_getBalance", [buyer, ref]],
+  ]);
+  assert(f.actions.some(([name]) => name === "prior-log-check"));
+  assert(f.journal());
+  assert.equal(f.archived(), null);
+  assert(!f.actions.some(([name]) => ["prepare", "client"].includes(name)));
+});
+
+test("archive disagreement or zero gas stops the live retry before any order or journal change", async () => {
+  for (const [options, readCount, expected] of [
+    [{ archiveChainId: "0x2105" }, 1, /wrong-chain/],
+    [{ archiveHash: "0x" + "c".repeat(64) }, 2, /hash-or-time-mismatch/],
+    [{ archiveUsd: "0x17800e" }, 3, /balance-disagreement/],
+    [{ archiveGas: "0x0" }, 4, /ACP_PILOT_BALANCE_NOT_SAFE/],
+  ]) {
+    const f = fixture({ priorAge: 7200, policy: "Virtuals Only" });
+    const prior = f.journal();
+    const { reads } = await withArchive(f, options);
+    await assert.rejects(runPilot(args("--retry-virtuals-only"), f.runtime), (e) => expected.test(e.details ?? e.message));
+    assert.equal(reads.length, readCount);
+    assert.equal(f.journal(), prior);
+    assert.equal(f.archived(), null);
+    assert(!f.actions.some(([name]) => ["prepare", "client", "prior-log-check"].includes(name)));
+  }
 });
 
 test("preflight uses safe balances and does not prepare, open, or fund an order", async () => {

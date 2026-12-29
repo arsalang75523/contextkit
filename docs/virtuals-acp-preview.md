@@ -92,6 +92,8 @@ For an unfunded attempt stopped at `create-requested` without a job ID, use `--r
 
 The pilot spaces out read-only calls to the public Robinhood RPC and briefly retries transient failures. If it still prints `ACP_PILOT_RPC_FAILED`, the `READ` and status fields identify the failed check without exposing request or response payloads. Keep Deny All and do not retry the order when the chain check fails.
 
+If the official RPC no longer has the safe block's historical state, the pilot reads ETH and USDG from the dRPC archive only after verifying chain 4663 and the exact safe hash against the official RPC. Both reads use that canonical hash, never `latest`. The official RPC is still required for the safe head, the final anchor check, and the prior job log scan.
+
 Process only the resulting job ID with the seller worker's `step --apply` on 4663. Before any buyer funding, verify the safe quote is exactly 0.05 of canonical Robinhood USDG and there is still time for safe funding and submission. The longer expiry can keep funds in escrow longer, so do not fund a stalled job. If the worker's bounded log search cannot find a receipt, give `step` the verified funding hash, then all three funding, submission, and completion hashes for finalization. Explicit hashes only locate receipts; they do not bypass the safe-block and escrow checks.
 
 ## Credit-funded ACP rehearsal
