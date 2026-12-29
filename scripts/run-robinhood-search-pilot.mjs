@@ -9,6 +9,13 @@ const price = 50_000;
 const maxLag = 20 * 60;
 const requiredTime = 50 * 60;
 const endpoint = "https://contextkit.pro/api";
+const rpcEndpoint = "https://rpc.mainnet.chain.robinhood.com";
+const rpcMethods = new Set(["eth_chainId", "eth_getBlockByNumber", "eth_call", "eth_getBalance", "eth_getLogs"]);
+const transientHttp = new Set([408, 429, 500, 502, 503, 504]);
+const retryableRpcCodes = new Set([-32000, -32005]);
+const retryDelays = [1000, 2500];
+const maxRetryWait = 10_000;
+const requestGap = 350;
 const cliPath = "/buyer/cli/node_modules/@virtuals-protocol/acp-cli/dist/bin/acp.js";
 const journalPath = "/buyer/robinhood-search-pilot.json";
 const archivePath = "/buyer/robinhood-search-pilot.before-retry.json";
@@ -30,10 +37,53 @@ async function post(url, body, headers = {}) {
   return { status: res.status, body: await res.json(), creditCharge: res.headers.get("x-contextkit-credit-charged") };
 }
 
-async function rpc(method, params) {
-  const res = await post("https://rpc.mainnet.chain.robinhood.com", { jsonrpc: "2.0", id: 1, method, params });
-  if (res.status !== 200 || res.body?.error || res.body?.result == null) error("ACP_PILOT_RPC_FAILED");
-  return res.body.result;
+class PilotRpcError extends Error {
+  constructor(read, reason, status, code) {
+    super("ACP_PILOT_RPC_FAILED");
+    this.details = ["READ=" + read, "REASON=" + reason, status && "HTTP=" + status,
+      code !== undefined && "RPC_CODE=" + code].filter(Boolean).join(" | ");
+  }
+}
+
+function blockRead(tag) {
+  return "eth_getBlockByNumber:" + (tag === "safe" || tag === "latest" ? tag : "number");
+}
+
+function retryAfterMs(header, now) {
+  if (!header) return 0;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+  return Number.isNaN(ms) ? 0 : Math.max(ms, 0);
+}
+
+export function createRobinhoodRpc({ fetcher = fetch, now = Date.now,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+  let nextReadAt = 0;
+  return async (method, params) => {
+    if (!rpcMethods.has(method)) error("ACP_PILOT_RPC_METHOD_NOT_ALLOWED");
+    const read = method === "eth_getBlockByNumber" ? blockRead(params[0]) : method;
+    for (let attempt = 0; ; attempt++) {
+      const gap = nextReadAt - now();
+      if (gap > 0) await wait(gap);
+      nextReadAt = now() + requestGap;
+      const response = await fetcher(rpcEndpoint, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }).catch(() => null);
+      const status = response?.status;
+      const body = status === 200 ? await response.json().catch(() => null) : null;
+      if (body?.jsonrpc === "2.0" && body.id === 1 && body.error == null && body.result != null) return body.result;
+
+      const code = Number.isSafeInteger(body?.error?.code) ? body.error.code : undefined;
+      const reason = !response ? "transport" : status !== 200 ? "http" : body?.error != null ? "json-rpc" : "invalid-response";
+      const failure = new PilotRpcError(read, reason, status, code);
+      const backoff = retryDelays[attempt];
+      if (backoff === undefined || (response && !transientHttp.has(status) && !retryableRpcCodes.has(code))) throw failure;
+      const waitMs = Math.max(backoff, retryAfterMs(response?.headers.get("retry-after"), now()));
+      if (waitMs > maxRetryWait) throw failure;
+      nextReadAt = now() + waitMs;
+    }
+  };
 }
 
 function cli(args) {
@@ -72,29 +122,40 @@ function cli(args) {
   });
 }
 
-async function checkSafeBalance(rpc, buyer, now) {
-  const [id, safe, latest] = await Promise.all([
-    rpc("eth_chainId", []), rpc("eth_getBlockByNumber", ["safe", false]), rpc("eth_getBlockByNumber", ["latest", false]),
-  ]);
-  if (BigInt(id) !== BigInt(chain) || !safe?.number || !safe.hash || !latest?.number || BigInt(latest.number) < BigInt(safe.number)) {
-    error("ACP_PILOT_RPC_FAILED");
+const hex = (n) => "0x" + n.toString(16);
+const isQuantity = (value) => typeof value === "string" && /^0x[a-f\d]+$/i.test(value);
+const topicAddress = (address) => "0x" + address.slice(2).padStart(64, "0");
+
+async function readBlock(rpc, tag) {
+  const block = await rpc("eth_getBlockByNumber", [tag, false]);
+  if (!isQuantity(block?.number) || !isQuantity(block.timestamp) || typeof block.hash !== "string" ||
+      !/^0x[a-f\d]{64}$/i.test(block.hash) ||
+      (isQuantity(tag) && BigInt(block.number) !== BigInt(tag))) {
+    throw new PilotRpcError(blockRead(tag), "invalid-block");
   }
+  return block;
+}
+
+async function checkSafeBalance(rpc, buyer, now) {
+  const id = await rpc("eth_chainId", []);
+  if (!isQuantity(id) || BigInt(id) !== BigInt(chain)) throw new PilotRpcError("eth_chainId", "wrong-chain");
+  const safe = await readBlock(rpc, "safe");
+  const latest = await readBlock(rpc, "latest");
+  if (BigInt(latest.number) < BigInt(safe.number)) throw new PilotRpcError(blockRead("latest"), "behind-safe");
   const delay = Number(BigInt(latest.timestamp) - BigInt(safe.timestamp));
   const headAge = now() / 1000 - Number(BigInt(latest.timestamp));
   if (!Number.isSafeInteger(delay) || delay < 0 || delay > maxLag || headAge > 120 || headAge < -30) {
     error("ACP_PILOT_SAFE_HEAD_STALE");
   }
-  const [usd, gas, anchor] = await Promise.all([
-    rpc("eth_call", [{ to: asset, data: "0x70a08231" + buyer.slice(2).padStart(64, "0") }, safe.number]),
-    rpc("eth_getBalance", [buyer, safe.number]), rpc("eth_getBlockByNumber", [safe.number, false]),
-  ]);
-  if (anchor?.hash !== safe.hash) error("ACP_PILOT_RPC_FAILED");
+  const usd = await rpc("eth_call", [{ to: asset, data: "0x70a08231" + buyer.slice(2).padStart(64, "0") }, safe.number]);
+  const gas = await rpc("eth_getBalance", [buyer, safe.number]);
+  const anchor = await readBlock(rpc, safe.number);
+  if (!isQuantity(usd)) throw new PilotRpcError("eth_call", "invalid-balance");
+  if (!isQuantity(gas)) throw new PilotRpcError("eth_getBalance", "invalid-balance");
+  if (anchor.hash !== safe.hash) throw new PilotRpcError("safe-anchor", "hash-changed");
   if (BigInt(usd) < BigInt(price) || BigInt(gas) <= 0n) error("ACP_PILOT_BALANCE_NOT_SAFE");
   return { safeLagSeconds: delay, safe, latest };
 }
-
-const hex = (n) => "0x" + n.toString(16);
-const topicAddress = (address) => "0x" + address.slice(2).padStart(64, "0");
 
 async function reconcilePrevious(runtime, buyer, provider, safe, latest) {
   if (runtime.archived()) error("ACP_PILOT_RETRY_ALREADY_USED");
@@ -115,11 +176,7 @@ async function reconcilePrevious(runtime, buyer, provider, safe, latest) {
   const end = BigInt(latest.number);
   const cutoff = BigInt(started - clockMarginSeconds);
   let low = end > 100_000n ? end - 100_000n : 0n, high = end;
-  const blockAt = async (n) => {
-    const block = await runtime.rpc("eth_getBlockByNumber", [hex(n), false]);
-    if (!block?.number || BigInt(block.number) !== n || !block.hash || !block.timestamp) error("ACP_PILOT_RPC_FAILED");
-    return block;
-  };
+  const blockAt = (n) => readBlock(runtime.rpc, hex(n));
   if (BigInt((await blockAt(low)).timestamp) >= cutoff) error("ACP_PILOT_PREVIOUS_HISTORY_TOO_OLD");
   while (high - low > 1n) {
     const middle = (low + high) / 2n;
@@ -132,11 +189,11 @@ async function reconcilePrevious(runtime, buyer, provider, safe, latest) {
       address: escrow, fromBlock: hex(first), toBlock: hex(last),
       topics: [createdTopic, null, topicAddress(buyer), topicAddress(provider)],
     }]);
-    if (!Array.isArray(logs)) error("ACP_PILOT_RPC_FAILED");
+    if (!Array.isArray(logs)) throw new PilotRpcError("eth_getLogs", "invalid-logs");
     if (logs.length) error("ACP_PILOT_PREVIOUS_JOB_FOUND");
   }
-  if ((await blockAt(end)).hash !== latest.hash ||
-      (await blockAt(BigInt(safe.number))).hash !== safe.hash) error("ACP_PILOT_RPC_FAILED");
+  if ((await blockAt(end)).hash !== latest.hash) throw new PilotRpcError("latest-anchor", "hash-changed");
+  if ((await blockAt(BigInt(safe.number))).hash !== safe.hash) throw new PilotRpcError("safe-anchor", "hash-changed");
   return { previous };
 }
 
@@ -215,7 +272,7 @@ if (process.argv[1] === "-" || process.argv[1] === fileURLToPath(import.meta.url
       return { record: JSON.parse(readFileSync(journalPath, "utf8")), modifiedMs: st.mtimeMs };
     };
     const result = await runPilot(process.argv.slice(2), {
-      cli, rpc, post, now: Date.now, exists: () => existsSync(journalPath),
+      cli, rpc: createRobinhoodRpc(), post, now: Date.now, exists: () => existsSync(journalPath),
       previous, archived: () => existsSync(archivePath),
       archive: (saved) => {
         const current = previous();
@@ -235,7 +292,8 @@ if (process.argv[1] === "-" || process.argv[1] === fileURLToPath(import.meta.url
     else if (result.jobId) console.log("ACP_SEARCH_JOB_OPENED | 4663 | " + result.jobId + " | NOT_FUNDED");
     else console.log("ACP_SEARCH_PREFLIGHT_OK | SAFE_LAG_SECONDS=" + result.safeLagSeconds + " | NO_WRITES");
   } catch (e) {
-    console.error("STOP:", /^ACP_PILOT_[A-Z_]+$/.test(e?.message) ? e.message : "ACP_PILOT_FAILED");
+    const code = /^ACP_PILOT_[A-Z_]+$/.test(e?.message) ? e.message : "ACP_PILOT_FAILED";
+    console.error("STOP:", code + (e instanceof PilotRpcError ? " | " + e.details : ""));
     process.exitCode = 1;
   }
 }

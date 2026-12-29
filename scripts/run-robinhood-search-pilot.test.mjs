@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runPilot } from "./run-robinhood-search-pilot.mjs";
+import { createRobinhoodRpc, runPilot } from "./run-robinhood-search-pilot.mjs";
 
 const now = 1_800_000_000_000;
 const agent = "11111111-2222-3333-4444-555555555555";
@@ -15,7 +15,7 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
   const actions = [];
   const latestNumber = 20_000;
   const block = (n, seconds = now / 1000 - (latestNumber - n) * 10) => ({
-    number: "0x" + n.toString(16), hash: "hash-" + n, timestamp: String(seconds),
+    number: "0x" + n.toString(16), hash: "0x" + n.toString(16).padStart(64, "0"), timestamp: "0x" + seconds.toString(16),
   });
   const safe = block(latestNumber - Math.floor(safeLag / 10), now / 1000 - safeLag);
   return {
@@ -92,6 +92,61 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
   };
 }
 
+function rpcFixture(...steps) {
+  let time = 0;
+  const waits = [], reads = [];
+  const rpc = createRobinhoodRpc({
+    now: () => time,
+    wait: async (ms) => { waits.push(ms); time += ms; },
+    fetcher: async (url, request) => {
+      assert.equal(url, "https://rpc.mainnet.chain.robinhood.com");
+      assert.equal(request.redirect, "error");
+      reads.push(JSON.parse(request.body));
+      assert(steps.length, "unexpected RPC read");
+      const step = steps.shift();
+      if (step instanceof Error) throw step;
+      return step;
+    },
+  });
+  return { rpc, waits, reads };
+}
+
+const rpcResult = (result) => Response.json({ id: 1, jsonrpc: "2.0", result });
+const rpcFailure = (code) => Response.json({ id: 1, jsonrpc: "2.0", error: { code, message: "private backend details" } });
+
+test("the public RPC honors Retry-After and paces consecutive reads", async () => {
+  const f = rpcFixture(new Response("slow down", { status: 429, headers: { "retry-after": "2" } }),
+    rpcResult("0x1237"), rpcResult("0x1"));
+  assert.equal(await f.rpc("eth_chainId", []), "0x1237");
+  assert.equal(await f.rpc("eth_getBalance", [buyer, "safe"]), "0x1");
+  assert.deepEqual(f.waits, [2000, 350]);
+  assert.deepEqual(f.reads.map((r) => r.method), ["eth_chainId", "eth_chainId", "eth_getBalance"]);
+  await assert.rejects(f.rpc("eth_sendRawTransaction", []), /METHOD_NOT_ALLOWED/);
+  assert.equal(f.reads.length, 3);
+});
+
+test("transport and RPC server failures cannot keep the pilot retrying indefinitely", async () => {
+  const f = rpcFixture(Error("private transport details"), rpcFailure(-32000), rpcFailure(-32005));
+  await assert.rejects(f.rpc("eth_getLogs", [{}]), {
+    message: "ACP_PILOT_RPC_FAILED", details: "READ=eth_getLogs | REASON=json-rpc | HTTP=200 | RPC_CODE=-32005",
+  });
+  assert.deepEqual(f.waits, [1000, 2500]);
+  assert.equal(f.reads.length, 3);
+});
+
+test("the RPC stops on nonretryable errors or a Retry-After longer than the short pilot can wait", async () => {
+  const denied = rpcFixture(rpcFailure(-32602));
+  await assert.rejects(denied.rpc("eth_getBlockByNumber", ["safe", false]), {
+    message: "ACP_PILOT_RPC_FAILED", details: "READ=eth_getBlockByNumber:safe | REASON=json-rpc | HTTP=200 | RPC_CODE=-32602",
+  });
+  const later = rpcFixture(new Response("", { status: 429, headers: { "retry-after": "60" } }));
+  await assert.rejects(later.rpc("eth_chainId", []), {
+    message: "ACP_PILOT_RPC_FAILED", details: "READ=eth_chainId | REASON=http | HTTP=429",
+  });
+  assert.deepEqual([...denied.waits, ...later.waits], []);
+  assert.equal(denied.reads.length + later.reads.length, 2);
+});
+
 test("preflight uses safe balances and does not prepare, open, or fund an order", async () => {
   const f = fixture();
   assert.deepEqual(await runPilot(args("--check"), f.runtime), { safeLagSeconds: 900 });
@@ -103,6 +158,25 @@ test("preflight uses safe balances and does not prepare, open, or fund an order"
     assert.equal(rejected.journal(), null);
     assert(!rejected.actions.some(([name]) => name !== "agent"));
   }
+});
+
+test("an inconsistent safe block stops a retry before any attempt or journal write", async () => {
+  const f = fixture({ policy: "Virtuals Only", priorAge: 7200 });
+  const rpc = f.runtime.rpc;
+  f.runtime.rpc = async (method, params) => {
+    const result = await rpc(method, params);
+    if (method === "eth_getBlockByNumber" && params[0] === result.number) {
+      return { ...result, hash: "0x" + "b".repeat(64) };
+    }
+    return result;
+  };
+  const original = f.journal();
+  await assert.rejects(runPilot(args("--retry-virtuals-only"), f.runtime), {
+    message: "ACP_PILOT_RPC_FAILED", details: "READ=safe-anchor | REASON=hash-changed",
+  });
+  assert.equal(f.journal(), original);
+  assert.equal(f.archived(), null);
+  assert(!f.actions.some(([name]) => ["prepare", "client", "prior-log-check"].includes(name)));
 });
 
 test("open keeps the result credential local and creates exactly one unfunded, no-hook job", async () => {

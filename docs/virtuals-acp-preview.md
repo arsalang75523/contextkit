@@ -90,6 +90,8 @@ docker run --rm -i --pull never --name contextkit-acp-buyer-cli --hostname conte
 
 For an unfunded attempt stopped at `create-requested` without a job ID, use `--retry-check` while the buyer remains on Deny All. It waits for the old maximum expiry to pass on the safe head and checks the canonical creation logs for the same wallets; an existing job stops recovery. Only after `ACP_PILOT_RETRY_READY` may the owner temporarily set the **buyer EVM signer** to Virtuals Only and explicitly run `--retry-virtuals-only`. That mode rechecks the chain, preserves the original journal, and opens at most one unfunded retry. Virtuals Only is not an amount cap. Restore Deny All after the command returns, including on failure. Never apply No Policy or change the seller or Solana wallet for this retry.
 
+The pilot spaces out read-only calls to the public Robinhood RPC and briefly retries transient failures. If it still prints `ACP_PILOT_RPC_FAILED`, the `READ` and status fields identify the failed check without exposing request or response payloads. Keep Deny All and do not retry the order when the chain check fails.
+
 Process only the resulting job ID with the seller worker's `step --apply` on 4663. Before any buyer funding, verify the safe quote is exactly 0.05 of canonical Robinhood USDG and there is still time for safe funding and submission. The longer expiry can keep funds in escrow longer, so do not fund a stalled job. If the worker's bounded log search cannot find a receipt, give `step` the verified funding hash, then all three funding, submission, and completion hashes for finalization. Explicit hashes only locate receipts; they do not bypass the safe-block and escrow checks.
 
 ## Credit-funded ACP rehearsal
