@@ -3,6 +3,7 @@ import { Activity, ArrowRight, Layers, LockKeyhole } from "lucide-react";
 import { publishedKitReport } from "@/content/kit-report";
 import { formatKitUsd, kitAllocationCents, kitAllocationPercent, kitFundingTotals } from "@/lib/kit-policy";
 import { websiteCard } from "@/lib/social-card";
+import { KitTrace } from "./kit-trace";
 import styles from "./kit.module.css";
 
 const title = "$KIT Token Policy";
@@ -121,35 +122,4 @@ export default function KitPage() {
 
 function Amount({ value }: { value: string | null }) {
   return <span className={value === null ? styles.unreported : styles.amount}>{value ?? "Not reported"}</span>;
-}
-
-const incomingTraces = ["M38 78h47c70 0 80 72 150 72", "M38 222h47c70 0 80-72 150-72"];
-const traceToCenter = "H310";
-
-function KitTrace() {
-  return (
-    <svg viewBox="0 0 480 300" className={styles.artwork} fill="none" aria-hidden="true" focusable="false">
-      <g className={styles.guides}>
-        <path d="M30 49V30h19m382 0h19v19m0 202v19h-19m-382 0H30v-19" />
-        <path d="M30 150h420M310 30v240" strokeDasharray="2 7" />
-        <circle cx="310" cy="150" r="106" strokeDasharray="1 5" />
-        <circle cx="310" cy="150" r="84" />
-        <circle cx="310" cy="150" r="59" />
-      </g>
-      <g className={styles.trace}>
-        <path d={incomingTraces[0] + traceToCenter + incomingTraces[1]} />
-        <circle cx="38" cy="78" r="3.5" />
-        <circle cx="38" cy="222" r="3.5" />
-        {incomingTraces.map(trace => (
-          <path key={trace} className={styles.tracePulse} pathLength="100" d={trace + traceToCenter} />
-        ))}
-      </g>
-      <circle className={styles.orbit} cx="310" cy="150" r="39" />
-      <g className={styles.rotor}>
-        <circle className={styles.orbitArc} cx="310" cy="150" r="39" pathLength="100" />
-        <path className={styles.spark} d="M310 127v46m-23-23h46m-39-16 32 32m0-32-32 32" />
-      </g>
-      <circle className={styles.anchor} cx="310" cy="150" r="5" />
-    </svg>
-  );
 }
