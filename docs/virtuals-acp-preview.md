@@ -72,6 +72,8 @@ The Virtuals CLI derives an offering job's expiry from the listing SLA. A 10-min
 
 After deploying, the operator must explicitly enable `CONTEXTKIT_ACP_ROBINHOOD_SEARCH_PILOT_ENABLED=true` with one allowlisted buyer, no additional buyers, and `CONTEXTKIT_ACP_REQUIRED=false`. It only permits `pilot: "robinhood-search-safe"` on the direct intent endpoint for `skill-search`, chain 4663, and 0.05 USDG. Ordinary intents keep their 15-minute acceptance and 30-minute expiry limits. This pilot accepts an intent for up to 45 minutes and only quotes a safe job with at least 50 minutes remaining and an expiry no later than 90 minutes after intent preparation.
 
+On an already paired idle canary, `deploy-virtuals-acp.sh RELEASE --enable-robinhood-search-pilot BUYER PROVIDER` performs the app-only upgrade and sets that single flag. It preserves the running Compose files, wallet scope, and worker token, and checks the bridge again after upgrade. Use a pinned commit from the ACP branch and retain the printed overlay path. The regular deploy mode still requires ACP to be off.
+
 From the repository on the host with the **already configured and funded** buyer profile, run this read-only preflight. Use the buyer agent ID and the two verified, distinct wallets in the placeholders:
 
 ```sh
