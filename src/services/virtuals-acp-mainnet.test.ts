@@ -5,7 +5,7 @@ import { AppKV } from "@/storage/app-kv";
 import { ApiKeyService } from "@/services/api-key-service";
 import { nativeX402Chains } from "@/lib/native-x402-chains";
 import { acpMainnetContract } from "@/lib/virtuals-acp-escrow";
-import { VirtualsAcpMainnet } from "./virtuals-acp-mainnet";
+import { robinhoodSearchPilot, VirtualsAcpMainnet } from "./virtuals-acp-mainnet";
 
 const buyer = "0x" + "ab".repeat(20), provider = "0x" + "cd".repeat(20);
 const secondBuyer = "0x" + "21".repeat(20), outsider = "0x" + "34".repeat(20);
@@ -13,7 +13,8 @@ const now = 1_800_000_000_000;
 const receipts = { fundingTxHash: toHex(1, { size: 32 }), submitTxHash: toHex(2, { size: 32 }), completeTxHash: toHex(3, { size: 32 }) };
 const skillId = "exp_" + "a".repeat(24);
 
-async function fixture(network: keyof typeof nativeX402Chains, data = new Map<string, string>(), additionalBuyers: string[] = []) {
+async function fixture(network: keyof typeof nativeX402Chains, data = new Map<string, string>(), additionalBuyers: string[] = [],
+  robinhoodSearchPilotEnabled = false) {
   const kv = {
     get: async (key: string) => JSON.parse(data.get(key) ?? "null"),
     put: async (key: string, value: string) => { data.set(key, value); },
@@ -23,9 +24,11 @@ async function fixture(network: keyof typeof nativeX402Chains, data = new Map<st
   const ref = { chainId, jobId: "11" };
   const keys = new ApiKeyService({ CONTEXTKIT_KV: kv });
   const key = (await keys.create({ name: "ACP fixture", environment: "live", scopes: ["context:write"] }, "acct_test")).key;
-  const phase = { status: "open" as "open" | "funded" | "completed" | "expired", gross: 0, verify: true, staged: 0, fulfilled: 0 };
-  const orders = new VirtualsAcpMainnet({ provider, buyer, additionalBuyers, store: new AppKV(kv), keys, now: () => now,
-    async readJob() { return { status: phase.status, blockNumber: 50n, amountMicros: BigInt(phase.gross), expiresAt: now / 1000 + 600 }; },
+  const phase = { status: "open" as "open" | "funded" | "completed" | "expired", gross: 0, verify: true, staged: 0, fulfilled: 0,
+    now, jobExpiry: now / 1000 + 600 };
+  const orders = new VirtualsAcpMainnet({ provider, buyer, additionalBuyers, robinhoodSearchPilotEnabled, store: new AppKV(kv),
+    keys, now: () => phase.now,
+    async readJob() { return { status: phase.status, blockNumber: 50n, amountMicros: BigInt(phase.gross), expiresAt: phase.jobExpiry }; },
     async findReceipts() { return receipts; },
     async verifyEscrow() {
       if (!phase.verify) return { status: "pending" };
@@ -122,4 +125,64 @@ test("a second wallet cannot quote concurrently for the same ContextKit account"
   base.phase.status = "expired";
   assert.equal((await base.orders.advance(base.ref, base.history(one.requirement.intentId))).status, "ignored");
   assert.equal((await robinhood.orders.advance(robinhood.ref, robinhood.history(two.requirement.intentId, secondBuyer))).status, "quote");
+});
+
+test("only the explicitly enabled single-buyer Robinhood Search pilot gets the longer window", async () => {
+  const off = await fixture("robinhood");
+  const base = await fixture("base", undefined, [], true);
+  const cohort = await fixture("robinhood", undefined, [secondBuyer], true);
+  const pilot = await fixture("robinhood", undefined, [], true);
+  const prepare = (f: typeof pilot, operation = "skill-search", clientWallet = buyer) => f.orders.prepare({
+    chainId: f.ref.chainId, clientWallet, operation, body: { query: "fixture" }, pilot: robinhoodSearchPilot,
+  });
+  for (const f of [off, base, cohort]) await assert.rejects(prepare(f), /acp_pilot_unavailable/);
+  await assert.rejects(prepare(pilot, "skill-inspect"), /acp_pilot_unavailable/);
+  await assert.rejects(prepare(pilot, "skill-search", outsider), /invalid_acp_intent/);
+
+  const normal = await pilot.orders.prepare({ chainId: pilot.ref.chainId, clientWallet: buyer, operation: "skill-search",
+    body: { query: "fixture" } });
+  const extended = await prepare(pilot);
+  assert.equal(normal.pilotTiming, undefined);
+  assert.equal(Date.parse(normal.acceptUntil) - now, 15 * 60_000);
+  assert.equal(Date.parse(extended.acceptUntil) - now, 45 * 60_000);
+  assert.equal(Date.parse(extended.pilotTiming!.jobExpiresBy) - now, 90 * 60_000);
+  assert.equal(extended.pilotTiming!.minimumRemainingSeconds, 3000);
+  assert.equal(extended.priceMicros, 50000);
+  assert.equal(extended.asset, "USDG");
+  pilot.phase.jobExpiry = now / 1000 + 89 * 60;
+  assert.equal((await pilot.orders.advance(pilot.ref, pilot.history(normal.requirement.intentId))).status, "waiting");
+  assert.equal(await pilot.orders.pending(), null);
+});
+
+test("a slow Robinhood pilot requires a bounded expiry and verified safe escrow and settlement", async () => {
+  const { orders, phase, ref, history } = await fixture("robinhood", undefined, [], true);
+  const order = await orders.prepare({ chainId: ref.chainId, clientWallet: buyer, operation: "skill-search",
+    body: { query: "fixture" }, pilot: robinhoodSearchPilot });
+  const intentId = order.requirement.intentId, observe = () => orders.advance(ref, history(intentId), receipts);
+  const latestExpiry = Date.parse(order.pilotTiming!.jobExpiresBy) / 1000;
+  phase.now += 20 * 60_000;
+  phase.jobExpiry = latestExpiry + 1;
+  assert.equal((await observe()).status, "waiting");
+  phase.jobExpiry = phase.now / 1000 + 2999;
+  assert.equal((await observe()).status, "waiting");
+  phase.jobExpiry = latestExpiry - 1;
+  assert.deepEqual(await observe(), { status: "quote", priceMicros: 50000, currency: "USDG" });
+  assert.equal(phase.staged, 0);
+  phase.now += 35 * 60_000;
+  phase.gross = 50000;
+  phase.status = "funded";
+  phase.verify = false;
+  assert.equal((await observe()).status, "waiting");
+  assert.equal(phase.staged, 0);
+  phase.verify = true;
+  assert.equal((await observe()).status, "submit");
+  assert.deepEqual(await orders.result(intentId, order.resultSecret), { status: "pending" });
+  phase.now += 35 * 60_000;
+  phase.status = "completed";
+  phase.verify = false;
+  assert.equal((await observe()).status, "waiting");
+  assert.equal(phase.fulfilled, 0);
+  phase.verify = true;
+  assert.equal((await observe()).status, "completed");
+  assert.equal(phase.fulfilled, 1);
 });

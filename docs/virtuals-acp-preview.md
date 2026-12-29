@@ -66,6 +66,28 @@ Both entry points use the same private intent. From Virtuals, first POST `{chain
 
 Verify live settlement for all five offerings before changing production checkout. The ACP-only flag stops NEW credit and x402 orders; existing idempotent credit receipts, valid x402 resume tokens, balances, and Library entitlements are preserved. The pilot's buyer restriction still applies while this flag is set, so do not flip it for the public deployment during canary testing. Playground and other free previews are not paid orders. ACP does not run a second separately billed Skill Review.
 
+### Private Robinhood Search pilot
+
+The Virtuals CLI derives an offering job's expiry from the listing SLA. A 10-minute expiry is too short when the Robinhood safe head is more than 10 minutes behind. Do not change the listing or settle against the latest head. Instead, use one no-hook custom job with a bounded expiry and the same authenticated buyer requirement and canonical escrow checks as the ordinary pilot.
+
+After deploying, the operator must explicitly enable `CONTEXTKIT_ACP_ROBINHOOD_SEARCH_PILOT_ENABLED=true` with one allowlisted buyer, no additional buyers, and `CONTEXTKIT_ACP_REQUIRED=false`. It only permits `pilot: "robinhood-search-safe"` on the direct intent endpoint for `skill-search`, chain 4663, and 0.05 USDG. Ordinary intents keep their 15-minute acceptance and 30-minute expiry limits. This pilot accepts an intent for up to 45 minutes and only quotes a safe job with at least 50 minutes remaining and an expiry no later than 90 minutes after intent preparation.
+
+From the repository on the host with the **already configured and funded** buyer profile, run this read-only preflight. Use the buyer agent ID and the two verified, distinct wallets in the placeholders:
+
+```sh
+docker run --rm -i --pull never --name contextkit-acp-buyer-cli --hostname contextkit-acp-buyer-cli \
+  --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp:rw,nosuid,nodev --workdir /buyer \
+  --mount "type=bind,source=$HOME/contextkit-acp-buyer-cli,target=/buyer" \
+  --env HOME=/buyer --env ACP_CONFIG_DIR=/buyer/acp --entrypoint node node:22-bookworm-slim \
+  --input-type=module - --check "$BUYER_AGENT_ID" "$BUYER_WALLET" "$PROVIDER_WALLET" \
+  < scripts/run-robinhood-search-pilot.mjs
+```
+
+`--check` verifies Deny All, safe USDG and ETH, at most 20 minutes of safe-head lag, and the regular Search quote; it does not prepare an intent or prove the private flag is enabled. Only after the owner accepts the longer expiry and potential gas cost, use `--open` instead of `--check`. It prepares one intent, creates one job with owner approval, and sends only the intent ID as the buyer's requirement. It never funds, completes, or changes a wallet policy. The journal is private in the buyer profile; do not share it or retry an uncertain creation.
+
+Process only the resulting job ID with the seller worker's `step --apply` on 4663. Before any buyer funding, verify the safe quote is exactly 0.05 of canonical Robinhood USDG and there is still time for safe funding and submission. The longer expiry can keep funds in escrow longer, so do not fund a stalled job. If the worker's bounded log search cannot find a receipt, give `step` the verified funding hash, then all three funding, submission, and completion hashes for finalization. Explicit hashes only locate receipts; they do not bypass the safe-block and escrow checks.
+
 ## Credit-funded ACP rehearsal
 
 The direct `virtuals-wallet` route never debits ContextKit credit. The distinct `contextkit-credit` route is not live: if explicitly selected, it returns `acp_credit_funding_unavailable` rather than falling back to another payment rail. On legacy API routes using the ACP cutover, select it with `X-ContextKit-Payment-Mode: acp-credit`.

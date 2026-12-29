@@ -10,6 +10,11 @@ import type { AcpJobRef } from "@/services/virtuals-acp-preview";
 
 const acceptMs = 15 * 60_000;
 const maxJobMs = 30 * 60_000;
+export const robinhoodSearchPilot = "robinhood-search-safe" as const;
+const pilotAcceptMs = 45 * 60_000;
+const pilotMaxJobMs = 90 * 60_000;
+const pilotMinRemainingMs = 50 * 60_000;
+const pilotPriceMicros = 50_000;
 const retainMs = 24 * 60 * 60_000;
 const maxBytes = 2 * 1024 * 1024;
 const digest = (input: string) => createHash("sha256").update(input).digest("hex");
@@ -28,6 +33,7 @@ type Intent = {
   id: string; chainId: number; client: string; provider: string;
   operation: AcpOperation; body: Record<string, unknown>; owner?: Owner; secretHash?: string;
   acceptUntil: number; expiresAt: number; state: State;
+  pilotJobExpiresBy?: number;
   ref?: AcpJobRef; startBlock?: string; data?: string;
 };
 export type AcpMainnetExecution = Pick<Intent, "id" | "chainId" | "client" | "provider" | "operation" | "body" | "owner">;
@@ -38,6 +44,7 @@ type WorkResult = { kind: "prepared" | "result"; data: unknown };
 type ActiveOrder = { ref: AcpJobRef; client: string; ownerId?: string; expiresAt: number };
 type Options = {
   provider: string; buyer: string; additionalBuyers?: readonly string[]; store: AppKV;
+  robinhoodSearchPilotEnabled?: boolean;
   keys: Pick<ApiKeyService, "authenticate" | "isLiveWriteKey">;
   preflight(input: AcpMainnetExecution): Promise<void>;
   stage(input: AcpMainnetExecution): Promise<WorkResult>;
@@ -62,11 +69,16 @@ export class VirtualsAcpMainnet {
     this.activeKey = "virtuals-acp-mainnet:active:" + opts.provider;
   }
 
-  async prepare(input: { chainId: number; operation: string; clientWallet: string; body: unknown }, apiKey?: string) {
+  async prepare(input: { chainId: number; operation: string; clientWallet: string; body: unknown;
+    pilot?: typeof robinhoodSearchPilot }, apiKey?: string) {
     const network = acpMainnetNetwork(input.chainId);
     const operation = acpOperationSpec(input.operation);
     const client = acpWallet(input.clientWallet);
     if (!network || !operation || !client || !this.buyers.includes(client)) throw new Error("invalid_acp_intent");
+    const usePilot = input.pilot === robinhoodSearchPilot;
+    if (usePilot && !this.pilotAllowed(input.chainId, input.operation, client, operation.priceMicros)) {
+      throw new Error("acp_pilot_unavailable");
+    }
     const owner = apiKey ? await this.owner(apiKey) : undefined;
     if (operation.accountRequired ? !owner : !!apiKey) throw new Error("invalid_acp_credentials");
     const body = parseAcpInput(operation.operation, input.body);
@@ -76,11 +88,15 @@ export class VirtualsAcpMainnet {
     const now = this.now();
     const intent: Intent = { id, chainId: input.chainId, operation: operation.operation, body, owner,
       client, provider: this.opts.provider, state: "prepared",
-      ...(secret && { secretHash: digest(secret) }), acceptUntil: now + acceptMs, expiresAt: now + retainMs };
+      ...(secret && { secretHash: digest(secret) }), acceptUntil: now + (usePilot ? pilotAcceptMs : acceptMs),
+      expiresAt: now + retainMs, ...(usePilot && { pilotJobExpiresBy: now + pilotMaxJobMs }) };
     await this.opts.preflight(intent);
     await this.save(this.opts.store, intent, { state: "prepared" });
     return { requirement: { intentId: id }, resultSecret: secret, priceMicros: operation.priceMicros, offering: acpOfferingNames[operation.group],
-      chainId: intent.chainId, asset: nativeX402Chains[network].symbol, provider: intent.provider, acceptUntil: new Date(intent.acceptUntil).toISOString() };
+      chainId: intent.chainId, asset: nativeX402Chains[network].symbol, provider: intent.provider,
+      acceptUntil: new Date(intent.acceptUntil).toISOString(),
+      ...(intent.pilotJobExpiresBy && { pilotTiming: { mode: robinhoodSearchPilot,
+        jobExpiresBy: new Date(intent.pilotJobExpiresBy).toISOString(), minimumRemainingSeconds: pilotMinRemainingMs / 1000 } }) };
   }
 
   async pendingJobs() {
@@ -116,6 +132,7 @@ export class VirtualsAcpMainnet {
       (intent.ref ? !sameRef(intent.ref, ref) : !this.buyers.includes(intent.client)) ||
       intent.state === "closed") return { status: "ignored" };
     if (intent.state === "completed") return { status: "completed" };
+    if (intent.pilotJobExpiresBy && spec.priceMicros !== pilotPriceMicros) return { status: "review" };
     const terms = { ...ref, client: intent.client, provider: intent.provider, operation: intent.operation };
     try {
       const chainJob = await (this.opts.readJob ?? readAcpMainnetJob)(network, terms);
@@ -127,11 +144,12 @@ export class VirtualsAcpMainnet {
           return work(store, current);
         });
       if (chainJob.status === "open") {
-        if (intent.state !== "prepared" || intent.acceptUntil < this.now() || chainJob.amountMicros !== 0n ||
-          chainJob.expiresAt * 1000 > this.now() + maxJobMs || !await this.permitted(intent)) return { status: "waiting" };
+        if (intent.state !== "prepared" || chainJob.amountMicros !== 0n ||
+          !this.canQuote(intent, chainJob.expiresAt, spec.priceMicros) || !await this.permitted(intent)) return { status: "waiting" };
         await this.opts.preflight(intent);
         return lock(async (store, current) => {
-          if (current.ref || current.state !== "prepared" || current.acceptUntil < this.now() || await store.get(jobKey(ref))) {
+          if (current.ref || current.state !== "prepared" || !this.canQuote(current, chainJob.expiresAt, spec.priceMicros) ||
+            await store.get(jobKey(ref))) {
             return { status: "waiting" };
           }
           const active = await this.activeOrders(store);
@@ -199,6 +217,20 @@ export class VirtualsAcpMainnet {
       // Do not repeat writes when an RPC, inference or persistence outcome is uncertain.
       return { status: "review" };
     }
+  }
+
+  private pilotAllowed(chainId: number, operation: string, client: string, priceMicros: number) {
+    return this.opts.robinhoodSearchPilotEnabled === true && this.buyers.length === 1 && client === this.opts.buyer &&
+      chainId === nativeX402Chains.robinhood.chainId && operation === "skill-search" && priceMicros === pilotPriceMicros;
+  }
+
+  private canQuote(intent: Intent, onChainExpirySeconds: number, priceMicros: number) {
+    const now = this.now(), expiresAt = onChainExpirySeconds * 1000;
+    if (!Number.isSafeInteger(expiresAt) || intent.acceptUntil < now || expiresAt <= now) return false;
+    if (intent.pilotJobExpiresBy === undefined) return expiresAt <= now + maxJobMs;
+    // Do not quote a pilot job with too little time for funding and submission to become safe.
+    return this.pilotAllowed(intent.chainId, intent.operation, intent.client, priceMicros) &&
+      expiresAt <= intent.pilotJobExpiresBy && expiresAt >= now + pilotMinRemainingMs;
   }
 
   private async close(store: LockedKV, intent: Intent, result?: string) {

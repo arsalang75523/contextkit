@@ -7,7 +7,7 @@ import { acpExpectedOfferings, acpOfferingNames, acpOperationSpec, type AcpOpera
 import { acpWallet, acpJobId } from "@/lib/virtuals-acp-history";
 import { ApiKeyService } from "@/services/api-key-service";
 import { acpMainnetExecutor } from "@/services/virtuals-acp-executor";
-import { VirtualsAcpMainnet } from "@/services/virtuals-acp-mainnet";
+import { robinhoodSearchPilot, VirtualsAcpMainnet } from "@/services/virtuals-acp-mainnet";
 import { AppKV } from "@/storage/app-kv";
 import type { AppBindings } from "@/types/bindings";
 
@@ -17,7 +17,8 @@ const hash = z.string().regex(/^0x[a-f0-9]{64}$/i).transform(value => value as H
 const advance = z.object({ ref, history: z.object({ entries: z.array(z.unknown()).max(800) }).passthrough(),
   receipts: z.object({ fundingTxHash: hash, submitTxHash: hash, completeTxHash: hash }).strict().optional() }).strict();
 const prepare = z.object({ chainId, operation: z.string().max(80), clientWallet: z.string().max(42).optional(),
-  funding: z.enum(["virtuals-wallet", "contextkit-credit"]).default("virtuals-wallet"), body: z.record(z.string(), z.unknown()) }).strict();
+  funding: z.enum(["virtuals-wallet", "contextkit-credit"]).default("virtuals-wallet"),
+  pilot: z.literal(robinhoodSearchPilot).optional(), body: z.record(z.string(), z.unknown()) }).strict();
 const result = z.object({ intentId: z.string().max(52) }).strict();
 const bearer = (header: string | undefined) => /^Bearer ([a-zA-Z0-9_-]{1,160})$/i.exec(header ?? "")?.[1];
 export const acpRequired = (env: AppBindings["Bindings"] = {}) =>
@@ -84,8 +85,11 @@ function service(env: AppBindings["Bindings"]) {
     additionalBuyers.length > 7 || additionalBuyers.some(value => !value || value === provider || value === buyer) ||
     new Set(additionalBuyers).size !== additionalBuyers.length || env.CONTEXTKIT_KV || !hasDatabaseUrl()) return null;
   const buyers = additionalBuyers.filter((value): value is string => value !== null);
+  const robinhoodSearchPilotEnabled = !acpRequired(env) &&
+    (env.CONTEXTKIT_ACP_ROBINHOOD_SEARCH_PILOT_ENABLED ?? process.env.CONTEXTKIT_ACP_ROBINHOOD_SEARCH_PILOT_ENABLED) === "true";
   return { provider, buyer, token, orders: new VirtualsAcpMainnet({
-    provider, buyer, additionalBuyers: buyers, store: new AppKV(), keys: new ApiKeyService(env), ...acpMainnetExecutor(env)
+    provider, buyer, additionalBuyers: buyers, robinhoodSearchPilotEnabled,
+    store: new AppKV(), keys: new ApiKeyService(env), ...acpMainnetExecutor(env)
   }) };
 }
 
@@ -118,6 +122,7 @@ virtualsAcpRoutes.post("/virtuals-acp/intents", async c => {
     funding: "virtuals-wallet" as const }, 201); }
   catch (error) {
     if (error instanceof Error && error.message === "invalid_acp_credentials") return c.json({ error: error.message }, 401);
+    if (error instanceof Error && error.message === "acp_pilot_unavailable") return c.json({ error: error.message }, 422);
     return c.json({ error: "acp_intent_not_ready" }, 422);
   }
 });
