@@ -1,4 +1,5 @@
 export const marketplaceLink = { href: "/marketplace", label: "Marketplace" } as const;
+export const kitLink = { href: "/kit", label: "$KIT" } as const;
 
 export const navigationGroups = [
   {
@@ -21,7 +22,8 @@ export const navigationGroups = [
   {
     title: "Project",
     links: [
-      { href: "/roadmap", label: "Roadmap" }
+      { href: "/roadmap", label: "Roadmap" },
+      kitLink
     ]
   }
 ];

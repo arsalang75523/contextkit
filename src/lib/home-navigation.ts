@@ -1,12 +1,13 @@
 import { skillPublishingFilePath } from "@/content/skill-publishing";
-import { marketplaceLink } from "@/lib/site";
+import { kitLink, marketplaceLink } from "@/lib/site";
 
 export const homeNavigation = {
   header: [
     { href: "/playground", label: "Playground" },
     { href: "/pricing", label: "Pricing" },
     { href: "/docs", label: "Docs" },
-    marketplaceLink
+    marketplaceLink,
+    kitLink
   ],
   tree: [
     { href: "/benchmarks", label: "Benchmarks" },

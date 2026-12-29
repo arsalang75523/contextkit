@@ -1,7 +1,7 @@
 // Alternate representations are for readers and agents. Only canonical HTML belongs in the sitemap.
 export const canonicalPagePaths = [
   "/", "/ai-agents", "/api-reference", "/benchmarks", "/contact-dev", "/demo",
-  "/docs", "/examples", "/integrations", "/marketplace", "/mcp-guide",
+  "/docs", "/examples", "/integrations", "/kit", "/marketplace", "/mcp-guide",
   "/playground", "/pricing", "/roadmap", "/x402"
 ] as const;
 

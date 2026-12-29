@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { homeNavigation } from "@/lib/home-navigation";
-import { navigationState, site } from "@/lib/site";
+import { kitLink, navigationState, site } from "@/lib/site";
 
-const featured = new Set(["/marketplace", "/playground", "/pricing", "/docs", "/mcp-guide"]);
+const featured = new Set(["/marketplace", "/playground", "/pricing", "/docs", "/mcp-guide", kitLink.href]);
 const featuredLinks = site.nav.filter(({ href }) => featured.has(href));
 
 export function SiteNavigation() {
