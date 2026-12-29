@@ -3,13 +3,22 @@ set +x
 set -euo pipefail
 umask 077
 
-[[ $# == 2 && "$1" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$2" =~ ^0x[0-9a-fA-F]{40}$ ]] || {
-  echo "Usage: setup-virtuals-acp-buyer.sh AGENT_ID EVM_WALLET" >&2
+usage() {
+  echo "Usage: setup-virtuals-acp-buyer.sh AGENT_ID EVM_WALLET [--recover-approved EVM_WALLET_ID PUBLIC_KEY_SHA256]" >&2
   exit 2
 }
+[[ $# == 2 || $# == 5 ]] || usage
+[[ "$1" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$2" =~ ^0x[0-9a-fA-F]{40}$ ]] || usage
+if [[ $# == 5 ]]; then
+  [[ "$3" == --recover-approved && "$4" =~ ^[a-zA-Z0-9]{10,64}$ && "$5" =~ ^[0-9a-f]{64}$ ]] || usage
+fi
 test "$(uname -m)" = x86_64 || { echo "STOP: ACP CLI 1.0.40 requires Linux x86_64" >&2; exit 1; }
 
 profile="$HOME/contextkit-acp-buyer-cli"
+if [[ $# == 5 && ! -f "$profile/acp/config.json" ]]; then
+  echo "STOP: no existing buyer CLI profile to recover" >&2
+  exit 1
+fi
 if [[ ! -e "$profile" && ! -L "$profile" ]]; then
   mkdir -m 700 -- "$profile"
 fi
@@ -29,12 +38,14 @@ docker run --rm -i --name contextkit-acp-buyer-cli --hostname contextkit-acp-buy
   --env HOME=/buyer --env XDG_CONFIG_HOME=/buyer/.config --env XDG_DATA_HOME=/buyer/.local/share \
   --env ACP_CONFIG_DIR=/buyer/acp --env ACP_SIGNER_BACKEND=software --env TS_KEYRING_BACKEND=file \
   --env IS_TESTNET=false \
-  --entrypoint node node:22-bookworm-slim --input-type=module - "$1" "$2" <<'NODE'
+  --entrypoint node node:22-bookworm-slim --input-type=module - "$@" <<'NODE'
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 process.umask(0o077);
-const [agentId, wallet] = process.argv.slice(2);
+const [agentId, wallet, mode, approvedWalletId, approvedFingerprint] = process.argv.slice(2);
+const recover = mode === "--recover-approved";
 const prefix = "/buyer/cli";
 const pkg = prefix + "/node_modules/@virtuals-protocol/acp-cli";
 const cli = pkg + "/dist/bin/acp.js";
@@ -54,6 +65,11 @@ const exec = (bin, args, timeout = 25000) => spawnSync(bin, args, {
 function cliErrorCode(result, body) {
   if (result.error?.code === "ETIMEDOUT") return "TIMEOUT";
   if (typeof body?.code === "string" && /^[A-Z][A-Z0-9_]{2,40}$/.test(body.code)) return body.code;
+  switch (body?.error) {
+    case "Signer registration timed out. Please try again.": return "SIGNER_APPROVAL_TIMEOUT";
+    case "Signer registration not found. Please try again.": return "SIGNER_REQUEST_NOT_FOUND";
+    case "EVM wallet provider not found for this agent.": return "EVM_WALLET_ID_UNAVAILABLE";
+  }
   const stderr = result.stderr || "";
   // In CLI 1.0.40, a rejected Commander action can bypass JSON output.
   if (/^(?:CliError|Error \[CliError\]): (?:Not authenticated|Session expired)\.$/m.test(stderr) &&
@@ -88,6 +104,7 @@ function localConfig() {
 }
 
 const localPublicKey = (config) => config.agents?.[config.activeWallet]?.publicKey || "";
+const localWalletId = (config) => config.agents?.[config.activeWallet]?.walletId;
 
 function localKeys() {
   const result = exec(signer, ["list"]);
@@ -96,8 +113,53 @@ function localKeys() {
   return keys;
 }
 
+function requireLocalKey(publicKey) {
+  if (!localKeys().some((key) => key === publicKey || key?.publicKey === publicKey)) {
+    stop("registered buyer key is missing locally");
+  }
+}
+
+function requireDenyAll(record) {
+  const names = String(record.policy).split(",").map((name) => name.trim().toUpperCase().replace(/[\s-]+/g, "_"));
+  if (!record.signerId || !Array.isArray(record.policyIds) || record.policyIds.length !== names.length ||
+      !names.every((name) => name === "DENY_ALL")) {
+    stop("buyer signer does not have the Deny All policy");
+  }
+}
+
+function recoverApprovedKey(active, policy) {
+  const config = localConfig();
+  const existingKey = localPublicKey(config);
+  const request = existsSync(pendingFile) ? readJson(pendingFile) : null;
+  if (request && (request.agentId !== agentId || (existingKey && existingKey !== request.publicKey))) {
+    stop("saved signer does not match the buyer");
+  }
+  const key = existingKey || request?.publicKey;
+  if (typeof key !== "string" || !key ||
+      createHash("sha256").update(Buffer.from(key, "base64")).digest("hex") !== approvedFingerprint) {
+    stop("saved signer does not match the approved dashboard key");
+  }
+  const evmId = active.walletProviders?.find((provider) => (provider.chainType ?? "EVM") === "EVM")?.metadata?.walletId;
+  if ((evmId && evmId !== approvedWalletId) || (localWalletId(config) && localWalletId(config) !== approvedWalletId)) {
+    stop("EVM wallet ID does not match the approved dashboard wallet");
+  }
+  requireLocalKey(key);
+  requireDenyAll(policy());
+  if (!existingKey || !localWalletId(config)) {
+    // Official local-only link for a key already authorized in the dashboard.
+    acp(["agent", "link", "--agent-id", agentId, "--wallet", active.walletAddress,
+      "--wallet-id", approvedWalletId, "--signer-public-key", key, "--make-active"]);
+  }
+  const linked = localConfig();
+  if (localPublicKey(linked) !== key || localWalletId(linked) !== approvedWalletId) {
+    stop("approved signer was not linked locally");
+  }
+  return key;
+}
+
 try {
   if (!existsSync(cli)) {
+    if (recover) stop("existing buyer CLI is missing");
     mkdirSync(prefix, { recursive: true });
     console.log("INSTALLING_ACP_CLI | 1.0.40");
     const install = exec("npm", ["--prefix", prefix, "install", "--no-audit", "--no-fund",
@@ -109,6 +171,7 @@ try {
   let configuredKey = localPublicKey(config);
   const selectBuyer = ["agent", "use", "--agent-id", agentId];
   if (!config.ownerWallet || !acp(selectBuyer, { allow: "NOT_AUTHENTICATED" })) {
+    if (recover) stop("buyer CLI must already be signed in before recovery");
     const start = acp(["configure", "start"]);
     if (typeof start.requestId !== "string" || !start.requestId) stop("missing login request");
     showApproval("ACP_BUYER_LOGIN_URL", start.url);
@@ -120,6 +183,7 @@ try {
   if (active.id !== agentId || !sameWallet(active.walletAddress)) stop("buyer identity mismatch");
 
   const policy = () => acp(["agent", "signer-policy", "--agent-id", agentId]);
+  if (recover) configuredKey = recoverApprovedKey(active, policy);
   if (!configuredKey) {
     let request;
     if (existsSync(pendingFile)) {
@@ -143,14 +207,8 @@ try {
     if (configuredKey !== request.publicKey) stop("buyer signer was not persisted");
   }
 
-  if (!localKeys().some((key) => key === configuredKey || key?.publicKey === configuredKey)) {
-    stop("registered buyer key is missing locally");
-  }
-  const verified = policy();
-  const policyName = String(verified.policy).trim().toUpperCase().replace(/[\s-]+/g, "_");
-  if (!verified.signerId || verified.policyIds?.length !== 1 || policyName !== "DENY_ALL") {
-    stop("buyer signer does not have the Deny All policy");
-  }
+  requireLocalKey(configuredKey);
+  requireDenyAll(policy());
   rmSync(pendingFile, { force: true });
   console.log("ACP_BUYER_SIGNER_READY | DENY_ALL | " + wallet);
 } catch (error) {
