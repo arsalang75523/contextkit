@@ -51,13 +51,25 @@ const exec = (bin, args, timeout = 25000) => spawnSync(bin, args, {
   encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout,
 });
 
+function cliErrorCode(result, body) {
+  if (result.error?.code === "ETIMEDOUT") return "TIMEOUT";
+  if (typeof body?.code === "string" && /^[A-Z][A-Z0-9_]{2,40}$/.test(body.code)) return body.code;
+  const stderr = result.stderr || "";
+  // In CLI 1.0.40, a rejected Commander action can bypass JSON output.
+  if (/^(?:CliError|Error \[CliError\]): (?:Not authenticated|Session expired)\.$/m.test(stderr) &&
+      /^[ \t]+code: 'NOT_AUTHENTICATED',?$/m.test(stderr)) return "NOT_AUTHENTICATED";
+  if (/^Error \[ERR_MODULE_NOT_FOUND\]:/m.test(stderr)) return "ERR_MODULE_NOT_FOUND";
+  if (/^SyntaxError: .*does not provide an export named /m.test(stderr)) return "INCOMPATIBLE_DEPENDENCY";
+  return body ? "CLI_ERROR" : "NO_JSON_OUTPUT";
+}
+
 function acp(args, { allow, timeout } = {}) {
   const result = exec(process.execPath, [cli, ...args, "--json"], timeout);
   const body = parseOutput(result);
-  if (allow && body?.code === allow) return null;
   if (result.status !== 0 || !body || body.error) {
-    const code = /^[A-Z][A-Z0-9_]{2,40}$/.test(body?.code) ? body.code : null;
-    stop(args.slice(0, 2).join(" ") + " failed" + (code ? " (" + code + ")" : ""));
+    const code = cliErrorCode(result, body);
+    if (code === allow) return null;
+    stop(args.slice(0, 2).join(" ") + " failed (" + code + ")");
   }
   return body;
 }
@@ -69,12 +81,13 @@ function showApproval(label, value) {
   console.log(label + "=" + value);
 }
 
-function localPublicKey() {
-  if (!existsSync(configFile)) return "";
-  const config = readJson(configFile);
+function localConfig() {
+  const config = existsSync(configFile) ? readJson(configFile) : {};
   if (config.activeWallet && !sameWallet(config.activeWallet)) stop("profile belongs to another agent");
-  return config.agents?.[config.activeWallet]?.publicKey || "";
+  return config;
 }
+
+const localPublicKey = (config) => config.agents?.[config.activeWallet]?.publicKey || "";
 
 function localKeys() {
   const result = exec(signer, ["list"]);
@@ -92,15 +105,17 @@ try {
     if (install.status !== 0) stop("ACP CLI installation failed");
   }
   if (readJson(pkg + "/package.json").version !== "1.0.40") stop("unexpected ACP CLI version");
-  let configuredKey = localPublicKey();
-  if (!acp(["agent", "list"], { allow: "NOT_AUTHENTICATED" })) {
+  const config = localConfig();
+  let configuredKey = localPublicKey(config);
+  const selectBuyer = ["agent", "use", "--agent-id", agentId];
+  if (!config.ownerWallet || !acp(selectBuyer, { allow: "NOT_AUTHENTICATED" })) {
     const start = acp(["configure", "start"]);
     if (typeof start.requestId !== "string" || !start.requestId) stop("missing login request");
     showApproval("ACP_BUYER_LOGIN_URL", start.url);
     acp(["configure", "complete", "--request-id", start.requestId, "--wait", "--timeout", "265"],
       { timeout: 285000 });
+    acp(selectBuyer);
   }
-  acp(["agent", "use", "--agent-id", agentId]);
   const active = acp(["agent", "whoami"]);
   if (active.id !== agentId || !sameWallet(active.walletAddress)) stop("buyer identity mismatch");
 
@@ -124,7 +139,7 @@ try {
       showApproval("ACP_BUYER_SIGNER_URL", request.signerUrl);
       acp([...args, "--wait", "--timeout", "265"], { timeout: 285000 });
     }
-    configuredKey = localPublicKey();
+    configuredKey = localPublicKey(localConfig());
     if (configuredKey !== request.publicKey) stop("buyer signer was not persisted");
   }
 
