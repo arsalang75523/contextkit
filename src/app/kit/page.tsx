@@ -24,6 +24,12 @@ const sourceCopy = [
 ] as const;
 
 const reportDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+const burnStem = "M358 164 C333 154 322 141 312 116 C299 82 277 66 254 58 C225 46 205 52 179 48 C143 42 112 31 89 0";
+const burnBough = "M330 145 C323 127 330 107 319 85 C309 65 290 49 282 25 Q277 12 276 0";
+const burnFork = [
+  "M300 5 C290 12 280 14 265 16 C231 21 193 15 166 22 Q151 25 148 30",
+  "M300 5 C310 12 318 16 334 18 C365 23 407 17 432 23 Q447 26 452 30"
+];
 export const revalidate = 60;
 
 export default async function KitPage() {
@@ -52,12 +58,28 @@ export default async function KitPage() {
       </header>
 
       <section className={`${styles.section} ${styles.burnSection}`} aria-labelledby="kit-burns">
+        <svg className={styles.burnCanopy} viewBox="0 0 360 180" fill="none" aria-hidden="true" focusable="false">
+          <path className={styles.burnStem} d={burnStem} />
+          <path className={styles.burnBough} d={burnBough} />
+          <path className={styles.burnBough} d="M304 100 Q293 67 310 38 L334 11 M254 58 Q239 36 244 11 M218 50 Q185 27 177 0 M148 41 Q129 49 105 68 L84 72 M333 150 Q309 141 288 155 L267 159 M301 51 Q322 44 328 29" />
+          <path className={styles.burnTwig} d="M305 53 Q297 37 307 19 M320 27 L326 9 M297 73 Q283 62 271 63 M242 34 L225 17 M243 22 L251 8 M192 32 L170 29 L159 23 M184 20 L192 6 M111 64 L100 82 M130 52 Q120 48 110 49 M309 147 L301 171 M288 155 L280 168 M319 42 L332 44 L343 39 M281 23 L258 12 M126 34 Q117 29 114 18 M98 10 L77 5" />
+          <path className={styles.framePulse} d={burnStem} pathLength="100" />
+          <path className={styles.framePulse} d={burnBough} pathLength="100" />
+        </svg>
         <div className={styles.burnHeading}>
           <p className="ck-kicker text-mint">01 / On-chain burns</p>
           <h2 id="kit-burns">$KIT burns on Base</h2>
           <a className={styles.burnLink} href={kitClankerUrl} target="_blank" rel="noreferrer">
             Burn on Clanker <ArrowUpRight aria-hidden="true" />
           </a>
+        </div>
+        <div className={styles.burnFork} aria-hidden="true">
+          <svg viewBox="0 0 600 30" preserveAspectRatio="none" fill="none" focusable="false">
+            <path className={styles.forkTwig} d="M231 19 Q212 17 200 10 L188 8 M206 13 L201 7 M365 20 Q380 17 393 9 L408 6 M389 12 L392 4" vectorEffect="non-scaling-stroke" />
+            {burnFork.map((path) => <path key={path} d={path} vectorEffect="non-scaling-stroke" />)}
+            {burnFork.map((path) => <path key={path} className={styles.framePulse} d={path} pathLength="100" vectorEffect="non-scaling-stroke" />)}
+          </svg>
+          <span />
         </div>
         <dl className={`${styles.ledger} ${styles.burnLedger}`}>
           <div><dt>Pending burn</dt><dd><Amount value={burns ? formatKitBurn(burns.pending) : null} fallback="Unavailable" /></dd></div>
