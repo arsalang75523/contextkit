@@ -121,7 +121,7 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: ["/", "/ai-agents", "/api-reference", "/benchmarks", "/contact-dev", "/demo",
-    "/docs", "/docs/api", "/docs/redoc", "/examples", "/integrations", "/marketplace",
+    "/docs", "/docs/api", "/docs/redoc", "/examples", "/integrations", "/kit", "/marketplace",
     "/marketplace/:skillId", "/mcp-guide", "/playground", "/pricing", "/roadmap", "/x402",
     "/share", "/share-card", "/social-card-v7.jpg", "/dashboard/:path*"]
 };
