@@ -115,7 +115,7 @@ export const endpoints = [
     path: "/api/memory-enrichment",
     price: formatPrice(corePriceUsd),
     event: "request.completed",
-    description: "Evolve long-term memory. Bankr-hosted calls use contextkit-core with endpoint: memory-enrichment; direct API-key usage can still call /api/memory-enrichment.",
+    description: "Evolve long-term memory through the authenticated /api/memory-enrichment endpoint.",
     response: {
       activeMemories: [{ fact: "Prefers concise weekly updates", category: "preference", stability: "stable", confidence: 0.96 }],
       evolvingMemories: [{ fact: "Preparing a night-bus pilot", category: "project", stability: "evolving", confidence: 0.92 }],
@@ -134,7 +134,7 @@ export const endpoints = [
 ];
 
 export const integrationGuides = [
-  "Bankr Agents",
+  "Remote MCP hosts",
   "LangChain",
   "CrewAI",
   "AutoGen",
@@ -142,13 +142,13 @@ export const integrationGuides = [
   "Claude-based agents"
 ];
 
-export const bankrEndpoints = [
+export const billingLanes = [
   {
     slug: "contextkit-core" as const,
     path: "contextkit-core",
     price: formatPrice(corePriceUsd),
     modes: ["summarize", "compress-context", "handoff", "extract-profile", "memory-enrichment"],
-    description: "One paid Bankr endpoint for all core ContextKit operations. Select the operation with endpoint or mode."
+    description: "Core operations use dedicated ContextKit API routes."
   },
   {
     slug: "contextkit-skill-compile" as const,
@@ -176,7 +176,7 @@ export const bankrEndpoints = [
     path: "contextkit-experience-buy",
     price: formatPrice(skillBuyPriceUsd),
     modes: ["skill-buy", "skill-clone"],
-    description: "Buy or clone a verified skill through Bankr x402. Bankr callers must send a stable pseudonymous buyerId; API-key purchases use the authenticated account. Repository-backed purchases return every source, test, example, config, lockfile, checksum, manifest, and license file, while permanent account access survives delisting, archiving, and moderation."
+    description: "Buy or clone a verified skill with an account API key. The purchase belongs to the authenticated account. Repository-backed purchases return every source, test, example, config, lockfile, checksum, manifest, and license file, while permanent account access survives delisting, archiving, and moderation."
   }
 ];
 

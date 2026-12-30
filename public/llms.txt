@@ -11,7 +11,6 @@
 - [Publish a skill](https://contextkit.pro/mcp-guide#publish-a-skill): follow nine checkpoints, build and test real files before paid Compile, and resume from the last confirmed checkpoint.
 - [Complete skill publishing instructions (Markdown)](https://contextkit.pro/skill-publishing.md): fetch this file before building or resuming a skill; no key or payment is required to read it.
 - A saved, unpushed compiled draft can have its test evidence repaired for free through `contextkit_skill_repair_evidence` or `POST /api/skills/repair-evidence`. Do not pay to recompile the same draft for evidence-only fixes.
-- [Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr): in Bankr Console choose Connections > Custom MCPs, HTTP transport and OAuth where available.
 - [OpenAPI JSON](https://contextkit.pro/openapi.json): HTTP methods and request schemas. An operation described in the schema is not necessarily public or free.
 
 ## Find a skill (free)
@@ -22,14 +21,14 @@
 
 ## Integration references
 
-- [Onboarding (Markdown)](https://contextkit.pro/docs.md): choose MCP, a scoped API key and account credits, or Bankr-hosted x402.
+- [Onboarding (Markdown)](https://contextkit.pro/docs.md): choose MCP, a scoped API key and account credits, or direct x402.
 - [API reference (Markdown)](https://contextkit.pro/api-reference.md): public reads, authenticated actions, and their fees.
-- [Bankr x402 (Markdown)](https://contextkit.pro/x402.md): five paid POST services; no ContextKit key. Confirm the price before sending payment.
+- [Direct x402 (Markdown)](https://contextkit.pro/x402.md) and [payment catalog](https://contextkit.pro/api/public/native-x402): check whether wallet payments are enabled.
 - [Examples (Markdown)](https://contextkit.pro/examples.md): free discovery first, optional integration calls separately.
 - [Benchmarks (Markdown)](https://contextkit.pro/benchmarks.md): historical example payloads, not live performance.
 - [Pricing](https://contextkit.pro/pricing) and [full agent reference](https://contextkit.pro/llms-full.txt): service prices and exact MCP tool names.
 
-## Bankr actions (paid, not discovery)
+## ContextKit payment groups (paid, not discovery)
 
 | Hosted service | Price (USDC on Base) | Use |
 | --- | ---: | --- |

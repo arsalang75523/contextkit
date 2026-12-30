@@ -81,7 +81,7 @@ const benchmarkNotes = [
   "Numbers are example runs from production-style agent planning payloads, not synthetic lorem ipsum.",
   "Output tokens include the useful response body for continuation, not only the natural-language summary line.",
   "Micro is optimized for total response minimization; compact is optimized for structured continuation state.",
-  "Long-context flows upload content first, then fetch the precomputed result with Bankr x402 using contextId."
+  "Long-context flows upload content first, then fetch the result using the direct API and contextId."
 ];
 
 export default function BenchmarksPage() {
@@ -89,7 +89,7 @@ export default function BenchmarksPage() {
     <main className="max-sm:[&>section]:px-4 max-sm:[&>section]:py-10">
       <Section indexed eyebrow="Agent Benchmark Reference" title="Token reduction examples for ContextKit endpoints.">
         <p className="max-w-3xl text-sm leading-7 text-muted-ink">
-          This page is intentionally kept as a crawlable benchmark reference for agents and search systems. It is not shown in the main navigation.
+          Compare input and output token counts for summaries, context compression, handoffs, and memory enrichment.
         </p>
 
         <ul role="list" aria-label="ContextKit token reduction benchmarks" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">

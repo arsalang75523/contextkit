@@ -2,8 +2,20 @@ import { Hono } from "hono";
 import { AnalyticsService } from "@/services/analytics-service";
 import { LaunchReadinessService } from "@/services/launch-readiness-service";
 import type { AppBindings } from "@/types/bindings";
+import { nativeX402Catalog } from "@/lib/native-x402-catalog";
+import { NativeX402OperationService } from "@/services/native-x402-operation";
+import { paymentProvider } from "@/lib/payment-provider";
+import { acpRequired } from "@/routes/virtuals-acp";
 
 export const publicRoutes = new Hono<AppBindings>();
+
+publicRoutes.get("/public/native-x402", c => {
+  const { origin, enabled } = new NativeX402OperationService(c.env).publicConfiguration();
+  c.header("Cache-Control", "no-store");
+  const acp = acpRequired(c.env);
+  return c.json({ activePaymentProvider: acp ? "virtuals-acp" : paymentProvider(c.env ?? {}), ...nativeX402Catalog(origin, enabled && !acp),
+    ...(acp && { newOrders: "/api/virtuals-acp/intents" }) });
+});
 
 publicRoutes.get("/public/metrics", async (c) => {
   const analytics = new AnalyticsService(c.env ?? {});

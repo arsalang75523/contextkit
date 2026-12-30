@@ -23,7 +23,7 @@ Keep `CONTEXTKIT_SKILL_REVIEW_REQUIRED=false` until the worker, spending cap, an
 - `CONTEXTKIT_SKILL_REVIEW_WORKER_TOKEN`: a unique bearer credential of at least 32 characters. Keep it server-side.
 - `CONTEXTKIT_SKILL_REVIEW_REQUIRED=true`: enables included review on push and requires approval of the exact digest on publish.
 
-The API never executes uploaded code. The worker must isolate untrusted repositories from secrets, app storage and production networks. Use resource limits, a restricted test policy, and a wall-clock timeout. Do not send secrets or raw runner logs as findings. Enforce the total model and runner budgets before work on every attempt; a cost field reported after the run is not a spending limit. Use a dedicated Bankr Gateway credential and an independent global spending cap.
+The API never executes uploaded code. The worker must isolate untrusted repositories from secrets, app storage and production networks. Use resource limits, a restricted test policy, and a wall-clock timeout. Do not send secrets or raw runner logs as findings. Enforce the total model and runner budgets before work on every attempt; a cost field reported after the run is not a spending limit. Use a dedicated inference provider credential and an independent global spending cap.
 
 ## Worker contract
 

@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { bankrEndpoints } from "@/content/docs";
+import { billingLanes } from "@/content/docs";
 import { PricingEndpointStats } from "@/components/pricing-live";
 import { pricingUsageSnapshot } from "@/lib/pricing-usage";
-import { resolveBankrProxyRoute } from "@/lib/bankr-credit-proxy";
+import { nativePaymentQuote } from "@/lib/native-x402";
 import { app } from "@/app-api";
 import { AnalyticsService } from "@/services/analytics-service";
 import { AppKV } from "@/storage/app-kv";
 
-test("the first-render pricing catalog matches the actual Bankr prices", () => {
-  const config = JSON.parse(readFileSync("bankr.x402.json", "utf8"));
+test("the first-render pricing catalog matches native settlement prices", () => {
   const routes = [
     ["summarize", "contextkit-core", 190_000n],
     ["skill-compile", "contextkit-skill-compile", 290_000n],
@@ -20,18 +18,17 @@ test("the first-render pricing catalog matches the actual Bankr prices", () => {
     ["experience-search", "contextkit-experience-search", 50_000n],
     ["experience-buy", "contextkit-experience-buy", 990_000n]
   ] as const;
-  assert.equal(bankrEndpoints.length, routes.length);
+  assert.equal(billingLanes.length, routes.length);
   for (const [endpoint, slug, amount] of routes) {
     const price = (Number(amount) / 1e6).toFixed(2);
-    assert.equal(config.services[slug].price, price);
-    assert.equal(bankrEndpoints.find((item) => item.slug === slug)?.price, `$${price}`);
-    const route = resolveBankrProxyRoute(endpoint);
-    assert.equal(new URL(route.url).pathname.split("/").at(-1), slug);
-    assert.equal(route.amountAtomic, amount);
+    assert.equal(billingLanes.find((item) => item.slug === slug)?.price, `$${price}`);
+    const quote = nativePaymentQuote(endpoint, {base: "0x" + "11".repeat(20), robinhood: "0x" + "22".repeat(20)});
+    assert.ok(quote.every(terms => terms.amount === String(amount)));
   }
 });
 
-test("a stale Bankr handler cannot perform compute at the old price", async (t) => {
+test("a retired hosted callback cannot perform compute", async (t) => {
+  t.mock.method(AppKV.prototype, "increment", async () => 1);
   const secret = "local-pricing-cutover-test-secret";
   const outbound = t.mock.method(globalThis, "fetch", async () => { throw new Error("must reject before compute"); });
   const result = await app.request("/api/internal/summarize", {
@@ -44,7 +41,7 @@ test("a stale Bankr handler cannot perform compute at the old price", async (t) 
     },
     body: JSON.stringify({ messages: [{ role: "user", content: "local test" }] })
   }, { CONTEXTKIT_INTERNAL_TOKEN: secret });
-  assert.equal(result.status, 503);
+  assert.equal(result.status, 404);
   assert.equal(outbound.mock.callCount(), 0);
 });
 

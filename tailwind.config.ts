@@ -27,11 +27,11 @@ const config: Config = {
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular"]
       },
       borderRadius: {
-        md: "4px",
-        lg: "6px",
-        xl: "8px",
-        "2xl": "10px",
-        "3xl": "14px"
+        md: "10px",
+        lg: "14px",
+        xl: "18px",
+        "2xl": "24px",
+        "3xl": "28px"
       },
       boxShadow: {
         glow: "0 0 64px rgb(var(--ck-accent) / 0.2)"

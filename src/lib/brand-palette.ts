@@ -1,27 +1,27 @@
 export const brandPalette = {
-  background: "#f3f5f3",
-  surface: "#ffffff",
-  raised: "#e9eeeb",
-  border: "#cdd6d0",
-  foreground: "#19231f",
-  muted: "#4e5b55",
-  accent: "#165546",
-  accentHover: "#103f34",
-  onAccent: "#f3fcf7",
-  secondary: "#365956",
-  cobalt: "#1e3da0",
-  warm: "#655837",
-  error: "#a13232",
-  borderTint: "#75867d",
-  shadow: "#142720",
-  actionEdge: "#123b31",
-  traceSurface: "#172720",
-  traceText: "#e2ebe5",
-  traceMuted: "#aec4b8",
-  traceGood: "#a4e4c5"
+  background: "#000000",
+  surface: "#0a0a0a",
+  raised: "#1e1e1e",
+  border: "#2a2a2a",
+  foreground: "#f5f5f5",
+  muted: "#a3a3a3",
+  accent: "#22c55e",
+  accentHover: "#16a34a",
+  onAccent: "#050505",
+  secondary: "#86efac",
+  cobalt: "#d4d4d4",
+  warm: "#bef264",
+  error: "#f87171",
+  borderTint: "#737373",
+  shadow: "#000000",
+  actionEdge: "#16a34a",
+  traceSurface: "#121212",
+  traceText: "#f5f5f5",
+  traceMuted: "#a3a3a3",
+  traceGood: "#4ade80"
 } as const;
 
-export const brandColorScheme = "light";
+export const brandColorScheme = "dark";
 
 function channels(hex: string) {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)).join(" ");

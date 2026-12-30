@@ -3,7 +3,7 @@ import { websiteCard } from "@/lib/social-card";
 
 export const metadata: Metadata = {
   title: "Playground: Test ContextKit Endpoints",
-  description: "Paste a conversation, run ContextKit modes, inspect structured output, and copy paid requests for Bankr x402 or direct API use.",
+  description: "Paste a conversation, run ContextKit modes, inspect structured output, and copy paid requests for the direct API.",
   alternates: { canonical: "/playground" },
   openGraph: {
     ...websiteCard,

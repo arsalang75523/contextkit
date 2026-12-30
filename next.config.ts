@@ -34,6 +34,7 @@ const nextConfig: NextConfig = {
           { key: "Link", value: "</:doc>; rel=\"canonical\"" }
         ]
       },
+      { source: "/native-x402.md", headers: markdownHeaders },
       ...["/llms.txt", "/llms-full.txt"].map(source => ({
         source, headers: [...markdownHeaders, discoveryLink]
       })),

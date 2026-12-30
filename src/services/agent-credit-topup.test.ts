@@ -15,14 +15,11 @@ import { authRoutes } from "@/routes/auth";
 import { ApiKeyService } from "@/services/api-key-service";
 import { AgentCreditTopUpService } from "@/services/agent-credit-topup-service";
 import type { AppBindings } from "@/types/bindings";
-import { createBankrTopUpHandler } from "../../staging/agent-credit-topup/handler";
 
 const router = `0x${"3".repeat(40)}`;
 const recipient = `0x${"4".repeat(40)}`;
-const deployer = `0x${"5".repeat(40)}`;
-const tierUrl = (amount: AgentTopUpAmount) => `https://x402.bankr.bot/${deployer}/contextkit-credit-topup-${amount}`;
+const tierUrl = (amount: AgentTopUpAmount) => `https://retired-provider.example.test/contextkit-credit-topup-${amount}`;
 const rpcUrl = "https://base.example.test";
-const appUrl = "https://staging.example.test";
 const path = "/api/auth/credits/top-ups";
 const callback = "/api/internal/credits/top-ups/bankr";
 const transfer = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -74,14 +71,15 @@ for (const amountUsdc of [5, 10] as const) test(`matches a ${amountUsdc} USDC x4
   assert.equal(await parseAgentTopUpPayment({ ...input, paymentSignature: encode(payment) }), null);
 });
 
-test("Bankr handler fails closed for missing or competing authorization headers", async (t) => {
+test("the retired callback never accepts an authorization or contacts a provider", async (t) => {
+  const app = new Hono<AppBindings>().route("/api", agentCreditTopUpRoutes);
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected outbound call"); });
-  const invoice = "ctop_" + "1".repeat(32) + "." + "2".repeat(64);
-  for (const headers of [new Headers({ "x-402-payer": recipient }), new Headers({
-    "x-402-payer": recipient, "payment-signature": "e30=", "x-payment": "e30="
+  const { proof, payer } = await signedFixture(5);
+  for (const headers of [new Headers({ "x-402-payer": payer }), new Headers({
+    "x-402-payer": payer, "payment-signature": proof, "x-payment": "e30="
   })]) {
-    const response = await createBankrTopUpHandler(5)(new Request(tierUrl(5), { method: "POST", headers, body: JSON.stringify({ paymentToken: invoice }) }));
-    assert.equal(response.status, 422);
+    const response = await app.request(callback, { method: "POST", headers });
+    assert.equal(response.status, 404);
   }
   assert.equal(fetch.mock.callCount(), 0);
 });
@@ -156,15 +154,8 @@ const dbUrl = process.env.TOPUP_TEST_DATABASE_URL;
 for (const amountUsdc of [5, 10] as const) test(`a ${amountUsdc} USDC invoice credits its exact amount once even with concurrent workers`,
   { skip: !dbUrl }, async (t) => {
     assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname), "Use disposable local PostgreSQL only");
-    const env = {
-      CONTEXTKIT_AGENT_TOPUPS_ENABLED: "true", CONTEXTKIT_SETTLEMENT_WORKER_ENABLED: "true",
-      CONTEXTKIT_AGENT_TOPUP_INVOICE_SECRET: randomBytes(32).toString("base64url"),
-      CONTEXTKIT_AGENT_TOPUP_CALLBACK_TOKEN: randomBytes(32).toString("base64url"),
-      CONTEXTKIT_AGENT_TOPUP_BANKR_DEPLOYER: deployer, CONTEXTKIT_AGENT_TOPUP_BANKR_ROUTER: router,
-      CONTEXTKIT_AGENT_TOPUP_BANKR_RECIPIENT: recipient, CREDIT_BASE_RPC_URL: rpcUrl
-    };
-    const settings = { DATABASE_URL: dbUrl!, CONTEXTKIT_AGENT_TOPUP_BACKEND_URL: appUrl,
-      CONTEXTKIT_AGENT_TOPUP_CALLBACK_TOKEN: env.CONTEXTKIT_AGENT_TOPUP_CALLBACK_TOKEN };
+    const env = { CREDIT_BASE_RPC_URL: rpcUrl };
+    const settings = { DATABASE_URL: dbUrl! };
     for (const [key, value] of Object.entries(settings)) {
       const previous = process.env[key];
       process.env[key] = value;
@@ -175,11 +166,8 @@ for (const amountUsdc of [5, 10] as const) test(`a ${amountUsdc} USDC invoice cr
     let chain = chainFixture(payer, payment.nonce, Number(payment.validBefore) - 5, Number(agentTopUpUnits(amountUsdc)));
     const app = new Hono<AppBindings>().route("/api", agentCreditTopUpRoutes).route("/api", authRoutes);
     t.mock.method(globalThis, "fetch", async (url: URL | string, init?: RequestInit) => {
-      if (String(url) === rpcUrl) return chain.respond(init);
-      assert.equal(String(url), appUrl + callback);
-      assert.equal(new Headers(init?.headers).get("Authorization"), `Bearer ${env.CONTEXTKIT_AGENT_TOPUP_CALLBACK_TOKEN}`);
-      assert.deepEqual(Object.keys(JSON.parse(String(init?.body))).sort(), ["amountUsdc", "payer", "paymentSignature", "paymentToken"]);
-      return app.request(String(url), init, env);
+      assert.equal(String(url), rpcUrl);
+      return chain.respond(init);
     });
 
     const owner = `acct_${randomUUID()}`;
@@ -190,60 +178,33 @@ for (const amountUsdc of [5, 10] as const) test(`a ${amountUsdc} USDC invoice cr
     const other = (await keys.create({ environment: "live", name: "Other funding owner", scopes: [agentTopUpScope] }, neighbor)).key;
     const noScope = (await keys.create({ environment: "live", name: "No funding scope", scopes: ["context:write"] }, owner)).key;
     const testKey = (await keys.create({ environment: "test", name: "Test-mode funding key", scopes: [agentTopUpScope] }, owner)).key;
-    const idempotencyKey = randomUUID();
-    const create = (auth: string, nonce = idempotencyKey, body: Record<string, unknown> = { payer, amountUsdc }, config = env) => app.request(path, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}`, "Idempotency-Key": nonce },
-      body: JSON.stringify(body)
-    }, config);
+    const create = (auth: string) => app.request(path, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}` },
+      body: JSON.stringify({ payer, amountUsdc })
+    }, env);
     assert.equal((await create(noScope)).status, 403);
-    assert.equal((await create(testKey)).status, 403);
-    assert.equal((await create(key, idempotencyKey, { payer, amountUsdc }, { ...env, CONTEXTKIT_AGENT_TOPUPS_ENABLED: "false" })).status, 503);
-    assert.equal((await create(key, idempotencyKey, { payer, amountUsdc, ownerId: neighbor })).status, 400);
-    assert.equal((await create(key, idempotencyKey, { payer, amountUsdc: 1 })).status, 400);
-    const created = await create(key);
-    assert.equal(created.status, 201);
-    assert.equal(created.headers.get("cache-control"), "no-store");
-    const invoice = await created.json() as { id: string; status: string; paymentToken: string; paymentUrl: string; amountUsdc: number; creditUsd: number };
-    assert.equal(invoice.status, "awaiting_payment");
-    assert.equal(invoice.paymentUrl, tierUrl(amountUsdc));
-    assert.equal(invoice.amountUsdc, amountUsdc);
-    assert.equal(invoice.creditUsd, amountUsdc);
-    const replay = await create(key);
-    assert.equal(replay.status, 200);
-    assert.deepEqual(await replay.json(), invoice);
-    const otherTier = amountUsdc === 5 ? 10 : 5;
-    assert.equal((await create(key, idempotencyKey, { payer: `0x${"7".repeat(40)}`, amountUsdc })).status, 409);
-    assert.equal((await create(key, idempotencyKey, { payer, amountUsdc: otherTier })).status, 409);
+    assert.equal((await create(testKey)).status, 410);
+    const retired = await create(key);
+    assert.equal(retired.status, 410);
+    assert.equal(retired.headers.get("cache-control"), "no-store");
+    assert.equal((await retired.json() as { error: { code: string } }).error.code, "credit_invoice_route_retired");
+    const invoice = { id: `ctop_${randomBytes(16).toString("hex")}` };
+    const terms = { ...invoice, ownerId: owner, apiKeyId: "historical", payer, router, recipient, amountUsdc,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(), status: "pending", nextCheckAt: new Date().toISOString(),
+      authorization: { payer, nonce: payment.nonce, fromBlock: "0x11", validAfter: Number(payment.validAfter), validBefore: Number(payment.validBefore) } };
+    await db().insert(kvStore).values({ key: "agent-credit-top-up:" + invoice.id, value: terms });
 
     const get = (auth: string, url = `${path}/${invoice.id}`) => app.request(url, { headers: { Authorization: `Bearer ${auth}` } }, env);
     assert.equal((await get(other)).status, 404);
     const ledger = async () => (await (await get(key, "/api/auth/credits")).json()) as { balanceUsd: number; events: { type: string; requestId: string; amountUsd: number }[] };
     assert.equal((await ledger()).balanceUsd, 0);
-    const invoke = (paymentToken = invoice.paymentToken, signature = proof, tier = amountUsdc) => createBankrTopUpHandler(tier)(new Request(tierUrl(tier), {
-      method: "POST", headers: { "x-402-payer": payer, "payment-signature": signature }, body: JSON.stringify({ paymentToken })
-    }));
-
-    assert.equal((await invoke(invoice.paymentToken, "e30=")).status, 422);
-    assert.equal((await invoke(invoice.paymentToken, proof, otherTier)).status, 422);
-    assert.equal((await app.request(callback, { method: "POST", headers: { Authorization: `Bearer ${key}` } }, env)).status, 401);
-    chain.state.used = true;
-    assert.equal((await invoke()).status, 409);
-    chain.state.used = false;
-    chain.state.available = false;
-    assert.equal((await invoke()).status, 503);
-    const unpaid = await (await get(key)).json() as { status: string };
-    assert.equal(unpaid.status, "awaiting_payment");
-    chain.state.available = true;
-    const [a, b] = await Promise.all([invoke(), invoke()]);
-    assert.deepEqual([a.status, b.status].sort(), [202, 409]);
     const pending = await get(key);
     assert.equal(pending.headers.get("retry-after"), "30");
-    const data = await pending.json() as { status: string; paymentToken?: string };
+    const data = await pending.json() as { status: string; paymentToken?: string; paymentUrl?: string };
     assert.equal(data.status, "pending");
     assert.equal(data.paymentToken, undefined);
-    assert.equal((await ledger()).balanceUsd, 0);
-    const duplicate = await (await create(other, randomUUID())).json() as { paymentToken: string };
-    assert.equal((await invoke(duplicate.paymentToken)).status, 409);
+    assert.equal(data.paymentUrl, undefined);
+    assert.equal((await app.request(callback, { method: "POST", headers: { Authorization: `Bearer ${key}` } }, env)).status, 404);
 
     chain.state.available = false;
     const worker = new AgentCreditTopUpService(env);
@@ -269,7 +230,13 @@ for (const amountUsdc of [5, 10] as const) test(`a ${amountUsdc} USDC invoice cr
     assert.deepEqual(grants.map(event => event.amountUsd), [amountUsdc]);
     const otherLedger = await (await get(other, "/api/auth/credits")).json() as { balanceUsd: number };
     assert.equal(otherLedger.balanceUsd, 0);
-    assert.equal((await invoke()).status, 409);
+    const duplicateId = `ctop_${randomBytes(16).toString("hex")}`;
+    await db().insert(kvStore).values({ key: "agent-credit-top-up:" + duplicateId,
+      value: { ...terms, id: duplicateId, ownerId: neighbor } });
+    await worker.retryDue(settledAt + 1);
+    const duplicate = await (await get(other, `${path}/${duplicateId}`)).json() as { reconciliationRequired?: boolean };
+    assert.equal(duplicate.reconciliationRequired, true);
+    assert.equal((await (await get(other, "/api/auth/credits")).json() as { balanceUsd: number }).balanceUsd, 0);
 
     if (amountUsdc === 5) {
       const id = `ctop_${randomBytes(16).toString("hex")}`;
@@ -277,7 +244,7 @@ for (const amountUsdc of [5, 10] as const) test(`a ${amountUsdc} USDC invoice cr
       const nonce = randomWord();
       chain = chainFixture(payer, nonce, 500);
       const legacy = { ownerId: owner, apiKeyId: "legacy", payer, router, recipient,
-        paymentUrl: `https://x402.bankr.bot/${deployer}/contextkit-credit-topup`, expiresAt: new Date(Date.now() + 60_000).toISOString() };
+        paymentUrl: "https://retired-provider.example.test/legacy", expiresAt: new Date(Date.now() + 60_000).toISOString() };
       await db().insert(kvStore).values([
         { key: `agent-credit-top-up:${unusedId}`, value: { ...legacy, id: unusedId, status: "awaiting_payment" } },
         { key: `agent-credit-top-up:${id}`, value: { ...legacy, id, status: "pending", nextCheckAt: new Date().toISOString(),

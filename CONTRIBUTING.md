@@ -12,7 +12,7 @@ npm run build --workspace @basedchef/contextkit
 npm run dev
 ```
 
-See [Local Development](README.md#local-development) for Docker, migrations, and integration configuration. Start with `.env.example` for local runtime settings. Do not commit credentials; use test fixtures and mocks for Bankr, wallets, webhooks, and data stores whenever possible.
+See [Local Development](README.md#local-development) for Docker, migrations, and integration configuration. Start with `.env.example` for local runtime settings. Do not commit credentials; use test fixtures and mocks for compute providers, wallets, webhooks, and data stores whenever possible.
 
 ## Propose a change
 

@@ -3,16 +3,17 @@
 import { ArrowRight, Wallet, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-type PayoutReview = { amountUsd: number; destination: string };
+type PayoutReview = { amountUsd: number; destination: string; chain: "base" | "robinhood" };
 
 export function PayoutConfirmationButton({
   amountUsd,
   destination,
+  chain = "base",
   disabled,
   className,
   children,
   onConfirm
-}: PayoutReview & {
+}: Omit<PayoutReview, "chain"> & { chain?: PayoutReview["chain"];
   disabled: boolean;
   className: string;
   children: ReactNode;
@@ -23,7 +24,9 @@ export function PayoutConfirmationButton({
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const [review, setReview] = useState<PayoutReview | null>(null);
-  const detailsChanged = review && (disabled || review.amountUsd !== amountUsd || review.destination !== destination);
+  const detailsChanged = review && (disabled || review.amountUsd !== amountUsd || review.destination !== destination || review.chain !== chain);
+  const asset = review?.chain === "robinhood" ? "USDG" : "USDC";
+  const network = review?.chain === "robinhood" ? "Robinhood Chain" : "Base";
 
   useEffect(() => {
     const modal = dialog.current;
@@ -51,7 +54,7 @@ export function PayoutConfirmationButton({
         aria-haspopup="dialog"
         aria-controls={id}
         className={className}
-        onClick={() => setReview({ amountUsd, destination })}
+        onClick={() => setReview({ amountUsd, destination, chain })}
       >
         {children}
       </button>
@@ -73,7 +76,7 @@ export function PayoutConfirmationButton({
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber/25 bg-amber/10 text-amber" aria-hidden="true"><Wallet className="h-4 w-4" /></span>
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber">Seller payout</p>
-                <h2 id={`${id}-title`} className="mt-1 text-lg font-semibold tracking-tight sm:text-xl">Confirm USDC payout</h2>
+                <h2 id={`${id}-title`} className="mt-1 text-lg font-semibold tracking-tight sm:text-xl">Confirm {asset} payout</h2>
               </div>
               <button type="button" onClick={dismiss} aria-label="Close payout review" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line text-white/75 transition hover:bg-white/[0.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber">
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -85,11 +88,11 @@ export function PayoutConfirmationButton({
                 <div className="flex flex-wrap items-end justify-between gap-3 p-3 sm:p-4">
                   <div>
                     <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/65">Payout amount</dt>
-                    <dd className="mt-1 flex items-baseline gap-2 font-mono tabular-nums"><span className="text-2xl font-semibold leading-none sm:text-3xl">{review.amountUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</span><span className="text-xs font-semibold text-mint">USDC</span></dd>
+                    <dd className="mt-1 flex items-baseline gap-2 font-mono tabular-nums"><span className="text-2xl font-semibold leading-none sm:text-3xl">{review.amountUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</span><span className="text-xs font-semibold text-mint">{asset}</span></dd>
                   </div>
                   <div>
                     <dt className="sr-only">Network</dt>
-                    <dd className="inline-flex items-center gap-1.5 rounded-full border border-aqua/25 bg-aqua/[0.08] px-2.5 py-1 text-xs font-medium text-aqua"><span className="h-1.5 w-1.5 rounded-full bg-aqua" aria-hidden="true" />Base</dd>
+                    <dd className="inline-flex items-center gap-1.5 rounded-full border border-aqua/25 bg-aqua/[0.08] px-2.5 py-1 text-xs font-medium text-aqua"><span className="h-1.5 w-1.5 rounded-full bg-aqua" aria-hidden="true" />{network}</dd>
                   </div>
                 </div>
                 <div className="border-t border-line p-3 sm:p-4">

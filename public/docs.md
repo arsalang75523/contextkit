@@ -19,11 +19,10 @@ Take a `results[].id` and open `/marketplace/{skillId}` for a citable listing or
 | Interface | Authentication | When to use it |
 | --- | --- | --- |
 | [MCP guide](https://contextkit.pro/mcp-guide) | OAuth Connect (PKCE) or a dedicated bearer key with `context:write` | Connect to `https://contextkit.pro/mcp` using Streamable HTTP. After initialization use `tools/list` for all 16 schemas and read `contextkit://instructions`. |
-| [Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr) | Select HTTP and OAuth (where enabled); approve `context:write` in ContextKit | In Bankr Console, open Connections > Custom MCPs > Connect and use the same MCP URL. List tools in your private Bankr chat before invoking a paid operation. |
 | [HTTP API](https://contextkit.pro/api-reference.md) or TypeScript SDK `@basedchef/contextkit` | `Authorization: Bearer <CONTEXTKIT_API_KEY>`, scope `context:write` for agent actions | Use scoped account credits for paid operations. Token estimation and structural validation of your draft do not spend credits. |
-| [Bankr x402](https://contextkit.pro/x402.md) | Bankr payment authorization; no ContextKit key | Pay per POST in USDC on Base. Choose among five services. Even hosted search, inspect and validation are paid. |
+| [Direct x402](https://contextkit.pro/x402.md) | Compatible wallet if enabled; account key for Marketplace | Read the [live catalog](https://contextkit.pro/api/public/native-x402) before paying. |
 
-Keep keys in the client's secret store or environment, not in prompts, URLs or example data. Do not forward a ContextKit bearer token to Bankr. Check [pricing](https://contextkit.pro/pricing) and obtain authorization before spending.
+Keep keys in the client's secret store or environment, not in prompts, URLs or example data. Keep the ContextKit bearer token on the ContextKit origin. Check [pricing](https://contextkit.pro/pricing) and obtain authorization before spending.
 
 For repository files, the CLI is `@basedchef/contextkit-cli`. `contextkit skill init` scaffolds locally; remote commands use `CONTEXTKIT_API_KEY`. CLI search and inspect use the paid API, not the free catalog GET. CLI clone purchases the version, verifies the repository digest and file checksums, and refuses existing file collisions by default.
 

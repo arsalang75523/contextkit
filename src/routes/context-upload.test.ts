@@ -73,7 +73,8 @@ test("uploaded contexts cannot bypass authentication or payment on generation ro
         headers: { "Content-Type": "application/json", ...(authenticated ? { Authorization: `Bearer ${key.key}` } : {}) },
         body: JSON.stringify({ contextId })
       }, env);
-      assert.equal(response.status, authenticated ? 402 : 401);
+      assert.equal(response.status, authenticated ? 503 : 401);
+      assert.equal(response.headers.has("Payment-Required"), false);
     }
   }
 });

@@ -17,15 +17,18 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   assert.equal(manifest.format, "contextkit-agent-discovery");
   assert.equal(new Set(manifest.mcp.tools).size, 17);
   assert.ok(manifest.mcp.tools.includes("contextkit_skill_repair_evidence"), "Missing free evidence repair tool");
-  assert.equal(manifest.bankrX402.services.length, 5);
+  assert.equal(manifest.version, 2);
+  assert.equal(manifest.x402.protocolVersion, 2);
+  assert.equal(manifest.x402.catalog, "https://contextkit.pro/api/public/native-x402");
+  assert.equal(Object.hasOwn(manifest, "bankrX402"), false);
+  const payments = await (await get("/api/public/native-x402")).json();
+  assert.deepEqual(payments.networks.map(n => n.network), ["eip155:8453", "eip155:4663"]);
+  assert.ok(payments.services.some(s => s.path === "/api/skills/compile" && s.accountRequired));
+  if (!payments.acceptingPayments) assert.ok(payments.services.every(s => !s.url));
   assert.equal(manifest.discovery.marketplace.search.method, "GET");
-  console.log("PASS anonymous manifest: 17 MCP tools, 5 Bankr services");
+  console.log("PASS anonymous manifest, MCP tools and native payment catalog");
 
-  const connector = new URL(manifest.discovery.documentation.bankrMcpConnector);
-  assert.equal(connector.href, "https://contextkit.pro/mcp-guide#bankr");
-  const mcpGuide = await (await get(connector.pathname, "text/html")).text();
-  assert.ok(mcpGuide.includes(`id="${connector.hash.slice(1)}"`) && mcpGuide.includes(`href="${connector.hash}"`), "Missing Bankr connector section or navigation");
-  console.log("PASS Bankr MCP connector guide and anchor");
+  const mcpGuide = await (await get("/mcp-guide")).text();
   const publishing = new URL(manifest.discovery.documentation.skillPublishingGuide);
   assert.equal(publishing.href, "https://contextkit.pro/mcp-guide#publish-a-skill");
   const publishingFile = new URL(manifest.discovery.documentation.skillPublishingMarkdown);
@@ -69,7 +72,7 @@ async function checkDiscovery(base = "http://127.0.0.1:3000") {
   const homeHtml = await home.text();
   const head = homeHtml.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
   assert.ok(head.match(/<meta\b[^>]*name="virtual-protocol-site-verification"[^>]*>/i)?.[0]
-    ?.includes('content="1ae2255c70cefe29c488e7902d9953e1"'), "Missing Virtuals verification in the homepage head");
+    ?.includes('content="5d0c5d204028377f524a167be1a43019"'), "Missing Virtuals verification in the homepage head");
   console.log("PASS Virtuals domain verification meta tag");
   assert.match(homeHtml, /href="\/ai-agents"/);
   assert.match(homeHtml, /\/brand\/contextkit-logo-180\.png/);

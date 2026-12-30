@@ -70,7 +70,7 @@ analyticsRoutes.get("/analytics/payments", async (c) => {
     summary: {
       paymentTotal: overview.paymentTotal,
       paymentCount: payments.length,
-      note: "ContextKit tracks Bankr-hosted x402 payments forwarded through the v2 wrapper. Earlier Bankr earnings remain visible in Bankr x402 list."
+      note: "ContextKit tracks recorded direct wallet payments. Account-credit debits and historical receipts are separate ledger entries."
     },
     payments
   });

@@ -2,20 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, type ReactNode } from "react";
-import { contactDevLink, navigationState, site } from "@/lib/site";
+import { homeNavigation } from "@/lib/home-navigation";
+import { kitLink, navigationState, site } from "@/lib/site";
 
-export function SiteNavigation({ github }: { github: ReactNode }) {
+const featured = new Set(["/marketplace", "/playground", "/pricing", "/docs", "/mcp-guide", kitLink.href]);
+const featuredLinks = site.nav.filter(({ href }) => featured.has(href));
+
+export function SiteNavigation() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Site navigation" className="ck-rail ck-site-nav hidden items-center gap-0.5 p-0.5 text-sm font-medium xl:flex">
-      {site.nav.map(({ href, label }) => (
-        <Fragment key={href}>
-          {href === contactDevLink.href ? github : null}
-          <Link href={href} {...navigationState(pathname, href)} className="ck-tab whitespace-nowrap">
-            {label}
-          </Link>
-        </Fragment>
+    <nav aria-label="Site navigation" className="ck-site-nav hidden items-center xl:flex">
+      {(pathname === "/" ? homeNavigation.header : featuredLinks).map(({ href, label }) => (
+        <Link key={href} href={href} {...navigationState(pathname, href)} className="ck-tab whitespace-nowrap">
+          {label}
+        </Link>
       ))}
     </nav>
   );

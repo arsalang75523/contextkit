@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { inflateSync } from "node:zlib";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ContextMark } from "../components/context-mark";
 import { brandLogo, brandMark, tabIcon } from "./brand-assets";
@@ -17,6 +18,66 @@ function publicAsset(path: string) {
 function pngSize(bytes: Buffer) {
   assert.equal(bytes.subarray(1, 4).toString(), "PNG");
   return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+}
+
+function decodePngRgba(bytes: Buffer) {
+  const [width, height] = pngSize(bytes);
+  assert.equal(bytes[24], 8);
+  assert.equal(bytes[25], 6);
+  const chunks: Buffer[] = [];
+  for (let offset = 8; offset < bytes.length; ) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.subarray(offset + 4, offset + 8).toString();
+    if (type === "IDAT") chunks.push(bytes.subarray(offset + 8, offset + 8 + length));
+    offset += 12 + length;
+  }
+  const inflated = inflateSync(Buffer.concat(chunks));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(height * stride);
+  let source = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = inflated[source];
+    source += 1;
+    const row = inflated.subarray(source, source + stride);
+    source += stride;
+    const dest = y * stride;
+    const prior = (y - 1) * stride;
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= 4 ? pixels[dest + x - 4] : 0;
+      const up = y > 0 ? pixels[prior + x] : 0;
+      const upLeft = y > 0 && x >= 4 ? pixels[prior + x - 4] : 0;
+      const value = row[x];
+      if (filter === 0) pixels[dest + x] = value;
+      else if (filter === 1) pixels[dest + x] = (value + left) & 255;
+      else if (filter === 2) pixels[dest + x] = (value + up) & 255;
+      else if (filter === 3) pixels[dest + x] = (value + Math.floor((left + up) / 2)) & 255;
+      else if (filter === 4) {
+        const estimate = left + up - upLeft;
+        const leftDistance = Math.abs(estimate - left);
+        const upDistance = Math.abs(estimate - up);
+        const upLeftDistance = Math.abs(estimate - upLeft);
+        const predictor = leftDistance <= upDistance && leftDistance <= upLeftDistance ? left : upDistance <= upLeftDistance ? up : upLeft;
+        pixels[dest + x] = (value + predictor) & 255;
+      } else {
+        throw new Error(`Unsupported PNG filter ${filter}`);
+      }
+    }
+  }
+  return { width, height, pixels };
+}
+
+function countLogoPixels(bytes: Buffer) {
+  const { width, height, pixels } = decodePngRgba(bytes);
+  let opaqueBlack = 0;
+  let transparent = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b, a] = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+    if (a === 0) transparent += 1;
+    else if (a === 255 && r < 8 && g < 8 && b < 8) opaqueBlack += 1;
+  }
+  const cornerAlpha = pixels[3];
+  const center = ((Math.floor(height / 2) * width) + Math.floor(width / 2)) * 4;
+  return { opaqueBlack, transparent, cornerAlpha, center: [pixels[center], pixels[center + 1], pixels[center + 2], pixels[center + 3]] };
 }
 
 test("site, favicon and legacy URLs use the new canonical logo", () => {
@@ -41,6 +102,17 @@ test("site, favicon and legacy URLs use the new canonical logo", () => {
     assert.deepEqual(pngSize(frame), [size, size]);
     if (size === 32) assert.deepEqual(frame, tab);
   }
+});
+
+test("logo body is opaque black while the outer margin stays transparent", () => {
+  for (const path of [brandLogo, brandMark, tabIcon, "/brand/contextkit-raven-180.png", "/brand/contextkit-raven-32.png"]) {
+    const counts = countLogoPixels(publicAsset(path));
+    assert.equal(counts.cornerAlpha, 0, path);
+    assert.ok(counts.transparent > 0, path);
+    assert.ok(counts.opaqueBlack > 50, path);
+    assert.deepEqual(counts.center, [0, 0, 0, 255], path);
+  }
+  assert.match(readFileSync("src/components/site-header.tsx", "utf8"), /<Star className="h-3.5 w-3.5 shrink-0"/);
 });
 
 test("static and per-skill share artwork use the new brand and fresh cache keys", async () => {

@@ -1,7 +1,5 @@
-import bankr from "../../bankr.x402.json";
 import { mcpToolNames } from "@/content/mcp-tools";
 import { skillPublishingFileUrl, skillPublishingGuideUrl } from "@/content/skill-publishing";
-import { bankrHostedBaseUrl, bankrHostedUrl } from "@/lib/bankr-x402";
 import { site } from "@/lib/site";
 
 export const agentDiscoveryPath = "/.well-known/contextkit.json";
@@ -12,12 +10,9 @@ function canonical(path: string) {
   return new URL(path, site.url).href;
 }
 
-// A local/proxy Bankr override is not a public service address.
-const publicBankrBase = /^https:\/\/x402\.bankr\.bot\/0x[0-9a-f]{40}\/?$/i.test(bankrHostedBaseUrl);
-
 export const agentDiscoveryManifest = {
   format: "contextkit-agent-discovery",
-  version: 1,
+  version: 2,
   name: site.name,
   description: site.description,
   discovery: {
@@ -34,8 +29,10 @@ export const agentDiscoveryManifest = {
       mcpGuide: canonical("/mcp-guide"),
       skillPublishingGuide: skillPublishingGuideUrl,
       skillPublishingMarkdown: skillPublishingFileUrl,
-      bankrMcpConnector: canonical("/mcp-guide#bankr"),
+
       x402Guide: canonical("/x402"),
+      nativeX402Catalog: canonical("/api/public/native-x402"),
+      nativeX402Guide: canonical("/native-x402.md"),
       pricing: canonical("/pricing"),
       llms: canonical("/llms.txt"),
       llmsFull: canonical("/llms-full.txt")
@@ -76,13 +73,11 @@ export const agentDiscoveryManifest = {
     billing: "Connecting requires authentication, even for free tools. Billable calls use account credits.",
     tools: mcpToolNames
   },
-  bankrX402: {
-    paymentRequired: true,
-    network: bankr.network,
-    currency: bankr.currency,
-    services: Object.entries(bankr.services).map(([name, { description, methods, price }]) => ({
-      name, description, methods, price,
-      ...(publicBankrBase ? { url: bankrHostedUrl(name) } : {})
-    }))
+  x402: {
+    protocolVersion: 2,
+    catalog: canonical("/api/public/native-x402"),
+    guide: canonical("/native-x402.md"),
+    networks: ["eip155:8453", "eip155:4663"],
+    availability: "Read the catalog before paying. Wallet-only Core/Search; account key required for Marketplace."
   }
 } as const;

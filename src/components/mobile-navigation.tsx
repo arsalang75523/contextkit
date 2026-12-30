@@ -4,12 +4,15 @@ import { ArrowUpRight, Github, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { contactDevLink, dashboardLink, navigationGroups, navigationState } from "@/lib/site";
+import { homeNavigation } from "@/lib/home-navigation";
+import { dashboardLink, navigationGroups, navigationState } from "@/lib/site";
 
 export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: string; githubStarCount?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const isHome = pathname === "/";
+  const groups = isHome ? [{ title: "Explore", links: homeNavigation.header }] : navigationGroups;
 
   useEffect(() => {
     dialog.current?.close();
@@ -40,13 +43,6 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
 
   return (
     <div className="flex shrink-0 items-center gap-2 xl:hidden">
-      <Link
-        href={dashboardLink.href}
-        {...navigationState(pathname, dashboardLink.href)}
-        className="ck-button ck-button--secondary ck-button--compact ck-site-dashboard"
-      >
-        {dashboardLink.label}
-      </Link>
       <button
         type="button"
         aria-label="Open navigation"
@@ -77,9 +73,19 @@ export function MobileNavigation({ githubUrl, githubStarCount }: { githubUrl: st
             </button>
           </div>
           <nav aria-label="Mobile site navigation" className="space-y-3">
-            {navigationGroups.map(({ title, links }) => (
+            {isHome ? null : (
+              <Link
+                href={dashboardLink.href}
+                onClick={closeMenu}
+                {...navigationState(pathname, dashboardLink.href)}
+                className="ck-button ck-button--secondary w-full"
+              >
+                {dashboardLink.label}
+              </Link>
+            )}
+            {groups.map(({ title, links }, index) => (
               <Fragment key={title}>
-              {links.some(({ href }) => href === contactDevLink.href) ? (
+              {index === groups.length - 1 ? (
                 <a href={githubUrl} onClick={closeMenu} className="ck-button ck-button--secondary w-full !justify-start">
                   <Github className="h-4 w-4" aria-hidden="true" /> GitHub {githubStarCount}
                   <ArrowUpRight className="ml-auto h-4 w-4" aria-hidden="true" />

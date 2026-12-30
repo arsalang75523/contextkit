@@ -51,32 +51,37 @@ export async function verifyBaseUsdcTransfer(input: {
   });
 }
 
-export async function baseTopUpCheckpoint(rpcUrl: string) {
+export async function chainTopUpCheckpoint(rpcUrl: string, expectedChainId: number) {
   const [chain, block] = await Promise.all([
     rpc<string>(rpcUrl, "eth_chainId", []),
     rpc<string>(rpcUrl, "eth_blockNumber", [])
   ]);
-  if (chain !== "0x2105" || !block || !/^0x[a-f0-9]+$/i.test(block)) throw new Error("rpc_request_failed");
+  if (chain !== `0x${expectedChainId.toString(16)}` || !block || !/^0x[a-f0-9]+$/i.test(block)) throw new Error("rpc_request_failed");
   return block;
 }
 
-export async function verifyBaseUsdcTopUp(input: {
+export async function baseTopUpCheckpoint(rpcUrl: string) {
+  return chainTopUpCheckpoint(rpcUrl, 8453);
+}
+
+export async function verifyCreditTopUp(input: {
   rpcUrl: string; txHash: string; payTo: string; tokenContract: string; payer: string;
-  amountUnits: bigint; authorizedAt: string; authorizedAfterBlock: string; expiresAt: string;
+  amountUnits: bigint; authorizedAt: string; authorizedAfterBlock: string; expiresAt: string; chainId: number;
 }) {
   const txHash = normalizeTxHash(input.txHash);
   const earliest = Math.floor(Date.parse(input.authorizedAt) / 1000);
   const latest = Math.floor(Date.parse(input.expiresAt) / 1000);
   if (![input.payTo, input.tokenContract, input.payer].every(isEvmAddress)
     || !Number.isFinite(earliest) || !Number.isFinite(latest) || earliest > latest
-    || !/^0x[a-f0-9]+$/i.test(input.authorizedAfterBlock) || input.amountUnits <= 0n) return false;
+    || !/^0x[a-f0-9]+$/i.test(input.authorizedAfterBlock) || input.amountUnits <= 0n
+    || !Number.isInteger(input.chainId) || input.chainId <= 0) return false;
   const [chain, receipt] = await Promise.all([
     rpc<string>(input.rpcUrl, "eth_chainId", []),
     rpc<{ status?: string; transactionHash?: string; blockHash?: string; blockNumber?: string; logs?: Array<{ address?: string; topics?: string[]; data?: string }> }>(
       input.rpcUrl, "eth_getTransactionReceipt", [txHash]
     )
   ]);
-  if (chain !== "0x2105" || receipt?.status !== "0x1" || receipt.transactionHash?.toLowerCase() !== txHash
+  if (chain !== `0x${input.chainId.toString(16)}` || receipt?.status !== "0x1" || receipt.transactionHash?.toLowerCase() !== txHash
     || !receipt.blockHash || !/^0x[a-f0-9]{64}$/i.test(receipt.blockHash)
     || !receipt.blockNumber || !/^0x[a-f0-9]+$/i.test(receipt.blockNumber)
     || BigInt(receipt.blockNumber) <= BigInt(input.authorizedAfterBlock)) return false;
@@ -94,6 +99,13 @@ export async function verifyBaseUsdcTopUp(input: {
     && topics[2]?.toLowerCase() === recipient
     && typeof data === "string" && /^0x[a-f0-9]{64}$/i.test(data) && BigInt(data) === input.amountUnits
   );
+}
+
+export async function verifyBaseUsdcTopUp(input: {
+  rpcUrl: string; txHash: string; payTo: string; tokenContract: string; payer: string;
+  amountUnits: bigint; authorizedAt: string; authorizedAfterBlock: string; expiresAt: string;
+}) {
+  return verifyCreditTopUp({ ...input, chainId: 8453 });
 }
 
 export async function verifyBankrSkillPayment(input: {

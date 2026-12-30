@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { guideChatClientIdentity } from "@/lib/guide-chat-ip";
 import {
   consumeRateLimit,
   environmentValue,
@@ -20,7 +21,7 @@ export function rateLimit(limit = 30, windowSeconds = 60): MiddlewareHandler<App
     const runtimeEnv = c.env ?? {};
     const decision = await consumeRateLimit(new AppKV(runtimeEnv.CONTEXTKIT_KV), {
       scope: "api",
-      identity: requestClientIdentity(c.req.raw.headers),
+      identity: clientIdentity(c.req.path, c.req.raw.headers),
       identityLimit: positiveInteger(
         runtimeEnv.CONTEXTKIT_RATE_LIMIT_PER_MINUTE ?? environmentValue("CONTEXTKIT_RATE_LIMIT_PER_MINUTE"),
         limit
@@ -69,7 +70,7 @@ export function concurrencyLimit(): MiddlewareHandler<AppBindings> {
       runtimeEnv.CONTEXTKIT_MAX_CONCURRENT_REQUESTS_PER_CLIENT ?? environmentValue("CONTEXTKIT_MAX_CONCURRENT_REQUESTS_PER_CLIENT"),
       3
     );
-    const identity = requestClientIdentity(c.req.raw.headers);
+    const identity = clientIdentity(c.req.path, c.req.raw.headers);
     const release = tryAcquireConcurrency(identity, maxGlobal, maxPerClient);
     if (!release) {
       c.header("Retry-After", "1");
@@ -126,6 +127,12 @@ export function apiKeyRateLimit(limit = 600, windowSeconds = 60): MiddlewareHand
 
 function isProbePath(path: string) {
   return path === "/api/health" || path === "/api/ready";
+}
+
+function clientIdentity(path: string, headers: Headers) {
+  return path === "/api/public/guide-chat"
+    ? guideChatClientIdentity(headers) ?? "guide-chat-unresolved"
+    : requestClientIdentity(headers);
 }
 
 function setRateLimitHeaders(

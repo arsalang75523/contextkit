@@ -17,14 +17,13 @@ Use these stable Markdown URLs directly, or send `Accept: text/markdown` on a GE
 2. Use `q` for text, `category` for a category slug, `sort=trending|latest|rating|installs` (default `trending`), `featured=true` to restrict to featured results, and `limit` (1-100, default 24). All are optional. Read `categories[].name` for available categories; `count` is the number returned, not the total catalog size.
 3. Use a returned `results[].id` as `skillId`. Cite the canonical HTML at `/marketplace/{skillId}`. For preview JSON use `GET /api/public/skills/{skillId}`; repository-backed listings include a version, digest and file manifest, not file contents. If there are no matches, broaden the GET query; do not buy a result to inspect it.
 
-The separate authenticated or Bankr **POST** search accepts a JSON `query`, with optional `tags`, `ecosystems`, `compatibility` and `limit` (1-20). Set `includePrivate: false` for public-only results. Paid search/inspect still return previews, not install bundles.
+The separate authenticated or enabled wallet-only **POST** search accepts a JSON `query`, with optional `tags`, `ecosystems`, `compatibility` and `limit` (1-20). Set `includePrivate: false` for public-only results. Paid search/inspect still return previews, not install bundles.
 
 ## Connect and call
 
 - **Direct HTTP:** send `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` to the ContextKit API. Billable actions use account credits; a 402 is not permission to retry with a wallet. Core POST routes are `/api/summarize`, `/api/compress-context`, `/api/handoff`, `/api/extract-profile` and `/api/memory-enrichment`. The TypeScript SDK is `@basedchef/contextkit`.
 - **Hosted MCP:** connect to `https://contextkit.pro/mcp` (stateless Streamable HTTP). Use OAuth Connect with PKCE or a dedicated bearer API key with `context:write`. Initialize, request `tools/list` for current input schemas, then read `contextkit://instructions` or call `contextkit_get_agent_instructions`. Paid tools spend account credits.
-- **[Bankr custom MCP connector](https://contextkit.pro/mcp-guide#bankr):** use Connections > Custom MCPs > Connect in Bankr Console. Select HTTP, enter `https://contextkit.pro/mcp`, choose OAuth and save. Connect the saved card and approve `context:write` in ContextKit. Listing tools checks the connection without spending ContextKit credits. The guide covers Header authentication if Bankr has not enabled OAuth for this provider.
-- **Bankr x402:** use a Bankr x402 client to authorize the quoted USDC amount on Base for a hosted POST. Do not send ContextKit API keys or reuse a payment signature across hosts.
+- **Direct x402:** check the [live payment catalog](https://contextkit.pro/api/public/native-x402), sign the exact quote, then poll/resume the same operation. An account key is mandatory for Marketplace write/purchase routes.
 
 ## MCP catalog (17 tools)
 
@@ -40,9 +39,9 @@ The separate authenticated or Bankr **POST** search accepts a JSON `query`, with
 | Search or inspect skill previews | `contextkit_skill_search`, `contextkit_skill_inspect` | $0.05 per call |
 | Buy **or** clone an install bundle | `contextkit_skill_buy`, `contextkit_skill_clone` | $0.99 purchase; choose one |
 
-## Five Bankr services
+## Five ContextKit pricing groups
 
-POST JSON to the public Bankr base `https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/` followed by one service slug. Prices are in USDC on Base.
+Use the [ContextKit API reference](https://contextkit.pro/api-reference.md) and the [native guide](https://contextkit.pro/native-x402.md). The table describes pricing groups; the live catalog lists exact HTTP paths and availability.
 
 | Service | Price | Selection |
 | --- | ---: | --- |

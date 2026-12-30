@@ -14,7 +14,12 @@ const cards = [
   [".github/contextkit-social-preview.svg", ".github/contextkit-social-preview.png"]
 ];
 
+const selected = process.argv[2];
+if (selected && !cards.some(([, destination]) => destination === selected)) {
+  throw new Error("Unknown brand card destination");
+}
 for (const [source, destination] of cards) {
+  if (selected && destination !== selected) continue;
   const template = readFileSync(new URL(source, root), "utf8");
   const svg = template.replace(/(?:xlink:)?href="(?:\.\.\/public\/)?brand\/contextkit-logo\.png"/g, `href="${logoUri}"`);
   if (svg === template) throw new Error(`Missing brand logo: ${source}`);

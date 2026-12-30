@@ -13,7 +13,7 @@ Canonical page: [API reference](https://contextkit.pro/api-reference). Base URL:
 
 ## Authenticated context and skill actions
 
-Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Content-Type: application/json` for the POSTs below. Fees are in USDC from account credits. On HTTP 402, stop: fund the account or authorize a separate [Bankr-hosted request](https://contextkit.pro/x402.md). Do not replay a payment signature on ContextKit.
+Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Content-Type: application/json` for the POSTs below. Fees are in USDC from account credits. On HTTP 402, stop: fund the account or check [direct x402 availability](https://contextkit.pro/x402.md). Do not replay a payment signature on ContextKit.
 
 | Method and path | Fee | Input or effect |
 | --- | ---: | --- |
@@ -24,7 +24,7 @@ Use `Authorization: Bearer <CONTEXTKIT_API_KEY>` with `context:write` and `Conte
 | `POST /api/extract-profile`, `POST /api/memory-enrichment` | $0.19 | Extract profile data or enrich memories. The profile route also accepts `mode: "memory-enrichment"`. |
 | `POST /api/experience/save` | $0.01 | Save an operational lesson privately. Not publication or compilation. |
 | `POST /api/skills/compile` | $0.29 | Send 2-200 transcript messages or an uploaded `contextId` with real passing-test evidence and `llmModel` (the actual generating LLM model name) when saving a skill. A missing model is rejected before billing, except legacy private auto-capture and unsaved previews. Account credits are refunded on rejection or when a requested save produces no draft. A successful explicit preview is billable. |
-| `POST /api/skills/repair-evidence` | Free | Correct the evidence on the same owned, unpushed compiled draft using `skillId`, original `tool` messages and at least three independently executed test cases. No new compile, model call or credit debit. The response includes the updated SKILL.md and validation. Direct Bankr-hosted owners use their private `publishToken` as the Bearer credential for this ContextKit-only request. |
+| `POST /api/skills/repair-evidence` | Free | Correct the evidence on the same owned, unpushed compiled draft using `skillId`, original `tool` messages and at least three independently executed test cases. No new compile, model call or credit debit. The response includes the updated SKILL.md and validation. Legacy draft owners use their private `publishToken` as the Bearer credential for this ContextKit-only request. |
 | `POST /api/skills/validate` | Free | Dry-run the complete `files` array, `repository`, `version` and owned `skillId`. Inspect validation findings; nothing is stored. |
 | `POST /api/skills/push` | $0.01 | Store the validated version by digest. A different bundle cannot replace that version. |
 | `POST /api/skills/publish` | $0.01 | Publish the eligible pushed bundle with `skillId`, `mode: "skill-repository-publish"`, fixed buyer `priceUsd: 0.99` and explicit `userApproved: true`. The saved LLM model is reused; supply `llmModel` only for a legacy draft without a recorded model. |
@@ -42,4 +42,4 @@ For a long input, `POST /api/context/upload` with JSON `messages`, or `POST /api
 
 For [hosted MCP](https://contextkit.pro/mcp-guide), use Streamable HTTP at `https://contextkit.pro/mcp` with OAuth (PKCE) or a bearer key with `context:write`. Account-credit billing applies to paid tools; use `tools/list` for the 17 tool schemas or read the [full catalog](https://contextkit.pro/llms-full.txt) without connecting.
 
-To use these tools in Bankr chat, follow the [Bankr custom MCP connector setup](https://contextkit.pro/mcp-guide#bankr). Configure the ContextKit MCP URL, not a Bankr x402 payment URL.
+Connect an MCP host through the [ContextKit setup guide](https://contextkit.pro/mcp-guide). See the [live payment catalog](https://contextkit.pro/api/public/native-x402) for wallet checkout.

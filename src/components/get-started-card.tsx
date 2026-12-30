@@ -1,6 +1,6 @@
 import { Package, Terminal } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
-import { bankrX402Command } from "@/lib/bankr-x402";
+import { apiCreditCommand } from "@/lib/api-command";
 
 const installSample = `npm install @basedchef/contextkit
 
@@ -13,7 +13,7 @@ curl -X POST https://contextkit.pro/api/dashboard/signup \\
     "company": "Agent Lab"
   }'`;
 
-const hostedSample = bankrX402Command("summarize", {
+const hostedSample = apiCreditCommand("summarize", {
   messages: [{ role: "user", content: "Summarize this deployment context for another agent." }]
 });
 
@@ -26,11 +26,10 @@ export function GetStartedCard() {
         </div>
         <h3 className="mt-4 text-xl font-semibold text-white sm:mt-6 sm:text-2xl">Three ways to use ContextKit.</h3>
         <p className="mt-3 leading-7 text-muted-ink sm:mt-4">
-          Bankr-hosted x402 is the public pay-per-call path. API keys are for dashboard operations and credit-backed SDK calls. The SDK can run paid endpoints without Bankr when the account has credits.
-        </p>
+          Connect with an API key and account credits. Compatible wallets can also use direct x402 where enabled.</p>
         <ol role="list" className="mt-5 grid min-w-0 gap-2.5 text-sm leading-6 text-muted-ink sm:mt-6 sm:gap-3">
           <li className="flex gap-2 rounded border border-line bg-ink/65 p-3 sm:p-4">
-            <span aria-hidden="true" className="shrink-0 font-mono text-mint">1.</span><span>Simple users and agents: run the Bankr-hosted x402 command. No ContextKit API key, npm package, or SDK is required.</span>
+            <span aria-hidden="true" className="shrink-0 font-mono text-mint">1.</span><span>Create a scoped ContextKit API key to try the direct API example.</span>
           </li>
           <li className="flex gap-2 rounded border border-line bg-ink/65 p-3 sm:p-4">
             <span aria-hidden="true" className="shrink-0 font-mono text-mint">2.</span><span>Dashboard workflows: use API keys for analytics, usage, webhooks, token estimates, credits, memory enrichment, and key management.</span>
@@ -44,7 +43,7 @@ export function GetStartedCard() {
         <article className="min-w-0 rounded-md border border-mint/20 bg-carbon/72 p-3 shadow-glow sm:p-4">
           <h3 className="mb-3 flex items-center gap-2 text-sm text-mint sm:mb-4">
             <Terminal className="h-4 w-4 shrink-0" />
-            Bankr-hosted x402 command
+            API credit request
           </h3>
           <CodeBlock code={hostedSample} />
         </article>

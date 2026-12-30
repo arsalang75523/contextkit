@@ -1,0 +1,639 @@
+.page {
+  --kit-line: rgb(var(--ck-foreground) / 0.12);
+  --kit-soft: rgb(var(--ck-foreground) / 0.68);
+  inline-size: min(calc(100% - 2rem), 72rem);
+  margin-inline: auto;
+  padding-block: clamp(0.35rem, 1.6vw, 1.15rem) 2rem;
+}
+
+.hero {
+  position: relative;
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  border-block: 1px solid var(--kit-line);
+  background: #000;
+  padding: clamp(0.85rem, 2.2vw, 1.5rem) clamp(1rem, 3vw, 2.75rem);
+}
+
+.heroContent {
+  position: relative;
+  z-index: 1;
+}
+
+.hero h1 {
+  margin-block: 0.55rem 0.4rem;
+  font-size: clamp(4.35rem, 11vw, 8rem);
+  font-weight: 600;
+  letter-spacing: -0.065em;
+  line-height: 0.92;
+}
+
+.lead {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4vw, 2.55rem);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+}
+
+.intro {
+  max-inline-size: 43ch;
+  margin-block-start: 0.55rem;
+  color: var(--kit-soft);
+  font-size: clamp(0.95rem, 1.35vw, 1.1rem);
+  line-height: 1.5;
+}
+
+.contract,
+.burnLink {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  border: 1px solid var(--kit-line);
+  border-radius: 0.65rem;
+  background: rgb(var(--ck-surface));
+  color: rgb(var(--ck-secondary));
+  font-size: 0.8rem;
+}
+
+.contract {
+  align-items: stretch;
+  margin-block-start: 0.75rem;
+}
+
+.contractLink,
+.contractCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.contractLink {
+  min-inline-size: 0;
+}
+
+.contractLink code {
+  color: var(--kit-soft);
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+.contractCopy {
+  flex: none;
+  justify-content: center;
+  min-inline-size: 5.25rem;
+  min-block-size: 2.75rem;
+  border-inline-start: 1px solid var(--kit-line);
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+  cursor: pointer;
+}
+
+.contractCopy:hover {
+  background: rgb(var(--ck-accent) / 0.12);
+}
+
+.burnLink {
+  gap: 0.55rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.contract svg,
+.burnLink svg {
+  flex: none;
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+
+.contract:hover,
+.contract:focus-within,
+.burnLink:hover,
+.burnLink:focus-visible {
+  border-color: currentColor;
+}
+
+.artwork {
+  --kit-signal: #68f6a7;
+  position: absolute;
+  inset-block-start: 35%;
+  inset-inline-end: -4%;
+  inline-size: 95%;
+  max-inline-size: 39rem;
+  transform: translateY(-50%);
+  opacity: 0.86;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 13%, rgb(0 0 0 / 0.31) 47%, black 76%);
+}
+
+.branchwork {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.twigSway {
+  --kit-twig-bend: 7deg;
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: twig-breeze 4.8s ease-in-out infinite;
+}
+
+.twigAnchor:nth-child(3n + 2) .twigSway {
+  animation-delay: -1.35s;
+}
+
+.twigAnchor:nth-child(3n) .twigSway {
+  animation-delay: -2.9s;
+}
+
+.sunFans .twigSway {
+  --kit-twig-bend: 10deg;
+  animation-duration: 3.9s;
+}
+
+.branchStem {
+  stroke: rgb(255 255 255 / 0.64);
+  stroke-width: 0.74;
+}
+
+.branchVein {
+  stroke: rgb(255 255 255 / 0.46);
+  stroke-width: 0.48;
+}
+
+.branchTip {
+  stroke: rgb(255 255 255 / 0.24);
+  stroke-width: 0.4;
+}
+
+.trace {
+  stroke-width: 1.02;
+}
+
+.tracePrimary {
+  stroke-width: 1.25;
+}
+
+.traceFilament {
+  stroke-width: 0.58;
+  opacity: 0.62;
+}
+
+.tracePulse,
+.sunPulse {
+  stroke: var(--kit-signal);
+  stroke-width: 1.35;
+  stroke-dasharray: 5 95;
+  filter: drop-shadow(0 0 1.8px rgb(104 246 167 / 0.44));
+}
+
+.tracePulse {
+  animation: trace-flow 7.4s linear infinite;
+}
+
+.tracePulse + .tracePulse {
+  animation-duration: 9.2s;
+  animation-delay: -5.4s;
+}
+
+.sunFeeder {
+  stroke: rgb(255 255 255 / 0.52);
+  stroke-width: 0.72;
+}
+
+.sunPulse {
+  animation: sun-flow 8s linear infinite;
+}
+
+.sunPulse + .sunPulse {
+  animation-delay: -4s;
+}
+
+.sunRing {
+  stroke: rgb(255 255 255 / 0.7);
+  stroke-width: 0.72;
+}
+
+.sunSeed {
+  fill: var(--kit-signal);
+  filter: drop-shadow(0 0 2px rgb(104 246 167 / 0.56));
+  opacity: 0.44;
+  animation: sun-arrival 4s ease-in-out infinite;
+}
+
+.sunSeed path {
+  fill: none;
+  stroke: var(--kit-signal);
+  stroke-width: 0.92;
+}
+
+.section {
+  margin-block-start: clamp(2rem, 4.75vw, 3.5rem);
+}
+
+.burnSection {
+  margin-block-start: clamp(0.75rem, 1.7vw, 1.25rem);
+  padding: clamp(0.75rem, 1.65vw, 1.15rem);
+  border: 1px solid rgb(var(--ck-accent) / 0.22);
+  border-radius: var(--ck-panel-radius);
+  background: linear-gradient(125deg, rgb(var(--ck-accent) / 0.075), transparent 58%), rgb(var(--ck-surface));
+}
+
+.burnHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label action" "title title";
+  align-items: center;
+  gap: 0.15rem 0.65rem;
+}
+
+.burnHeading p {
+  grid-area: label;
+}
+
+.burnHeading h2 {
+  grid-area: title;
+}
+
+.burnHeading .burnLink {
+  grid-area: action;
+  min-block-size: 2.2rem;
+  padding: 0.3rem 0.55rem;
+  white-space: nowrap;
+}
+
+.burnSection .reportNote {
+  max-inline-size: 92ch;
+  margin-block-start: 0.55rem;
+  line-height: 1.45;
+}
+
+.ledger.burnLedger {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: 0.65rem;
+}
+
+.ledger.burnLedger > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+  padding-block: 0.55rem;
+}
+
+.ledger.burnLedger > div + div {
+  padding-inline-start: 0.6rem;
+  border-block-start: 0;
+  border-inline-start: 1px solid var(--kit-line);
+}
+
+.burnLedger .amount {
+  color: rgb(var(--ck-secondary));
+  font-size: clamp(0.875rem, 2.6vw, 1.35rem);
+}
+
+.section h2 {
+  margin-block: 0.45rem 0;
+  font-size: clamp(1.65rem, 4vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.052em;
+  line-height: 1.1;
+}
+
+.section .burnHeading h2 {
+  margin: 0;
+  font-size: clamp(1.45rem, 3.5vw, 2.2rem);
+}
+
+.sources {
+  display: grid;
+  gap: 1px;
+  margin-block-start: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--kit-line);
+  border-radius: var(--ck-panel-radius);
+  background: var(--kit-line);
+}
+
+.source {
+  min-inline-size: 0;
+  padding: clamp(1.125rem, 3vw, 2rem);
+  background: linear-gradient(145deg, rgb(var(--ck-accent) / 0.035), transparent 68%), rgb(var(--ck-surface));
+}
+
+.sourceHeader,
+.sourceTotal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.85rem;
+  color: var(--kit-soft);
+}
+
+.sourceIcon {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  color: rgb(var(--ck-secondary));
+}
+
+.source h3 {
+  margin-block-start: 0.5rem;
+  font-size: clamp(1.25rem, 2.4vw, 1.65rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.detail {
+  margin-block-start: 0.35rem;
+  color: var(--kit-soft);
+  line-height: 1.55;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(0.75rem, 2.4vw, 1.75rem);
+  margin-block: 1.25rem;
+}
+
+.percent {
+  color: rgb(var(--ck-secondary));
+  font-family: var(--font-display);
+  font-size: clamp(3rem, 6vw, 4.75rem);
+  font-weight: 600;
+  letter-spacing: -0.085em;
+  line-height: 0.95;
+}
+
+.percent span {
+  margin-inline-start: 0.08em;
+  font-size: 0.52em;
+}
+
+.splitLabel {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.track {
+  block-size: 0.3rem;
+  margin-block-start: 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--kit-line);
+}
+
+.track span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--ck-accent-hover)), rgb(var(--ck-secondary)));
+}
+
+.sourceTotal {
+  border-block-start: 1px solid var(--kit-line);
+  padding-block-start: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.65rem;
+  margin-block-start: 0.85rem;
+  color: var(--kit-soft);
+  font-size: 0.875rem;
+}
+
+.example strong {
+  color: rgb(var(--ck-secondary));
+  font-weight: 600;
+}
+
+.exampleArrow {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+  align-self: center;
+}
+
+.reportHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+}
+
+.reportStatus {
+  border: 1px solid var(--kit-line);
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  color: var(--kit-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+.ledger {
+  display: grid;
+  margin-block-start: 1rem;
+  border-block: 1px solid var(--kit-line);
+}
+
+.ledger > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 1rem;
+  padding-block: 0.85rem;
+}
+
+.ledger > div + div {
+  border-block-start: 1px solid var(--kit-line);
+}
+
+.ledger dt,
+.reportNote,
+.unreported {
+  color: var(--kit-soft);
+}
+
+.unreported {
+  font-size: 0.875rem;
+}
+
+.amount {
+  color: rgb(var(--ck-foreground));
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.reportNote {
+  margin-block-start: 0.85rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.staking {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.9rem 1.125rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--kit-line);
+  border-radius: var(--ck-panel-radius);
+  background: radial-gradient(ellipse at 0% 50%, rgb(var(--ck-accent) / 0.085), transparent 65%), rgb(var(--ck-surface));
+}
+
+.stakingMark {
+  display: grid;
+  inline-size: 2.45rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid rgb(var(--ck-accent) / 0.28);
+  border-radius: 0.75rem;
+  color: rgb(var(--ck-secondary));
+}
+
+.stakingMark svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+}
+
+.stakingCopy > p:last-child {
+  margin-block-start: 0.45rem;
+  color: var(--kit-soft);
+  line-height: 1.55;
+}
+
+.stakingStatus {
+  grid-column: 2;
+  justify-self: start;
+  border: 1px solid rgb(var(--ck-accent) / 0.3);
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  color: rgb(var(--ck-secondary));
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+@media (min-width: 44rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+  }
+
+  .artwork {
+    position: static;
+    inline-size: 100%;
+    max-block-size: clamp(12rem, 38svh, 20rem);
+    transform: none;
+    opacity: 1;
+    mask-image: none;
+  }
+
+  .burnHeading {
+    grid-template-areas: "label action" "title action";
+  }
+
+  .sources {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ledger > div {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem;
+  }
+
+  .ledger > div:first-child {
+    padding-inline-start: 0;
+  }
+
+  .ledger > div + div {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--kit-line);
+  }
+
+  .staking {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .stakingStatus {
+    grid-column: 3;
+  }
+}
+
+@media (max-width: 43.999rem) and (max-height: 700px) {
+  .hero {
+    padding-block: 0.65rem;
+  }
+
+  .hero h1 {
+    font-size: 3.9rem;
+  }
+
+  .intro {
+    margin-block-start: 0.45rem;
+  }
+
+  .contract {
+    margin-block-start: 0.55rem;
+  }
+
+  .burnSection {
+    margin-block-start: 0.6rem;
+  }
+}
+
+@media (min-width: 44rem) and (max-height: 760px) {
+  .hero h1 {
+    font-size: clamp(4.5rem, 9vw, 7rem);
+  }
+
+  .artwork {
+    max-block-size: 34svh;
+  }
+}
+
+@keyframes trace-flow {
+  to { stroke-dashoffset: -100; }
+}
+
+@keyframes twig-breeze {
+  0%, 100% { transform: rotate(0); }
+  33% { transform: rotate(var(--kit-twig-bend)); }
+  74% { transform: rotate(calc(-0.8 * var(--kit-twig-bend))); }
+}
+
+@keyframes sun-flow {
+  0% { stroke-dashoffset: 5; opacity: 0; }
+  8% { opacity: 1; }
+  76% { stroke-dashoffset: -94; opacity: 1; }
+  82%, 100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@keyframes sun-arrival {
+  0%, 45%, 83%, 100% { opacity: 0.44; }
+  54% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tracePulse,
+  .sunPulse {
+    visibility: hidden;
+  }
+
+  .tracePulse,
+  .sunPulse,
+  .twigSway,
+  .sunSeed {
+    animation: none;
+  }
+}

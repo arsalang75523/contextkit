@@ -1,7 +1,7 @@
 import { ArrowRight, Bot, CreditCard, Database, FileClock, Webhook } from "lucide-react";
 
 const nodes = [
-  { icon: Bot, title: "Agent", text: "Bankr, CrewAI, LangChain, AutoGen" },
+  { icon: Bot, title: "Agent", text: "Codex, CrewAI, LangChain, AutoGen" },
   { icon: CreditCard, title: "x402", text: "Per-request settlement before compute" },
   { icon: Database, title: "ContextKit API", text: "Summarize, compress, handoff, profile" },
   { icon: Webhook, title: "Webhooks", text: "Signed events for async automation" },

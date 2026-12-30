@@ -22,14 +22,13 @@ export type CreditEvent = {
 type CreditMutation = Omit<CreditEvent, "id" | "createdAt" | "balanceAfterUsd">;
 type CreditTransaction = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 
-export async function mutatePostgresCredits(tx: CreditTransaction, input: CreditMutation) {
-  const id = createId("cred");
-  const key = balanceKey(input.ownerId);
+export async function changePostgresCreditBalance(tx: CreditTransaction, ownerId: string, amountUsd: number) {
+  const key = balanceKey(ownerId);
   // PostgreSQL rechecks the balance predicate after waiting for a competing write.
   await tx.insert(kvStore).values({ key, value: 0 }).onConflictDoNothing();
   const current = sql`CASE WHEN ${kvStore.expiresAt} <= NOW() THEN 0
     ELSE round((${kvStore.value} #>> '{}')::numeric, 6) END`;
-  const next = sql`round((${current}) + ${input.amountUsd}::numeric, 6)`;
+  const next = sql`round((${current}) + ${amountUsd}::numeric, 6)`;
   const [row] = await tx.update(kvStore).set({
     value: sql`to_jsonb(${next})`,
     expiresAt: null,
@@ -37,8 +36,21 @@ export async function mutatePostgresCredits(tx: CreditTransaction, input: Credit
   }).where(and(eq(kvStore.key, key), sql`${next} >= 0`))
     .returning({ value: kvStore.value });
   if (!row) throw new Error("insufficient_credits");
+  return Number(row.value);
+}
 
-  const event: CreditEvent = { ...input, id, createdAt: new Date().toISOString(), balanceAfterUsd: Number(row.value) };
+export async function mutatePostgresCredits(tx: CreditTransaction, input: CreditMutation) {
+  return insertPostgresCreditEvent(tx, input, await changePostgresCreditBalance(tx, input.ownerId, input.amountUsd));
+}
+
+export async function recordHeldPostgresCreditDebit(tx: CreditTransaction, input: CreditMutation & { type: "debit" }) {
+  const available = await changePostgresCreditBalance(tx, input.ownerId, 0);
+  return insertPostgresCreditEvent(tx, input, available);
+}
+
+async function insertPostgresCreditEvent(tx: CreditTransaction, input: CreditMutation, balanceAfterUsd: number) {
+  const id = createId("cred");
+  const event: CreditEvent = { ...input, id, createdAt: new Date().toISOString(), balanceAfterUsd };
   await tx.insert(kvStore).values([
     { key: `credit-event:${id}`, value: event },
     { key: `credit-event-index:${input.ownerId}:${id}`, value: { id } }

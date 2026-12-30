@@ -160,7 +160,8 @@ export class ContextKit {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.options.apiKey}`,
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        ...(allowPayment && globalThis.crypto?.randomUUID ? { "Idempotency-Key": globalThis.crypto.randomUUID() } : {})
       },
       body: JSON.stringify(body)
     };
@@ -171,6 +172,10 @@ export class ContextKit {
       if (response.status === 402 && allowPayment && this.x402 && !paymentAttempted) {
         paymentAttempted = true;
         const challenge = await response.json();
+        if (typeof challenge === "object" && challenge !== null && "x402Version" in challenge && challenge.x402Version === 2 &&
+          "extensions" in challenge && typeof challenge.extensions === "object" && challenge.extensions !== null && "contextkit-operation" in challenge.extensions) {
+          throw new ContextKitError(402, "Native wallet payments require NativeX402Client so the original quote and settlement can be resumed safely.");
+        }
         const payment = await this.x402(challenge, { ...init, url });
         init.headers = { ...(init.headers as Record<string, string>), "X-Payment": payment };
         // Payment negotiation is not a transient failure and gets its own retry.

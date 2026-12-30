@@ -1,6 +1,9 @@
 export { ContextKit, ContextKitError } from "./client";
 export { verifyContextKitWebhook } from "./webhooks";
 export { encodeX402Payment, getFirstX402Requirement } from "./x402";
+export { NativeX402Client, NativeX402ClientError } from "./native-x402";
+export type { NativeEvmSigner, NativeInvoiceHandle, NativeInvoiceStatus, NativeOperationHandle, NativeOperationPath,
+  NativeOperationStatus, NativeTransferTypedData, NativeX402Approval, NativeX402Chain } from "./native-x402";
 export type {
   CompressContextResponse,
   ContextRequest,

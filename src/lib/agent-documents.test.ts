@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import bankr from "../../bankr.x402.json";
-import { endpoints } from "@/content/docs";
+import { billingLanes, endpoints } from "@/content/docs";
 import { mcpToolNames } from "@/content/mcp-tools";
 import { agentDiscoveryManifest } from "@/lib/agent-discovery";
 import { site } from "@/lib/site";
@@ -30,8 +29,8 @@ test("agent indexes link public discovery resources and Markdown companions link
   }
 });
 
-test("documented Bankr and direct context prices match the service catalogs", () => {
-  const expected = Object.fromEntries(Object.entries(bankr.services).map(([slug, service]) => [slug, `$${service.price}`]));
+test("documented native and direct context prices match the service catalogs", () => {
+  const expected = Object.fromEntries(billingLanes.map(({slug,price}) => [slug, price]));
   for (const file of [...indexes, "x402.md"]) {
     const rows = read(file).matchAll(/^\| `(contextkit-[\w-]+)` \| (\$\d+\.\d{2}) \|/gm);
     assert.deepEqual(Object.fromEntries(Array.from(rows, ([, slug, price]) => [slug, price])), expected, file);
@@ -48,11 +47,12 @@ test("the full MCP catalog matches the supported tool names", () => {
   assert.deepEqual(names, new Set(mcpToolNames));
 });
 
-test("machine-readable onboarding points Bankr agents to the same MCP connector instructions", () => {
-  const guide = agentDiscoveryManifest.discovery.documentation.bankrMcpConnector;
-  assert.equal(guide, site.url + "/mcp-guide#bankr");
-  for (const file of [...indexes, "docs.md", "api-reference.md"]) {
-    assert.ok(links(file).some(url => url.href === guide), `Missing Bankr connector guide in ${file}`);
+test("machine-readable onboarding points to the native checkout catalog and does not advertise retired hosts", () => {
+  const catalog = agentDiscoveryManifest.x402.catalog;
+  assert.equal(catalog, site.url + "/api/public/native-x402");
+  for (const file of [...indexes, "docs.md", "api-reference.md", "x402.md"]) {
+    assert.ok(links(file).some(url => url.href === catalog), `Missing payment catalog link in ${file}`);
+    assert.doesNotMatch(read(file), /bankr\.bot|bankr x402 call/i);
   }
 });
 

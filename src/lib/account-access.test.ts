@@ -17,6 +17,17 @@ test("OAuth continuations survive switching between sign-in and signup", () => {
   }
 });
 
+test("Playground sign-in can return only to the plain Playground page", () => {
+  for (const intent of ["login", "signup"] as const) {
+    assert.equal(accountDestination(intent, "/playground"), "/playground");
+    assert.equal(new URL(accountAccessHref(intent, "/playground"), "https://contextkit.pro").searchParams.get("returnTo"), "/playground");
+  }
+  for (const target of ["/playground/other", "/playground#run", "/playground?returnTo=https://evil.example"]) {
+    assert.equal(accountDestination("login", target), "/dashboard");
+    assert.equal(accountDestination("signup", target), "/dashboard/profile");
+  }
+});
+
 test("account pages never allow external, ambiguous, or recursive destinations", () => {
   for (const target of ["https://evil.example/dashboard", "//evil.example", "/\\evil.example", "/%2F%2Fevil.example", "/dashboard/login", "/dashboard/signup", "/oauth/authorize", "/oauth/authorize?x=1#external"]) {
     assert.equal(accountDestination("login", target), "/dashboard");

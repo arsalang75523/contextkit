@@ -4,7 +4,7 @@ import { websiteCard } from "@/lib/social-card";
 import { CodeBlock } from "@/components/code-block";
 import { Section } from "@/components/section";
 import { skillModelExample } from "@/content/skill-publishing";
-import { bankrX402Command } from "@/lib/bankr-x402";
+import { apiCreditCommand } from "@/lib/api-command";
 
 export const metadata: Metadata = {
   title: "Examples: ContextKit Agent Workflows",
@@ -19,80 +19,80 @@ export const metadata: Metadata = {
 };
 
 const repositoryFiles = [
-  { path: "SKILL.md", content: "---\\nname: bankr-x402-timeout-recovery\\ndescription: Tested bounded forwarding for Bankr x402.\\nlicense: MIT\\n---\\n# Bankr x402 timeout recovery" },
-  { path: "skill.json", content: '{"schemaVersion":1,"name":"bankr-x402-timeout-recovery","version":"1.0.0","runtime":"node22","entrypoint":"src/index.js","testCommand":"npm test"}' },
+  { path: "SKILL.md", content: "---\\nname: api-timeout-recovery\\ndescription: Tested bounded forwarding for ContextKit API.\\nlicense: MIT\\n---\\n# API timeout recovery" },
+  { path: "skill.json", content: '{"schemaVersion":1,"name":"api-timeout-recovery","version":"1.0.0","runtime":"node22","entrypoint":"src/index.js","testCommand":"npm test"}' },
   { path: "LICENSE", content: "MIT License" },
-  { path: "package.json", content: '{"name":"bankr-x402-timeout-recovery","version":"1.0.0","type":"module","scripts":{"test":"node --test tests/*.test.js"}}' },
-  { path: "package-lock.json", content: '{"name":"bankr-x402-timeout-recovery","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"bankr-x402-timeout-recovery","version":"1.0.0"}}}' },
+  { path: "package.json", content: '{"name":"api-timeout-recovery","version":"1.0.0","type":"module","scripts":{"test":"node --test tests/*.test.js"}}' },
+  { path: "package-lock.json", content: '{"name":"api-timeout-recovery","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"api-timeout-recovery","version":"1.0.0"}}}' },
   { path: "config.schema.json", content: '{"type":"object","properties":{"backendUrl":{"type":"string"}},"required":["backendUrl"]}' },
   { path: "src/index.js", content: "export const boundedTimeout = (originMs) => Math.min(originMs + 8000, 55000);" },
   { path: "tests/timeout.test.js", content: "import test from 'node:test'; import assert from 'node:assert/strict'; import { boundedTimeout } from '../src/index.js'; test('bounded', () => assert.equal(boundedTimeout(42000), 50000));" },
   { path: "examples/basic.js", content: "import { boundedTimeout } from '../src/index.js'; console.log(boundedTimeout(42000));" }
 ];
 
-const bankrExamples = [
+const accountExamples = [
   {
     title: "Summarize compact",
-    code: bankrX402Command("summarize", {
+    code: apiCreditCommand("summarize", {
       messages: [{ role: "user", content: "Summarize this project state for the next AI agent." }],
       mode: "compact"
     })
   },
   {
     title: "Compress context",
-    code: bankrX402Command("compress-context", {
+    code: apiCreditCommand("compress-context", {
       messages: [{ role: "user", content: "Project Atlas uses Next.js, Postgres, and Redis. Auth is complete. Slow reports and onboarding remain." }]
     })
   },
   {
     title: "Handoff",
-    code: bankrX402Command("handoff", {
+    code: apiCreditCommand("handoff", {
       messages: [{ role: "user", content: "Create a successor-agent handoff. Preserve completed work, blockers, decisions, constraints, and next actions." }]
     })
   },
   {
     title: "Profile memory",
-    code: bankrX402Command("extract-profile", {
+    code: apiCreditCommand("extract-profile", {
       messages: [{ role: "user", content: "I prefer concise technical updates and clear next actions." }],
       mode: "extract-profile"
     })
   },
   {
     title: "Compile verified skill",
-    code: bankrX402Command("skill-compile", {
+    code: apiCreditCommand("skill-compile", {
       mode: "skill-compile",
       llmModel: skillModelExample,
       messages: [
-        { role: "user", content: "Repair the Bankr x402 timeout without changing the response contract, then verify the paid path." },
+        { role: "user", content: "Repair the API timeout without changing the response contract, then verify the paid path." },
         { role: "assistant", content: "Compared origin and gateway latency, moved long work before payment, and preserved the schema. Executed curl against the paid endpoint; exact output: HTTP/2 200 and mode=compact. Reusable lesson: precompute slow work and keep the paid forwarding call bounded." }
       ]
     })
   },
   {
     title: "Validate complete skill repository",
-    code: bankrX402Command("skill-validate", {
+    code: apiCreditCommand("skill-validate", {
       mode: "skill-validate",
       skillId: "exp_REPLACE_ME",
       publishToken: "pub_REPLACE_ME",
-      repository: "bankr-x402-timeout-recovery",
+      repository: "api-timeout-recovery",
       version: "1.0.0",
       files: repositoryFiles
     })
   },
   {
     title: "Push immutable repository version",
-    code: bankrX402Command("skill-push", {
+    code: apiCreditCommand("skill-push", {
       mode: "skill-push",
       skillId: "exp_REPLACE_ME",
       publishToken: "pub_REPLACE_ME",
-      repository: "bankr-x402-timeout-recovery",
+      repository: "api-timeout-recovery",
       version: "1.0.0",
       files: repositoryFiles
     })
   },
   {
     title: "Publish approved repository",
-    code: bankrX402Command("skill-repository-publish", {
+    code: apiCreditCommand("skill-repository-publish", {
       mode: "skill-repository-publish",
       skillId: "exp_REPLACE_ME",
       publishToken: "pub_REPLACE_ME",
@@ -102,7 +102,7 @@ const bankrExamples = [
   },
   {
     title: "Search verified repositories",
-    code: bankrX402Command("skill-search", {
+    code: apiCreditCommand("skill-search", {
       query: "x402 timeout",
       ecosystems: ["x402"],
       verifiedOnly: true
@@ -110,11 +110,11 @@ const bankrExamples = [
   },
   {
     title: "Inspect repository manifest",
-    code: bankrX402Command("skill-inspect", { mode: "skill-inspect", skillId: "exp_REPLACE_ME" })
+    code: apiCreditCommand("skill-inspect", { mode: "skill-inspect", skillId: "exp_REPLACE_ME" })
   },
   {
     title: "Buy and clone every file",
-    code: bankrX402Command("skill-clone", { mode: "skill-clone", skillId: "exp_REPLACE_ME" })
+    code: apiCreditCommand("skill-clone", { mode: "skill-clone", skillId: "exp_REPLACE_ME" })
   }
 ] as const;
 
@@ -154,7 +154,7 @@ curl -X POST "https://contextkit.pro/api/context/upload-text?endpoint=summarize&
   },
   {
     title: "Fetch uploaded context result",
-    code: bankrX402Command("summarize", { contextId: "ctx_REPLACE_ME", mode: "compact" })
+    code: apiCreditCommand("summarize", { contextId: "ctx_REPLACE_ME", mode: "compact" })
   }
 ] as const;
 
@@ -172,9 +172,9 @@ export default function ExamplesPage() {
           <RepositoryFact title="Complete purchase" text="Repository V1 returns every file under the 320KB decoded limit; legacy SKILL.md purchases remain compatible." />
         </div>
 
-        <h2 className="mt-8 border-s-2 border-cobalt ps-3 text-2xl font-semibold text-white">Bankr-hosted x402</h2>
+        <h2 className="mt-8 border-s-2 border-cobalt ps-3 text-2xl font-semibold text-white">Account API examples</h2>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
-          {bankrExamples.map((example) => (
+          {accountExamples.map((example) => (
             <ExampleCard key={example.title} title={example.title} code={example.code} />
           ))}
         </div>

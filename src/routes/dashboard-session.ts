@@ -44,7 +44,8 @@ const profileUpdate = z.object({
 }).strict().refine(({ name, company, showMarketplaceEmail }) => name !== undefined || company !== undefined || showMarketplaceEmail !== undefined, "Provide a profile change.");
 const topUpInvoiceId = z.string().regex(/^inv_[a-f0-9]{24}$/);
 const createTopUpInput = z.object({
-  amountUsd: z.number().finite().min(1), payer: z.string().regex(/^0x[a-f0-9]{40}$/i)
+  amountUsd: z.number().finite().min(1), payer: z.string().regex(/^0x[a-f0-9]{40}$/i),
+  chain: z.enum(["base", "robinhood"]).optional()
 }).strict();
 const authorizeTopUpInput = z.object({
   invoiceId: topUpInvoiceId, signature: z.custom<`0x${string}`>(value => typeof value === "string" && /^0x[a-f0-9]{130}$/i.test(value))
@@ -577,6 +578,15 @@ dashboardSessionRoutes.post("/dashboard/session", async (c) => {
   return c.json({ ok: true, apiKeyId: record.id });
 });
 
+dashboardSessionRoutes.get("/dashboard/credits/checkout", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const session = await readDashboardSession(c);
+  if (!session?.accountId || session.apiKeyId) {
+    return c.json({ error: { code: "unauthorized", message: "Dashboard session required.", requestId: c.get("requestId") } }, 401);
+  }
+  return c.json(new CryptoTopUpService(c.env ?? {}).checkoutOptions());
+});
+
 dashboardSessionRoutes.post("/dashboard/credits/top-up", zValidator("json", createTopUpInput), (c) => {
   return handleTopUp(c, async (service, ownerId, origin) => {
     const { invoice, authorizationMessage } = await service.createInvoice({ ...c.req.valid("json"), ownerId }, origin);
@@ -626,7 +636,7 @@ async function handleTopUp(
 }
 
 function topUpErrorStatus(code: string) {
-  if (["invalid_transaction_hash", "invalid_topup_amount", "invalid_payer"].includes(code)) return 400;
+  if (["invalid_transaction_hash", "invalid_topup_amount", "invalid_payer", "invalid_topup_chain"].includes(code)) return 400;
   if (code === "invalid_payer_signature") return 403;
   if (code === "payment_not_verified") return 402;
   if (code === "invoice_not_found") return 404;
@@ -639,21 +649,22 @@ function topUpErrorStatus(code: string) {
 function topUpErrorMessage(code: string) {
   const messages: Record<string, string> = {
     invalid_transaction_hash: "Transaction hash must be a valid 0x hash.",
-    invalid_topup_amount: "Enter a valid credit amount of at least 1 USDC.",
-    invalid_payer: "A valid Base wallet address is required.",
+    invalid_topup_amount: "Enter a valid credit amount of at least 1 USD.",
+    invalid_topup_chain: "Choose Base USDC or Robinhood USDG.",
+    invalid_payer: "A valid wallet address is required.",
     invalid_payer_signature: "The connected wallet could not authorize this invoice.",
     invoice_not_found: "Credit invoice was not found for this account.",
     invoice_expired: "This invoice expired. If you already paid, contact support with the transaction hash. Do not pay again.",
     invoice_requires_reconciliation: "This older invoice requires manual review. If you already paid, contact support with the transaction hash. Do not pay again.",
-    invoice_not_authorized: "Authorize the paying wallet before sending USDC.",
+    invoice_not_authorized: "Authorize the paying wallet before sending the token transfer.",
     invoice_already_paid: "This invoice has already been paid.",
     transaction_already_used: "This transaction hash has already been used for a credit top-up.",
-    payment_not_verified: "No matching Base USDC transfer was found for this invoice.",
-    topup_paused: "New USDC credit top-ups are temporarily paused. Do not send USDC.",
+    payment_not_verified: "No matching token transfer was found for this invoice.",
+    topup_paused: "New credit top-ups are temporarily paused. Do not send funds.",
     topup_storage_required: "Secure credit checkout is temporarily unavailable.",
     topup_wallet_not_configured: "Credit checkout is not configured.",
     topup_token_not_configured: "Credit checkout is not configured.",
-    rpc_request_failed: "Base RPC verification failed. Please try again shortly."
+    rpc_request_failed: "Chain RPC verification failed. Please try again shortly."
   };
   return messages[code] ?? "Credit top-up verification failed.";
 }

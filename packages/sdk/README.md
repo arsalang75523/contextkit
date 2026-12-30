@@ -1,8 +1,8 @@
 # @basedchef/contextkit
 
-TypeScript SDK for ContextKit, a Bankr-hosted x402 context API for AI agents.
+TypeScript SDK for ContextKit, a context and skill API for AI agents.
 
-Use it when you are building a TypeScript integration that needs typed calls to ContextKit direct APIs, webhook verification, API-key credits, and optional x402 payment handling. For the simplest paid path, agents can still call the Bankr-hosted x402 endpoints directly without this SDK.
+Use it when you are building a TypeScript integration that needs typed calls to ContextKit direct APIs, webhook verification, API-key credits, and optional x402 payment handling.
 
 ## What It Does
 
@@ -13,13 +13,13 @@ Use it when you are building a TypeScript integration that needs typed calls to 
 - Estimate tokens for API-key workflows.
 - Verify signed ContextKit webhook deliveries.
 - Attach API keys for direct API integrations.
-- Use account credits so SDK users can call paid endpoints without Bankr.
+- Use account credits so SDK users can call paid endpoints directly.
 - Optionally attach an x402 payment handler when credits are not available.
 
 ContextKit has two usage paths:
 
-- **Bankr-hosted x402:** simplest paid path for users and agents. No SDK and no ContextKit API key required.
-- **SDK + API key credits:** direct app integration. The user buys ContextKit credits, then your app calls ContextKit with an API key without requiring Bankr on every request.
+- **Native x402 preview:** enabled wallet-only Core/Search routes are identified by the server's public catalog.
+- **SDK + API key credits:** direct app integration. The user buys ContextKit credits, then your app calls ContextKit with an API key.
 
 ## Install
 
@@ -49,6 +49,36 @@ const client = new ContextKit({
   baseUrl: "https://contextkit.pro"
 });
 ```
+
+## Native dual-chain x402 staging preview
+
+The native client in this source branch is separate from the existing `ContextKit` client and its legacy payment handler. It requires an isolated HTTPS ContextKit origin. It is not a production service or a published replacement for the existing SDK yet. The existing account-credit client also reuses its generated idempotency key for automatic retries and refuses to pass a native quote to a legacy payment handler. See [the native protocol guide](https://contextkit.pro/native-x402.md) once deployed.
+
+With a local EVM signer (for example a viem account), request a quote, securely persist its private handle, approve the exact price, network and trusted treasury recipient, and then submit once:
+
+```ts
+import { NativeX402Client } from "@basedchef/contextkit";
+
+const native = new NativeX402Client({ baseUrl: stagingOrigin });
+const handle = await native.quoteOperation("/api/x402/skills/search", { query: "MCP" });
+// Store the private handle before payment; it contains the original request and resume token.
+// Use the treasury address verified by the operator, not an arbitrary address received in a quote.
+await native.submitOperation(handle, { chain: "robinhood", amountUsd: 0.05, recipient: approvedTreasury }, signer);
+```
+
+If the response is lost or pending, do not request a new quote or sign another payment. Call `native.operationStatus(handle)` about every 30 seconds. When it reports `funded`, call `native.resumeOperation(handle)`. This sends the same body and private token without a payment signature. Check HTTP 202/409 before interpreting the response as a completed result. Wallet-only Core and paid Search/Inspect are supported; use a live account API key on `NativeX402Client` for Marketplace compile, push, publish or buy.
+
+For a funding invoice, use an account-owned live key with `credits:fund`. Creating the invoice is free; the SDK signs the specific original invoice nonce instead of a random nonce:
+
+```ts
+const funding = new NativeX402Client({ baseUrl: stagingOrigin, apiKey: accountKey });
+const invoice = await funding.createInvoice({ chain: "base", payer: signer.address, amountUsd: 5, idempotencyKey });
+// Store the invoice handle before submitting, and approve only the actual trusted treasury.
+await funding.submitInvoice(invoice, { chain: "base", amountUsd: 5, recipient: approvedTreasury }, signer);
+const status = await funding.invoiceStatus(invoice.invoice.id);
+```
+
+Poll until `credited`; a pending or ambiguous response is not a reason to send new funds. Reuse the original idempotency key if invoice creation is interrupted. Neither SDK method passes the ContextKit API key to the signer or facilitator. Keep private operation tokens and account keys out of logs.
 
 ## Publish a skill
 
@@ -178,7 +208,7 @@ node profile.mjs
 
 ## Memory Enrichment
 
-`memoryEnrichment` is a direct API-key endpoint for evolving long-term memory. It is useful when your app already manages user accounts and wants durable memory without a per-request Bankr terminal flow.
+`memoryEnrichment` is a direct API-key endpoint for evolving long-term memory. It is useful when your app already manages user accounts and wants durable memory.
 
 ```bash
 cat > memory.mjs <<'EOF'
@@ -246,62 +276,7 @@ const client = new ContextKit({
 });
 ```
 
-Most SDK integrations should instead top up credits from the dashboard and avoid per-request Bankr interaction.
-
-## Bankr-Hosted x402 Without SDK
-
-For simple users and autonomous agents, this is the main path:
-
-Summarize:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-summarize \
-  -X POST \
-  -d '{"messages":[{"role":"user","content":"Summarize this context."}]}'
-```
-
-Compress context:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-compress \
-  -X POST \
-  -d '{"messages":[{"role":"user","content":"Compress this project context into compact memory."}]}'
-```
-
-Handoff:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-handoff \
-  -X POST \
-  -d '{"messages":[{"role":"user","content":"Create a project handoff for the next AI agent."}]}'
-```
-
-Extract profile:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-profile \
-  -X POST \
-  -d '{"messages":[{"role":"user","content":"Extract durable user preferences and profile memory."}],"mode":"extract-profile"}'
-```
-
-Memory enrichment through the same hosted profile endpoint:
-
-```bash
-bankr x402 call https://x402.bankr.bot/0xdace98cd605dd56b2edc66f0f4df3687f64fd824/contextkit-profile \
-  -X POST \
-  -d '{"messages":[{"role":"user","content":"Update stable and evolving memories from this conversation."}],"mode":"memory-enrichment"}'
-```
-
-This path requires:
-
-- Bankr login
-- USDC payment approval
-
-This path does **not** require:
-
-- ContextKit API key
-- npm package
-- SDK integration
+Most SDK integrations should instead top up credits from the dashboard.
 
 ## Webhook Verification
 
@@ -317,7 +292,7 @@ const valid = await verifyContextKitWebhook({
 
 ## API Key Credits
 
-Paid direct endpoints use the API key owner's ContextKit credit balance first. If credits are available, no Bankr payment is needed per request.
+Paid direct endpoints use the API key owner's ContextKit credit balance first. If credits are available, no wallet payment is needed per request.
 
 ```ts
 const credits = await client.credits();

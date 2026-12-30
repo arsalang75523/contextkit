@@ -20,6 +20,8 @@ export type SkillSaleRecord = {
   identityStrength?: "account" | "wallet" | "declared";
   sellerAmountUsd?: number;
   bankrPayer?: string;
+  nativeCreditDebitId?: string;
+  acpPaymentRef?: string;
   authorization?: SaleAuthorization;
   settledTxHash?: string;
 };
