@@ -3,19 +3,18 @@
   --kit-soft: rgb(var(--ck-foreground) / 0.68);
   inline-size: min(calc(100% - 2rem), 72rem);
   margin-inline: auto;
-  padding-block: clamp(0.5rem, 2.5vw, 2rem) 2rem;
+  padding-block: clamp(0.35rem, 1.6vw, 1.15rem) 2rem;
 }
 
 .hero {
   position: relative;
   display: grid;
-  min-height: 21rem;
   align-items: center;
   overflow: hidden;
   isolation: isolate;
   border-block: 1px solid var(--kit-line);
-  background: radial-gradient(ellipse at 83% 49%, rgb(var(--ck-accent) / 0.09), transparent 53%);
-  padding: clamp(1.4rem, 5vw, 4rem) clamp(1rem, 3vw, 2.75rem);
+  background: #000;
+  padding: clamp(0.85rem, 2.2vw, 1.5rem) clamp(1rem, 3vw, 2.75rem);
 }
 
 .heroContent {
@@ -24,8 +23,8 @@
 }
 
 .hero h1 {
-  margin-block: 0.85rem 0.5rem;
-  font-size: clamp(5rem, 12.5vw, 9.5rem);
+  margin-block: 0.55rem 0.4rem;
+  font-size: clamp(4.35rem, 11vw, 8rem);
   font-weight: 600;
   letter-spacing: -0.065em;
   line-height: 0.92;
@@ -41,10 +40,79 @@
 
 .intro {
   max-inline-size: 43ch;
-  margin-block-start: 0.75rem;
+  margin-block-start: 0.55rem;
   color: var(--kit-soft);
   font-size: clamp(0.95rem, 1.35vw, 1.1rem);
-  line-height: 1.6;
+  line-height: 1.5;
+}
+
+.contract,
+.burnLink {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  border: 1px solid var(--kit-line);
+  border-radius: 0.65rem;
+  background: rgb(var(--ck-surface));
+  color: rgb(var(--ck-secondary));
+  font-size: 0.8rem;
+}
+
+.contract {
+  align-items: stretch;
+  margin-block-start: 0.75rem;
+}
+
+.contractLink,
+.contractCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.contractLink {
+  min-inline-size: 0;
+}
+
+.contractLink code {
+  color: var(--kit-soft);
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+.contractCopy {
+  flex: none;
+  justify-content: center;
+  min-inline-size: 5.25rem;
+  min-block-size: 2.75rem;
+  border-inline-start: 1px solid var(--kit-line);
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+  cursor: pointer;
+}
+
+.contractCopy:hover {
+  background: rgb(var(--ck-accent) / 0.12);
+}
+
+.burnLink {
+  gap: 0.55rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.contract svg,
+.burnLink svg {
+  flex: none;
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+
+.contract:hover,
+.contract:focus-within,
+.burnLink:hover,
+.burnLink:focus-visible {
+  border-color: currentColor;
 }
 
 .artwork {
@@ -139,12 +207,76 @@
   margin-block-start: clamp(2rem, 4.75vw, 3.5rem);
 }
 
+.burnSection {
+  margin-block-start: clamp(0.75rem, 1.7vw, 1.25rem);
+  padding: clamp(0.75rem, 1.65vw, 1.15rem);
+  border: 1px solid rgb(var(--ck-accent) / 0.22);
+  border-radius: var(--ck-panel-radius);
+  background: linear-gradient(125deg, rgb(var(--ck-accent) / 0.075), transparent 58%), rgb(var(--ck-surface));
+}
+
+.burnHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label action" "title title";
+  align-items: center;
+  gap: 0.15rem 0.65rem;
+}
+
+.burnHeading p {
+  grid-area: label;
+}
+
+.burnHeading h2 {
+  grid-area: title;
+}
+
+.burnHeading .burnLink {
+  grid-area: action;
+  min-block-size: 2.2rem;
+  padding: 0.3rem 0.55rem;
+  white-space: nowrap;
+}
+
+.burnSection .reportNote {
+  max-inline-size: 92ch;
+  margin-block-start: 0.55rem;
+  line-height: 1.45;
+}
+
+.ledger.burnLedger {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: 0.65rem;
+}
+
+.ledger.burnLedger > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+  padding-block: 0.55rem;
+}
+
+.ledger.burnLedger > div + div {
+  padding-inline-start: 0.6rem;
+  border-block-start: 0;
+  border-inline-start: 1px solid var(--kit-line);
+}
+
+.burnLedger .amount {
+  color: rgb(var(--ck-secondary));
+  font-size: clamp(0.875rem, 2.6vw, 1.35rem);
+}
+
 .section h2 {
   margin-block: 0.45rem 0;
   font-size: clamp(1.65rem, 4vw, 2.5rem);
   font-weight: 600;
   letter-spacing: -0.052em;
   line-height: 1.1;
+}
+
+.section .burnHeading h2 {
+  margin: 0;
+  font-size: clamp(1.45rem, 3.5vw, 2.2rem);
 }
 
 .sources {
@@ -370,9 +502,14 @@
   .artwork {
     position: static;
     inline-size: 100%;
+    max-block-size: clamp(12rem, 38svh, 20rem);
     transform: none;
     opacity: 1;
     mask-image: none;
+  }
+
+  .burnHeading {
+    grid-template-areas: "label action" "title action";
   }
 
   .sources {
@@ -404,6 +541,38 @@
 
   .stakingStatus {
     grid-column: 3;
+  }
+}
+
+@media (max-width: 43.999rem) and (max-height: 700px) {
+  .hero {
+    padding-block: 0.65rem;
+  }
+
+  .hero h1 {
+    font-size: 3.9rem;
+  }
+
+  .intro {
+    margin-block-start: 0.45rem;
+  }
+
+  .contract {
+    margin-block-start: 0.55rem;
+  }
+
+  .burnSection {
+    margin-block-start: 0.6rem;
+  }
+}
+
+@media (min-width: 44rem) and (max-height: 760px) {
+  .hero h1 {
+    font-size: clamp(4.5rem, 9vw, 7rem);
+  }
+
+  .artwork {
+    max-block-size: 34svh;
   }
 }
 
