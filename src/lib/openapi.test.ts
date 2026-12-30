@@ -4,10 +4,8 @@ import { agentDiscoveryManifest, agentDiscoveryPath } from "@/lib/agent-discover
 import { createOpenApiDocument } from "@/lib/openapi";
 import { skillPreCompileGate, skillPublishingSteps } from "@/content/skill-publishing";
 
-test("publishes pre-token hardening contracts without claiming a token launch", () => {
-  const document = createOpenApiDocument() as unknown as {
-    paths: Record<string, Record<string, unknown>>;
-  };
+test("publishes the operations contracts and the launched token status", () => {
+  const { paths } = createOpenApiDocument();
 
   const expected = [
     ["/api/health", "get"],
@@ -25,12 +23,14 @@ test("publishes pre-token hardening contracts without claiming a token launch", 
   ] as const;
 
   for (const [path, method] of expected) {
-    assert.ok(document.paths[path]?.[method], `${method.toUpperCase()} ${path} must be documented`);
+    assert.ok(paths?.[path]?.[method], `${method.toUpperCase()} ${path} must be documented`);
   }
 
-  const serialized = JSON.stringify(document);
-  assert.match(serialized, /tokenLaunch=not-started|tokenLaunch.*not-started/);
-  assert.doesNotMatch(serialized, /token launch is live/i);
+  const response = paths?.["/api/public/launch-readiness"]?.get?.responses?.["200"];
+  assert.ok(response && "content" in response);
+  const schema = response.content?.["application/json"]?.schema;
+  assert.ok(schema && "properties" in schema);
+  assert.deepEqual(schema.properties?.tokenLaunch, { type: "string", enum: ["launched"] });
 });
 
 test("Marketplace purchases require an account API key", () => {

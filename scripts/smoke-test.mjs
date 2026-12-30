@@ -42,8 +42,8 @@ export async function runSmokeTest({
   const readiness = await check("/api/public/launch-readiness", (data) =>
     Array.isArray(data.gates) && data.gates.length > 0
     && data.gates.every((gate) => typeof gate.passed === "boolean")
-    && typeof data.tokenLaunch === "string");
-  report(`Launch gates: ${readiness.gates.filter((gate) => gate.passed).length}/${readiness.gates.length}; token: ${readiness.tokenLaunch}`);
+    && data.tokenLaunch === "launched");
+  report(`Readiness gates: ${readiness.gates.filter((gate) => gate.passed).length}/${readiness.gates.length}; token: ${readiness.tokenLaunch}`);
 
   if (paid) {
     await check("/api/summarize", (data) => data.mode === "compact"

@@ -81,7 +81,7 @@ export class LaunchReadinessService {
 
     return {
       status: passed === gates.length ? "eligible-for-governance-review" : "closed-beta",
-      tokenLaunch: "not-started",
+      tokenLaunch: "launched",
       summary: {
         passed,
         total: gates.length,
@@ -96,7 +96,7 @@ export class LaunchReadinessService {
       ],
       policy: {
         settlementAsset: "USDC on Base",
-        launchRule: "No token launch until every usage, quality, buyer-retention, and payout gate passes.",
+        launchRule: "$KIT has launched on Base. The readiness gates track platform maturity; token utilities remain locked.",
         betaModeEnabled: config.marketplaceBetaMode,
         beta: config.marketplaceBetaMode
           ? "Invite-only seller onboarding is active; paid installs are monitored."
