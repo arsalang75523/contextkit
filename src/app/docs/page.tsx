@@ -405,12 +405,12 @@ export default function DocsPage() {
 
             <DocSection id="operations" title="Operations">
               <p>
-                Pre-token operations are intentionally separate from token launch. ContextKit currently settles marketplace access and reviewed seller payouts in Base USDC; the public readiness contract always reports <code>tokenLaunch: not-started</code>.
+                <Link href="/kit" className="text-mint underline">$KIT</Link> has launched on Base, so the public readiness endpoint reports <code>tokenLaunch: launched</code>. Marketplace access and reviewed seller payouts still settle in USDC on Base.
               </p>
               <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <InfoCard title="Liveness" body="/api/health proves the process is running without querying storage or consuming normal request budgets." />
                 <InfoCard title="Readiness" body="/api/ready reports storage, inference configuration and payment availability; storage failure returns HTTP 503." />
-                <InfoCard title="Launch gates" body="/api/public/launch-readiness counts verified usage, quality, retention, and paid-payout evidence without activating a token." />
+                <InfoCard title="Platform readiness" body="/api/public/launch-readiness tracks verified usage, quality, retention, and paid payouts separately from the $KIT launch. Token utilities such as staking remain locked." />
               </div>
               <div className="mt-4">
                 <h3 className="mb-2 font-semibold text-white">Operational probes</h3>

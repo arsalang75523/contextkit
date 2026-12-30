@@ -59,9 +59,9 @@ The [nine-step seller guide](https://contextkit.pro/mcp-guide#publish-a-skill) s
 5. `contextkit_skill_search` and `contextkit_skill_inspect` expose verified previews and manifests without paid file contents.
 6. `contextkit_skill_clone` settles access and returns the complete immutable file tree plus validation and license.
 
-## Pre-Token Launch Hardening
+## Platform Readiness and $KIT
 
-ContextKit is in a closed-beta hardening phase. **Token launch has not started.** Marketplace settlement and seller payouts use USDC on Base. Future stake capacity, curation/reputation, and fee-discount concepts remain locked until the public launch gates pass.
+[$KIT has launched on Base](https://contextkit.pro/kit). The closed-beta readiness gates track platform maturity independently of the token launch. Marketplace settlement and seller payouts still use USDC on Base; stake capacity, curation/reputation, and fee-discount concepts remain locked.
 
 Operational probes:
 
@@ -73,7 +73,7 @@ curl -fsS https://contextkit.pro/api/public/launch-readiness
 
 - `GET /api/health` is a dependency-independent liveness probe. It does not query storage and bypasses normal request-budget and concurrency accounting.
 - `GET /api/ready` checks persistent storage, compute configuration and account credit execution. It returns `200` for `ready` or `degraded`, and `503` only when storage is unavailable.
-- `GET /api/public/launch-readiness` reports closed-beta usage, validation, buyer-retention, and paid-payout gates with `tokenLaunch: "not-started"`.
+- `GET /api/public/launch-readiness` reports closed-beta usage, validation, buyer-retention, and paid-payout gates with `tokenLaunch: "launched"`.
 
 Optional seller closed beta:
 

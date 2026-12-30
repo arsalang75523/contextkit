@@ -200,9 +200,9 @@ export const preTokenLaunchContracts = [
     description: "Account-authenticated, payment-free re-download after purchase, including after delist, archive, or suspension."
   },
   {
-    name: "Launch gates",
+    name: "Platform readiness",
     method: "GET",
     path: "/api/public/launch-readiness",
-    description: "Public closed-beta metrics. tokenLaunch remains not-started until every usage, quality, retention, and payout gate passes."
+    description: "Public closed-beta usage, quality, retention, and payout metrics. tokenLaunch reports the completed $KIT launch on Base independently of these gates."
   }
 ];

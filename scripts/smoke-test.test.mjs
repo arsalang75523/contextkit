@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runSmokeTest } from "./smoke-test.mjs";
 
-function fixture({ degraded = false, status = 200, invalidJson = false } = {}) {
+function fixture({ degraded = false, status = 200, invalidJson = false, tokenLaunch = "launched" } = {}) {
   const calls = [];
   const documents = {
     "/api/health": { name: "ContextKit", status: "ok" },
     "/api/ready": { status: degraded ? "degraded" : "ready", checks: { storage: { status: "ok" }, configuration: { bankrLlm: !degraded } } },
     "/openapi.json": { openapi: "3.0.0", paths: { "/api/summarize": { post: {} }, "/api/handoff": { post: {} } } },
-    "/api/public/launch-readiness": { gates: [{ passed: false }], tokenLaunch: "not-started" },
+    "/api/public/launch-readiness": { gates: [{ passed: false }], tokenLaunch },
     "/api/summarize": { mode: "compact", compact: "Deployment validation is complete.", state: { goal: "Verify deployment" } }
   };
   return {
@@ -29,6 +29,13 @@ test("default smoke checks readiness without making paid requests", async () => 
 
 test("smoke fails on degraded readiness even when HTTP status is 200", async () => {
   await assert.rejects(runSmokeTest({ ...fixture({ degraded: true }), report() {} }), /response contract failed/);
+});
+
+test("smoke rejects a deployment that still reports the prelaunch token status", async () => {
+  await assert.rejects(
+    runSmokeTest({ ...fixture({ tokenLaunch: "not-started" }), report() {} }),
+    /\/api\/public\/launch-readiness: response contract failed/
+  );
 });
 
 test("smoke fails on HTTP errors and non-JSON proxy responses", async () => {

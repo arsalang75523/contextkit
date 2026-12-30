@@ -188,7 +188,7 @@ const listingActionResponse = z.object({
 
 const launchReadinessResponse = z.object({
   status: z.enum(["closed-beta", "eligible-for-governance-review"]),
-  tokenLaunch: z.literal("not-started"),
+  tokenLaunch: z.literal("launched"),
   summary: z.object({
     passed: z.number(),
     total: z.number(),
@@ -460,11 +460,11 @@ registry.registerPath({
 registry.registerPath({
   method: "get",
   path: "/api/public/launch-readiness",
-  summary: "Get public pre-token launch gates",
-  description: "Reports closed-beta usage, quality, buyer-retention, and payout gates. The response explicitly states tokenLaunch=not-started. Locked utility concepts are design targets, not an active token, sale, staking program, or airdrop.",
+  summary: "Get platform readiness and token launch status",
+  description: "Reports closed-beta usage, quality, buyer-retention, and payout gates separately from the $KIT launch on Base (tokenLaunch=launched). Token utilities such as staking and fee discounts remain locked.",
   tags: ["Operations"],
   responses: {
-    200: response("Public launch-gate report.", launchReadinessResponse)
+    200: response("Public platform readiness and token launch report.", launchReadinessResponse)
   }
 });
 

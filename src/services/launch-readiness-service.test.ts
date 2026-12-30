@@ -154,14 +154,15 @@ async function seedReadinessData(kv: KVNamespace) {
   await kv.put("analytics:requests", JSON.stringify(1_000));
 }
 
-test("keeps token launch locked when readiness thresholds are not met", async () => {
+test("reports the token as launched even when all platform readiness gates fail", async () => {
   const report = await new LaunchReadinessService({
     CONTEXTKIT_KV: memoryNamespace()
   }).report();
 
   assert.equal(report.status, "closed-beta");
-  assert.equal(report.tokenLaunch, "not-started");
+  assert.equal(report.tokenLaunch, "launched");
   assert.equal(report.policy.betaModeEnabled, false);
+  assert.equal(report.policy.settlementAsset, "USDC on Base");
   assert.equal(report.summary.passed, 0);
   assert.ok(report.gates.every((gate) => gate.passed === false));
   assert.ok(report.utilityDesign.every((item) =>
@@ -169,7 +170,7 @@ test("keeps token launch locked when readiness thresholds are not met", async ()
   ));
 });
 
-test("marks governance review eligible only when every launch gate passes", async () => {
+test("marks governance review eligible only when every readiness gate passes", async () => {
   const kv = memoryNamespace();
   await seedReadinessData(kv);
   for (let index = 0; index < 40; index += 1) {
@@ -192,7 +193,7 @@ test("marks governance review eligible only when every launch gate passes", asyn
   const gates = new Map(report.gates.map((gate) => [gate.key, gate]));
 
   assert.equal(report.status, "eligible-for-governance-review");
-  assert.equal(report.tokenLaunch, "not-started");
+  assert.equal(report.tokenLaunch, "launched");
   assert.equal(report.policy.betaModeEnabled, true);
   assert.equal(report.summary.passed, report.summary.total);
   assert.equal(report.summary.progressPercent, 100);
@@ -208,7 +209,7 @@ test("marks governance review eligible only when every launch gate passes", asyn
   assert.ok(report.gates.every((gate) => gate.passed));
 });
 
-test("declared sales cannot satisfy verified buyer launch gates", async () => {
+test("declared sales cannot satisfy verified buyer readiness gates", async () => {
   const kv = memoryNamespace();
   for (let index = 0; index < 50; index += 1) {
     const claimedIdentity = index % 2 === 0
@@ -231,5 +232,5 @@ test("declared sales cannot satisfy verified buyer launch gates", async () => {
   assert.equal(gates.get("paidInstalls")?.value, 0);
   assert.equal(gates.get("uniqueBuyers")?.value, 0);
   assert.equal(gates.get("repeatBuyers")?.value, 0);
-  assert.equal(report.tokenLaunch, "not-started");
+  assert.equal(report.tokenLaunch, "launched");
 });
