@@ -14,6 +14,8 @@ import { renderSkillMarkdown, validateSkill, type VerifiedSkillDraft } from "@/s
 import { createId } from "@/utils/id";
 import type { SkillSaleRecord } from "@/services/skill-sale-settlement";
 import { nativeX402Chains } from "@/lib/native-x402";
+import { endpointPricing } from "@/lib/pricing";
+import type { SummarizeResponse } from "@/types/api";
 import { acpMainnetContract } from "@/lib/virtuals-acp-escrow";
 import { acpMainnetExecutor } from "@/services/virtuals-acp-executor";
 
@@ -46,6 +48,55 @@ function skillFixture(name: string): VerifiedSkillDraft {
   };
   return { ...draft, skillMarkdown: renderSkillMarkdown(draft) };
 }
+
+test("paid compact regenerates a blank uploaded result and does not charge for an unusable model response", { skip: !dbUrl }, async t => {
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));
+  const original = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = dbUrl;
+  t.after(() => { if (original === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = original; });
+  const env = { ...config, CONTEXTKIT_ACP_REQUIRED: "false", CONTEXTKIT_ACP_MAINNET_ENABLED: "false" };
+  const owner = `acct_${randomUUID()}`;
+  const contextId = `ctx_${randomUUID().replaceAll("-", "").slice(0, 24)}`;
+  const kv = new AppKV();
+  await kv.set(`account:${owner}`, { id: owner, name: "Summary fixture" });
+  const messages = [{ role: "user", content: "Launch the shuttle on Monday. Confirm the vendor certificate before opening the south depot." }];
+  await kv.set(`context:${contextId}`, {
+    messages, results: { "summarize:compact": { mode: "compact", compact: "  " } }
+  }, 600);
+  const credits = new CreditService();
+  await credits.grant({ ownerId: owner, amountUsd: 1 });
+  const key = await new ApiKeyService().create({ environment: "live", scopes: ["context:write"], name: "Summary fixture" }, owner);
+  const post = (body: unknown, idempotencyKey: string = randomUUID()) => app.request("/api/summarize", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.key}`,
+      "X-ContextKit-Payment-Mode": "credit", "Idempotency-Key": idempotencyKey }, body: JSON.stringify(body)
+  }, env);
+  let usable = true;
+  const model = t.mock.method(globalThis, "fetch", async (url: unknown) => {
+    assert.equal(String(url), "https://compute.virtuals.io/v1/chat/completions");
+    const state = usable
+      ? { goal: "Launch the shuttle on Monday", nextSteps: ["Confirm the vendor certificate before opening the south depot"] }
+      : { goal: "[]" };
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ compact: "", state }) } }] });
+  });
+  const body = { mode: "compact", contextId };
+  const idempotencyKey = randomUUID();
+  const paid = await post(body, idempotencyKey);
+  assert.equal(paid.status, 200, await paid.clone().text());
+  const result = await paid.json() as SummarizeResponse;
+  assert.equal(result.mode, "compact");
+  assert.match(result.compact ?? "", /confirm the vendor certificate|launch the shuttle on monday/i);
+  assert.equal(paid.headers.get("X-ContextKit-Credit-Charged"), endpointPricing.summarize.toFixed(6));
+  const balance = Number((1 - endpointPricing.summarize).toFixed(6));
+  assert.equal(await credits.balance(owner), balance);
+  assert.deepEqual(await (await post(body, idempotencyKey)).json(), result);
+  assert.equal(model.mock.callCount(), 1);
+
+  usable = false;
+  const invalid = await post({ mode: "compact", messages });
+  assert.equal(invalid.status, 502, await invalid.clone().text());
+  assert.equal(invalid.headers.get("X-ContextKit-Credit-Charged"), "0.000000");
+  assert.equal(await credits.balance(owner), balance);
+});
 
 test("ACP API cutover only creates new ACP intents, replays old orders, and commits seller earnings without credit debits", { skip: !dbUrl }, async t => {
   assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));

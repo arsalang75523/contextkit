@@ -174,7 +174,7 @@ async function createUploadedContext(
 contextRoutes.post("/summarize", requireApiKey("context:write"), apiKeyRateLimit(), zValidator("json", conversationRequestSchema), apiCreditOrX402PaymentRequired("summarize"), async (c) => {
   const request = await resolveConversationRequest(c, c.req.valid("json"));
   const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const result = cachedResult<SummarizeResponse>(request, "summarize") ?? await service.summarize(request);
+  const result = cachedSummaryResult(request) ?? await service.summarize(request);
   await complete(c, "/summarize", request, JSON.stringify(result), c.get("payment")?.paymentId);
   await service.emitCompleted(request, "summarization.completed", result);
   return c.json(result);
@@ -561,7 +561,7 @@ contextRoutes.post("/x402/memory-enrichment", nativeDirectPaymentRequired("memor
 contextRoutes.post("/x402/summarize", nativeDirectPaymentRequired("summarize"), zValidator("json", conversationRequestSchema), async (c) => {
   const request = await resolveConversationRequest(c, c.req.valid("json"));
   const service = new ContextService({ env: c.env ?? {}, requestId: c.get("requestId") });
-  const result = cachedResult<SummarizeResponse>(request, "summarize") ?? await service.summarize(request);
+  const result = cachedSummaryResult(request) ?? await service.summarize(request);
   await complete(c, "/x402/summarize", request, JSON.stringify(result), c.get("payment")?.paymentId);
   await service.emitCompleted(request, "summarization.completed", result);
   return c.json(result);
@@ -861,6 +861,13 @@ function resultCacheKey(endpoint: ContextEndpoint, mode?: ConversationRequestInp
 
 function cachedResult<T>(request: ResolvedConversationRequest, endpoint: ContextEndpoint): T | undefined {
   return request.cachedResults?.[resultCacheKey(endpoint, request.mode)] as T | undefined;
+}
+
+function cachedSummaryResult(request: ResolvedConversationRequest) {
+  const result = cachedResult<SummarizeResponse>(request, "summarize");
+  if ((result?.mode === "compact" || result?.mode === "debug") &&
+    (typeof result.compact !== "string" || !result.compact.trim())) return undefined;
+  return result;
 }
 
 async function runProfileMode(service: ContextService, request: ResolvedConversationRequest) {

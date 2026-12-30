@@ -127,6 +127,33 @@ async function checkLiveRuns(t: TestContext, env: Env) {
 test("legacy email challenges keep their original deadline and have only one winner", () => checkEmail(mockEnv()));
 test("concurrent account and key sessions share quotas without sharing account privileges", t => checkLiveRuns(t, mockEnv()));
 
+test("the free playground renders a compact summary for a short task without charging credits", async (t) => {
+  const env = { ...mockEnv(), CONTEXTKIT_COMPUTE_PROVIDER: "virtuals", VIRTUALS_API_KEY: "fixture" };
+  const owner = crypto.randomUUID();
+  await new AppKV(env.CONTEXTKIT_KV).set(`account:${owner}`, { id: owner, sessionVersion: 1 });
+  const session = await new AccountService(env).createSession(owner);
+  const model = t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ compact: "", state: {
+      goal: "Launch the shuttle on Monday",
+      nextSteps: ["Confirm the vendor certificate"]
+    } }) } }]
+  }));
+  const response = await dashboardSessionRoutes.request("/playground/run", {
+    method: "POST",
+    headers: { Cookie: `ck_session=${session}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint: "summarize", mode: "compact",
+      messages: [{ role: "user", content: "Launch the shuttle on Monday and confirm the vendor certificate." }] })
+  }, env);
+
+  assert.equal(response.status, 200, await response.clone().text());
+  const body = await response.json() as { response: { mode: string; compact: string }; quota: { used: number } };
+  assert.equal(body.response.mode, "compact");
+  assert.match(body.response.compact, /confirm the vendor certificate/i);
+  assert.equal(body.quota.used, 1);
+  assert.equal(response.headers.get("X-ContextKit-Billing-Id"), null);
+  assert.equal(model.mock.callCount(), 1);
+});
+
 test("production never falls back to process-local locks for security decisions", async () => {
   const previous = process.env.NODE_ENV;
   Object.assign(process.env, { NODE_ENV: "production" });
