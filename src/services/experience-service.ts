@@ -15,6 +15,7 @@ import type {
   SkillAccessInput,
   SkillBundlePushInput,
   SkillEvidenceRepairInput,
+  StagedCompileDraft,
   VerifiedSkillInput
 } from "@/types/api";
 import { createId } from "@/utils/id";
@@ -132,17 +133,24 @@ export class ExperienceService {
     this.kv = new AppKV(env.CONTEXTKIT_KV);
   }
 
+  assertWritableCompile(input: StagedCompileDraft, messages: ConversationMessage[]) {
+    validateExperienceForSave(input, messages, collectSourceEvidence(messages));
+  }
+
   async save(input: ExperienceSaveInput, context: ExperienceInputContext) {
+    return this.savePrivateDraft(input, context);
+  }
+
+  async saveStagedCompile(input: StagedCompileDraft, context: ExperienceInputContext & { messages: ConversationMessage[] }) {
+    return this.savePrivateDraft(input, context, collectSourceEvidence(context.messages));
+  }
+
+  private async savePrivateDraft(input: ExperienceSaveInput | StagedCompileDraft, context: ExperienceInputContext,
+    source?: ReturnType<typeof collectSourceEvidence>) {
     const now = new Date().toISOString();
-    const normalized = normalizeExperience(input, context.messages);
-    assertMeaningfulExperience(normalized);
+    const { normalized, validation } = validateExperienceForSave(input, context.messages, source);
     const llmModel = declaredSkillModel(input);
     const creator = knownSkillCreator(input.creator);
-    const validation = normalized.skill ? validateSkill(normalized.skill) : undefined;
-    if (normalized.skill && !validation?.writeEligible) {
-      const details = validation?.findings.join(" ") || "Skill draft has no source-grounded passing test evidence.";
-      throw new Error(`skill_not_writeable:${details}`);
-    }
     const publishToken = context.ownerId === "bankr-hosted" ? createId("pub") : undefined;
     const record: ExperienceRecord = {
       id: createId("exp"),
@@ -1588,7 +1596,20 @@ function repairedTestCases(input: SkillEvidenceRepairInput) {
   return { testCases, findings };
 }
 
-function normalizeExperience(input: ExperienceSaveInput | ExperiencePublishInput, messages?: ConversationMessage[]) {
+function validateExperienceForSave(input: ExperienceSaveInput | StagedCompileDraft,
+  messages?: ConversationMessage[], source?: ReturnType<typeof collectSourceEvidence>) {
+  const normalized = normalizeExperience(input, messages, source);
+  assertMeaningfulExperience(normalized);
+  const validation = normalized.skill ? validateSkill(normalized.skill) : undefined;
+  if (normalized.skill && !validation?.writeEligible) {
+    const details = validation?.findings.join(" ") || "Skill draft has no source-grounded passing test evidence.";
+    throw new Error(`skill_not_writeable:${details}`);
+  }
+  return { normalized, validation };
+}
+
+function normalizeExperience(input: ExperienceSaveInput | ExperiencePublishInput | StagedCompileDraft, messages?: ConversationMessage[],
+  source?: ReturnType<typeof collectSourceEvidence>) {
   const experience = input.experience ?? {};
   const messageContent = messages?.map((message) => `${message.role}: ${message.content}`).join("\n\n");
   const content = redactSensitive(cleanText(experience.content ?? input.content ?? experience.lesson ?? experience.outcome ?? experience.task ?? messageContent ?? experience.summary ?? experience.skill?.description ?? experience.skill?.skillMarkdown ?? ""));
@@ -1599,7 +1620,7 @@ function normalizeExperience(input: ExperienceSaveInput | ExperiencePublishInput
     agentMethod: content,
     outcome: optionalText(experience.outcome ?? "") ?? summary,
     reusableLesson: optionalText(experience.lesson ?? "") ?? summary
-  }) : undefined;
+  }, source) : undefined;
 
   return {
     title,

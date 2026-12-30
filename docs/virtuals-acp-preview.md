@@ -52,6 +52,8 @@ For an existing job, `npm run acp:mainnet:check -- NETWORK receipt JOB_ID OPERAT
 
 The reference includes the chain, escrow contract, and job ID. Use it for deduplication in a future settlement ledger, never as an access credential. This command neither starts work nor changes credit balances or skill ownership. Funding alone must not grant a paid skill; Buy must verify the net transfer can cover the seller share.
 
+For a funded order that was rejected or expired, `npm run acp:mainnet:check -- NETWORK refund JOB_ID OPERATION CLIENT PROVIDER FUND_TX REFUND_TX` checks the funding and later refund receipts. Only `returned` confirms the full canonical USDC or USDG transfer from escrow back to the original buyer for the same order. A deadline, terminal status or refund event alone is not proof. This command never submits a refund, releases a credit hold, or changes a balance.
+
 References: [Virtuals v2 SDK](https://github.com/Virtual-Protocol/acp-node-v2), [ACP provider workflow](https://os.virtuals.io/acp/cli/provider-workflow), [Robinhood Chain token contracts](https://docs.robinhood.com/chain/contracts/).
 
 ## Mainnet order pilot and API cutover

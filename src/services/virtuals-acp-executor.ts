@@ -11,7 +11,7 @@ import { assertSkillReviewPassed } from "@/services/skill-review-service";
 import { AppKV } from "@/storage/app-kv";
 import {
   conversationRequestSchema, experienceBuySchema, experienceConsiderSchema, experiencePublishSchema,
-  experienceSaveSchema, experienceSearchSchema, skillBundlePushSchema
+  experienceSaveSchema, experienceSearchSchema, skillBundlePushSchema, stagedCompileDraftSchema
 } from "@/types/api";
 import type { AppBindings } from "@/types/bindings";
 import { sanitizeMessages } from "@/utils/sanitize";
@@ -77,11 +77,15 @@ export function acpMainnetExecutor(env: AppBindings["Bindings"]) {
         experienceSearchSchema.parse({ ...body, mode: operation, includePrivate: false, verifiedOnly: true })) };
       case "skill-compile": {
         const request = experienceConsiderSchema.parse({ ...body, autoSave: false });
-        const candidate = await experiences.consider(request, { ...account(input), messages: sanitizeMessages(request.messages ?? []) });
+        const messages = sanitizeMessages(request.messages ?? []);
+        const candidate = await experiences.consider(request, { ...account(input), messages });
         if (!candidate.shouldSave || !candidate.experience) throw new Error("acp_compile_not_ready");
-        return { kind: "prepared", data: experienceSaveSchema.parse({
+        const draft = stagedCompileDraftSchema.parse({
           experience: candidate.experience, llmModel: request.llmModel, creator: request.creator, metadata: request.metadata
-        }) };
+        });
+        // Re-ground after dropping model-supplied trust fields, before telling the buyer the draft is ready.
+        experiences.assertWritableCompile(draft, messages);
+        return { kind: "prepared", data: draft };
       }
       case "skill-push":
       case "experience-save": return { kind: "prepared", data: null };
@@ -114,7 +118,11 @@ export function acpMainnetExecutor(env: AppBindings["Bindings"]) {
     }
     const owner = account(input);
     switch (input.operation) {
-      case "skill-compile": return experiences.save(experienceSaveSchema.parse(staged.data), owner);
+      case "skill-compile": {
+        const request = experienceConsiderSchema.parse(input.body);
+        const draft = stagedCompileDraftSchema.parse(staged.data);
+        return experiences.saveStagedCompile(draft, { ...owner, messages: sanitizeMessages(request.messages ?? []) });
+      }
       case "skill-push": return experiences.pushBundle(skillBundlePushSchema.parse({ ...input.body, mode: "skill-push" }), owner);
       case "experience-save": {
         const request = experienceSaveSchema.parse(input.body);

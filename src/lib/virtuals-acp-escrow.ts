@@ -24,6 +24,9 @@ export const acpEscrowAbi = parseAbi([
   "event JobFunded(uint256 indexed jobId,address indexed client,uint256 amount)",
   "event JobSubmitted(uint256 indexed jobId,address indexed provider,bytes32 deliverable)",
   "event JobCompleted(uint256 indexed jobId,address indexed evaluator,bytes32 reason)",
+  "event JobRejected(uint256 indexed jobId,address indexed rejector,bytes32 reason)",
+  "event JobExpired(uint256 indexed jobId)",
+  "event Refunded(uint256 indexed jobId,address indexed client,uint256 amount)",
   "event PaymentReleased(uint256 indexed jobId,address indexed provider,uint256 amount)"
 ]);
 
@@ -55,10 +58,14 @@ type Terms = {
   fundingTxHash: string;
   settlement?: { submitTxHash: string; completeTxHash: string; expectedDeliverableHash: string };
 };
+type UnconfirmedEvidence = { status: "pending" | "unverified" | "rpc-unavailable" };
 type EscrowEvidence =
   | { status: "funded"; grossMicros: number }
   | { status: "settled"; grossMicros: number; netMicros: number }
-  | { status: "pending" | "unverified" | "rpc-unavailable" };
+  | UnconfirmedEvidence;
+type ReturnEvidence =
+  | { status: "returned"; grossMicros: number; returnMicros: number; terminal: "rejected" | "expired" }
+  | UnconfirmedEvidence;
 
 const hexHash = (value: string): value is Hex => /^0x[a-f0-9]{64}$/i.test(value);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -189,13 +196,29 @@ export async function verifyAcpMainnetEscrow(network: AcpMainnetNetwork, terms: 
     paymentRef: `acp:${profile.chainId}:${profile.contract}:${terms.jobId}` };
 }
 
-async function verifyAcpEscrow(terms: Terms, network: EscrowNetwork, reader: Reader): Promise<EscrowEvidence> {
+// Read-only proof: a terminal status or an expired clock cannot release a credit hold.
+export async function verifyAcpMainnetReturn(network: AcpMainnetNetwork,
+  terms: Omit<Terms, "settlement"> & { refundTxHash: string }, reader: Reader = acpMainnetReader(network)) {
+  if (typeof terms.refundTxHash !== "string" || !hexHash(terms.refundTxHash)) return { status: "unverified" } as const;
+  const profile = mainnetProfile(network);
+  const evidence = await verifyAcpEscrow(terms, profile, reader, terms.refundTxHash);
+  if (evidence.status !== "returned") return evidence;
+  return { ...evidence, network, chainId: profile.chainId, asset: profile.asset, symbol: profile.symbol,
+    paymentRef: `acp:${profile.chainId}:${profile.contract}:${terms.jobId}` };
+}
+
+function verifyAcpEscrow(terms: Terms, network: EscrowNetwork, reader: Reader): Promise<EscrowEvidence>;
+function verifyAcpEscrow(terms: Terms, network: EscrowNetwork, reader: Reader, refundTxHash: string): Promise<ReturnEvidence>;
+async function verifyAcpEscrow(terms: Terms, network: EscrowNetwork, reader: Reader,
+  refundTxHash?: string): Promise<EscrowEvidence | ReturnEvidence> {
   const { chainId, contract, asset, mainnet } = network;
   const id = acpJobId(terms.jobId);
   const client = acpWallet(terms.client), provider = acpWallet(terms.provider);
   const spec = acpOperationSpec(terms.operation);
   const payout = terms.settlement;
+  const verifyReturn = refundTxHash !== undefined;
   if (terms.chainId !== chainId || !id || !client || !provider || client === provider || !spec || !hexHash(terms.fundingTxHash) ||
+    (verifyReturn && (!mainnet || payout || !hexHash(refundTxHash))) ||
     (payout && (!hexHash(payout.submitTxHash) || !hexHash(payout.completeTxHash) || !hexHash(payout.expectedDeliverableHash)))) {
     return { status: "unverified" };
   }
@@ -211,11 +234,16 @@ async function verifyAcpEscrow(terms: Terms, network: EscrowNetwork, reader: Rea
     ]);
     if (!same(token, asset) || !same(job.client, client) || !same(job.provider, provider) ||
       !same(job.hook, zeroAddress) || job.budget !== price || (mainnet && !same(job.evaluator, client))) return { status: "unverified" };
-    if (job.status === 0) return { status: "pending" };
-    if (job.status !== 1 && job.status !== 2 && job.status !== 3) return { status: "unverified" };
-    if (job.status === 1 && BigInt(job.expiredAt) <= safe.timestamp) return { status: "unverified" };
+    if (verifyReturn) {
+      if (job.status === 0 || job.status === 1 || job.status === 2) return { status: "pending" };
+      if (job.status !== 4 && job.status !== 5) return { status: "unverified" };
+    } else {
+      if (job.status === 0) return { status: "pending" };
+      if (job.status !== 1 && job.status !== 2 && job.status !== 3) return { status: "unverified" };
+      if (job.status === 1 && BigInt(job.expiredAt) <= safe.timestamp) return { status: "unverified" };
+    }
     if (mainnet) {
-      if (!payout && job.status !== 1) return { status: "unverified" };
+      if (!verifyReturn && !payout && job.status !== 1) return { status: "unverified" };
       if (await reader.readContract({ address: asset, abi: erc20Abi, functionName: "decimals", blockNumber }) !== 6) {
         return { status: "unverified" };
       }
@@ -238,6 +266,25 @@ async function verifyAcpEscrow(terms: Terms, network: EscrowNetwork, reader: Rea
     const fundEvent = funded[0];
     if (funded.length !== 1 || fundEvent.eventName !== "JobFunded" || fundEvent.args.jobId !== jobId || !same(fundEvent.args.client, client) ||
       fundEvent.args.amount !== price || deposits.length !== 1 || deposits[0] !== price) return { status: "unverified" };
+    if (verifyReturn) {
+      const returned = await receipt(refundTxHash as Hex);
+      if (typeof returned === "string") return { status: returned };
+      if (!position(funding, returned)) return { status: "unverified" };
+      const events = escrowEvents(returned, contract);
+      const final = events.filter(event => event.eventName === "JobRejected" || event.eventName === "JobExpired");
+      const refunds = events.filter(event => event.eventName === "Refunded");
+      const done = final[0], refund = refunds[0];
+      const terminal = job.status === 4 ? "rejected" : "expired";
+      if (final.length !== 1 || done.args.jobId !== jobId ||
+        (terminal === "rejected" ? done.eventName !== "JobRejected" || !same(done.args.rejector, client) : done.eventName !== "JobExpired") ||
+        refunds.length !== 1 || refund.args.jobId !== jobId || !same(refund.args.client, client) || refund.args.amount !== price ||
+        events.some(event => event.eventName === "JobCompleted" || event.eventName === "PaymentReleased")) {
+        return { status: "unverified" };
+      }
+      const returnedTokens = transfers(returned, asset, contract, client);
+      if (returnedTokens.length !== 1 || returnedTokens[0] !== price) return { status: "unverified" };
+      return await pinned() ? { status: "returned", terminal, grossMicros: spec.priceMicros, returnMicros: spec.priceMicros } : { status: "pending" };
+    }
     if (!payout) return await pinned() ? { status: "funded", grossMicros: spec.priceMicros } : { status: "pending" };
     if (job.status !== 3) return { status: "pending" };
 

@@ -7,7 +7,7 @@ import { baseSepolia } from "viem/chains";
 import { nativeX402Chains } from "./native-x402-chains";
 import { acpExpectedOfferings } from "./virtuals-acp-catalog";
 import { acpEscrowAbi, acpMainnetContract, acpTestnetContract, acpTestnetToken, checkAcpMainnetDeployment, readAcpTestnetJob,
-  verifyAcpMainnetEscrow, verifyAcpTestnetEscrow, type AcpMainnetNetwork
+  verifyAcpMainnetEscrow, verifyAcpMainnetReturn, verifyAcpTestnetEscrow, type AcpMainnetNetwork
 } from "./virtuals-acp-escrow";
 
 const jobId = 42n;
@@ -18,6 +18,7 @@ const seller = "0x2222222222222222222222222222222222222222";
 const hash = (n: number) => toHex(n, { size: 32 });
 const expectedDeliverableHash = hash(17);
 const fundingTxHash = hash(51), submitTxHash = hash(52), completeTxHash = hash(53);
+const refundTxHash = hash(54);
 const terms = { chainId: baseSepolia.id, jobId: String(jobId), operation: "skill-buy", client: buyer, provider: seller, fundingTxHash };
 const settlement = { submitTxHash, completeTxHash, expectedDeliverableHash };
 const amountData = (n: bigint) => encodeAbiParameters(parseAbiParameters("uint256"), [n]);
@@ -40,6 +41,16 @@ function released(value = net, address: Address = acpTestnetContract): TestLog {
     data: amountData(value) };
 }
 
+function refunded(id = jobId, value = price, client: Address = buyer): TestLog {
+  return { address: acpMainnetContract, topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "Refunded", args: { client, jobId: id } }),
+    data: amountData(value) };
+}
+
+const rejected: TestLog = { address: acpMainnetContract,
+  topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "JobRejected", args: { rejector: buyer, jobId } }), data: hash(2) };
+const expired: TestLog = { address: acpMainnetContract,
+  topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "JobExpired", args: { jobId } }), data: "0x" };
+
 const submitted: TestLog = { address: acpTestnetContract,
   topics: encodeEventTopics({ abi: acpEscrowAbi, eventName: "JobSubmitted", args: { provider: seller, jobId } }), data: expectedDeliverableHash };
 const completed: TestLog = { address: acpTestnetContract,
@@ -49,6 +60,7 @@ function fixture(options: {
   job?: Partial<typeof defaultJob>; network?: AcpMainnetNetwork; chainId?: number; token?: Address; safe?: number; reorg?: number;
   tokenDecimals?: number; platformFee?: bigint; evaluatorFee?: bigint; net?: bigint;
   fundingLogs?: readonly TestLog[]; submissionLogs?: readonly TestLog[]; settlementLogs?: readonly TestLog[]; fundingStatus?: Hex; fundingMissing?: boolean;
+  refundLogs?: readonly TestLog[]; refundMissing?: boolean; refundStatus?: Hex; refundBlock?: number;
 } = {}) {
   const calls: string[] = [];
   const network = options.network && nativeX402Chains[options.network];
@@ -95,6 +107,9 @@ function fixture(options: {
         if (params[0] === submitTxHash) return reply(60, submitTxHash, options.submissionLogs ?? [{ ...submitted, address: contract }]);
         if (params[0] === completeTxHash) return reply(70, completeTxHash,
           options.settlementLogs ?? [{ ...completed, address: contract }, released(netAmount, contract), transfer(contract, seller, netAmount, token)]);
+        if (params[0] === refundTxHash) return options.refundMissing ? null : reply(options.refundBlock ?? 80, refundTxHash,
+          options.refundLogs ?? [options.job?.status === 5 ? expired : rejected, refunded(jobId, budget),
+            transfer(contract, buyer, budget, token)], options.refundStatus);
         throw new Error("unexpected transaction");
       }
       default: throw new Error("unexpected or mutating RPC: " + method);
@@ -233,4 +248,64 @@ test("mainnet settlement checks the public result hash, the provider's transfer 
     ] as const) assert.equal((await verifyAcpMainnetEscrow(network, proof, fixture({ network, ...changes }).reader)).status, "unverified");
     assert.equal((await verifyAcpMainnetEscrow(network, proof, fixture({ network, job: { status: 2 } }).reader)).status, "pending");
   }
+});
+
+test("all five ACP offering prices can prove a full return on either network with public reads only", async () => {
+  for (const network of ["base", "robinhood"] as const) {
+    const { chainId, asset, symbol } = nativeX402Chains[network];
+    for (const offering of acpExpectedOfferings()) {
+      const operation = offering.operations[0];
+      for (const terminal of ["rejected", "expired"] as const) {
+        const { reader, calls } = fixture({ network,
+          job: { budget: BigInt(offering.priceMicros), status: terminal === "rejected" ? 4 : 5 } });
+        assert.deepEqual(await verifyAcpMainnetReturn(network, { ...terms, chainId, operation, refundTxHash }, reader), {
+          status: "returned", terminal, grossMicros: offering.priceMicros, returnMicros: offering.priceMicros,
+          network, chainId, asset, symbol, paymentRef: `acp:${chainId}:${acpMainnetContract}:${jobId}`
+        });
+        assert.deepEqual([...new Set(calls)].sort(), ["eth_call", "eth_chainId", "eth_getBlockByNumber", "eth_getTransactionReceipt"]);
+      }
+    }
+  }
+});
+
+test("a refund must bind the job, correct wallet and asset, full amount and canonical ordering", async () => {
+  const network = "robinhood";
+  const { chainId, asset } = nativeX402Chains[network];
+  const proof = { ...terms, chainId, refundTxHash };
+  const returned = transfer(acpMainnetContract, buyer, price, asset);
+  for (const [label, options] of [
+    ["not rejected", { job: { status: 3 } }],
+    ["another job", { refundLogs: [rejected, refunded(jobId + 1n), returned] }],
+    ["another client", { refundLogs: [rejected, refunded(jobId, price, seller), returned] }],
+    ["wrong terminal event", { refundLogs: [expired, refunded(), returned] }],
+    ["missing token transfer", { refundLogs: [rejected, refunded()] }],
+    ["wrong token transfer", { refundLogs: [rejected, refunded(), transfer(acpMainnetContract, buyer, price, nativeX402Chains.base.asset)] }],
+    ["partial return", { refundLogs: [rejected, refunded(), transfer(acpMainnetContract, buyer, price - 1n, asset)] }],
+    ["batched return", { refundLogs: [rejected, refunded(), refunded(jobId + 1n), returned] }],
+    ["reverted return", { refundStatus: "0x0" }],
+    ["earlier receipt", { refundBlock: 49 }],
+    ["lookalike contract", { refundLogs: [rejected, { ...refunded(), address: seller }, returned] }]
+  ] as const) {
+    const state = "job" in options ? options.job : { status: 4 };
+    assert.equal((await verifyAcpMainnetReturn(network, proof, fixture({ network, ...options, job: state }).reader)).status,
+      "unverified", label);
+  }
+  assert.equal((await verifyAcpMainnetReturn(network, proof, fixture({ network: "base", job: { status: 4 } }).reader)).status, "unverified");
+  assert.equal((await verifyAcpMainnetReturn(network, { ...proof, refundTxHash: fundingTxHash },
+    fixture({ network, job: { status: 4 } }).reader)).status, "unverified");
+});
+
+test("expired clock, missing receipt or unsafe return cannot be treated as returned funds", async () => {
+  const network = "base" as const;
+  const proof = { ...terms, chainId: nativeX402Chains.base.chainId, refundTxHash };
+  for (const options of [{ safe: 79 }, { reorg: 80 }, { refundMissing: true }, { fundingMissing: true },
+    { job: { status: 1, expiredAt: 99 } }]) {
+    const state = "job" in options ? options.job : { status: 4 };
+    assert.equal((await verifyAcpMainnetReturn(network, proof, fixture({ network, ...options, job: state }).reader)).status, "pending");
+  }
+  const { reader, calls } = fixture({ network, job: { status: 1 } });
+  for (const missing of [undefined, "", "0x1"]) {
+    assert.deepEqual(await verifyAcpMainnetReturn(network, { ...proof, refundTxHash: missing as string }, reader), { status: "unverified" });
+  }
+  assert.deepEqual(calls, []);
 });

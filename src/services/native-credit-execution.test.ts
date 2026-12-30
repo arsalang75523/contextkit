@@ -19,6 +19,7 @@ import { acpMainnetExecutor } from "@/services/virtuals-acp-executor";
 
 const dbUrl = process.env.NATIVE_PAYMENT_TEST_DATABASE_URL;
 const config = { CONTEXTKIT_PAYMENT_PROVIDER: "native", CONTEXTKIT_COMPUTE_PROVIDER: "virtuals", VIRTUALS_API_KEY: "test-only", CONTEXTKIT_NATIVE_PAYOUTS_ENABLED: "true",
+  CONTEXTKIT_RATE_LIMIT_PER_MINUTE: "1000", CONTEXTKIT_GLOBAL_RATE_LIMIT_PER_MINUTE: "1000",
   CONTEXTKIT_NATIVE_BASE_PAYOUT_FROM: `0x${"a1".repeat(20)}`, CONTEXTKIT_NATIVE_ROBINHOOD_PAYOUT_FROM: `0x${"b2".repeat(20)}`,
   CREDIT_BASE_RPC_URL: "https://base.fixture/", CONTEXTKIT_ROBINHOOD_RPC_URL: "https://robinhood.fixture/" };
 

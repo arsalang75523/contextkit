@@ -16,7 +16,11 @@ import { SkillReviewService, skillReviewKey, skillReviewPolicy, type SkillReview
 import { AppKV } from "@/storage/app-kv";
 import type { ConversationMessage, SkillEvidenceRepairInput } from "@/types/api";
 import type { AcpOperation } from "@/lib/virtuals-acp-catalog";
+import { acpMainnetContract } from "@/lib/virtuals-acp-escrow";
+import { nativeX402Chains } from "@/lib/native-x402-chains";
 import { VirtualsAcpPreview } from "./virtuals-acp-preview";
+import { VirtualsAcpMainnet } from "./virtuals-acp-mainnet";
+import { acpMainnetExecutor } from "./virtuals-acp-executor";
 import { acpStagingExecutor } from "./virtuals-acp-stage";
 import { AcpTestTransport, acpFixtureBuyer, acpFixtureProvider } from "./virtuals-acp-test-fixture";
 import { materializeSkillBundle } from "../../packages/cli/src/files";
@@ -168,6 +172,88 @@ function compactLlmCandidate() {
     }
   };
 }
+
+for (const network of ["base", "robinhood"] as const) test(`the real ACP compile executor saves a single private draft only after verified ${network} settlement`, async t => {
+  const candidate = llmCandidate();
+  if (network === "robinhood") {
+    const last = candidate.skill.testCases.at(-1)!;
+    last.passed = false;
+    last.evidenceExcerpt = "";
+  }
+  const llm = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "https://compute.virtuals.io/v1/chat/completions");
+    return Response.json({ choices: [{ message: { content: JSON.stringify(candidate) } }] });
+  });
+  const env = { CONTEXTKIT_KV: memoryNamespace(), CONTEXTKIT_COMPUTE_PROVIDER: "virtuals", VIRTUALS_API_KEY: "fixture-only" };
+  const store = new AppKV(env.CONTEXTKIT_KV);
+  const keys = new ApiKeyService(env);
+  const inputKey = { name: "Compile fixture", environment: "live", scopes: ["context:write"] } as const;
+  const { key } = await keys.create({ ...inputKey, scopes: [...inputKey.scopes] }, "acct_compile_buyer");
+  const { key: otherKey } = await keys.create({ ...inputKey, scopes: [...inputKey.scopes] }, "acct_other_buyer");
+  const rail = nativeX402Chains[network];
+  const buyer = acpFixtureBuyer, provider = acpFixtureProvider;
+  const ref = { chainId: rail.chainId, jobId: "91" }, now = 1_800_000_000_000;
+  const hash = ("0x" + "1".repeat(64)) as `0x${string}`;
+  const hints = { fundingTxHash: hash, submitTxHash: hash, completeTxHash: hash };
+  const priceMicros = 290_000;
+  const phase = { state: "open" as "open" | "funded" | "completed", confirmed: false };
+  const orders = new VirtualsAcpMainnet({
+    buyer, provider, store, keys, now: () => now, ...acpMainnetExecutor(env),
+    async readJob() {
+      return { status: phase.state, expiresAt: now / 1000 + 600, blockNumber: 50n,
+        amountMicros: phase.state === "open" ? 0n : BigInt(priceMicros) };
+    },
+    async verifyEscrow() {
+      if (!phase.confirmed) return { status: "pending" };
+      const proof = { network, chainId: rail.chainId, symbol: rail.symbol, asset: rail.asset,
+        paymentRef: `acp:${ref.chainId}:${acpMainnetContract}:${ref.jobId}`, grossMicros: priceMicros };
+      return phase.state === "completed" ? { ...proof, status: "settled", netMicros: 275_500 } : { ...proof, status: "funded" };
+    }
+  });
+  const intent = await orders.prepare({ operation: "skill-compile", chainId: ref.chainId, clientWallet: buyer, body: {
+    messages: [
+      { role: "user", content: "Repair this Bankr x402 timeout without changing the response." },
+      { role: "assistant", content: "Origin returned HTTP 200. Paid endpoint returned HTTP 200. Schema comparison test passed." }
+    ],
+    autoSave: true, llmModel: creator.model
+  } }, key);
+  const intentId = intent.requirement.intentId;
+  const advance = () => orders.advance(ref, { ...ref, protocol: "v2", status: phase.state, entries: [
+    { kind: "system", chainId: ref.chainId, onChainJobId: ref.jobId, event: { type: "job.created", jobId: ref.jobId, client: buyer, provider } },
+    { kind: "message", chainId: ref.chainId, onChainJobId: ref.jobId, from: buyer,
+      contentType: "requirement", content: JSON.stringify(intent.requirement) }
+  ] }, hints);
+  assert.deepEqual(await advance(), { status: "quote", priceMicros, currency: rail.symbol });
+  phase.state = "funded";
+  assert.deepEqual(await advance(), { status: "waiting" });
+  assert.equal(llm.mock.callCount(), 0);
+  phase.confirmed = true;
+  const submission = await advance();
+  assert.equal(submission.status, "submit");
+  assert.doesNotMatch(JSON.stringify(submission), /Bankr x402|Fixture Model|SKILL.md/);
+  assert.equal(llm.mock.callCount(), 1);
+  assert.deepEqual(await store.list("experience:"), []);
+  assert.deepEqual(await orders.result(intentId, key), { status: "pending" });
+  assert.equal(await orders.result(intentId, otherKey), null);
+  phase.state = "completed";
+  phase.confirmed = false;
+  assert.deepEqual(await advance(), { status: "waiting" });
+  assert.deepEqual(await store.list("experience:"), []);
+  phase.confirmed = true;
+  await Promise.all([advance(), advance()]);
+  const result = await orders.result(intentId, key);
+  assert.equal(result?.status, "completed");
+  if (result?.status !== "completed") return assert.fail("Missing private ACP result");
+  assert.equal(result.creditsDebited, 0);
+  assert.equal(result.paidVia, "virtuals-acp");
+  const data = result.data as { experience: { id: string; visibility: string; validation: { writeEligible: boolean; eligible: boolean } } };
+  assert.match(data.experience.id, /^exp_[a-f0-9]{24}$/);
+  assert.equal(data.experience.visibility, "private");
+  assert.equal(data.experience.validation.writeEligible, true);
+  if (network === "robinhood") assert.equal(data.experience.validation.eligible, false);
+  assert.equal((await store.list("experience:")).length, 1);
+  assert.equal(await orders.result(intentId, otherKey), null);
+});
 
 test("compiles a verified draft but blocks SKILL.md-only public publishing", async () => {
   const originalFetch = globalThis.fetch;

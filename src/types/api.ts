@@ -107,6 +107,18 @@ export const experienceSaveSchema = experienceWriteBaseSchema.refine((value) => 
   message: "Provide non-empty experience content, messages, contextId, or content."
 });
 
+// Internal compiler output can describe failing tests. The public write schema still requires passing tests.
+export const stagedCompileDraftSchema = experienceWriteBaseSchema.extend({
+  experience: experienceRecordSchema.extend({
+    skill: verifiedSkillSchema.extend({
+      testCases: z.array(skillTestCaseSchema.extend({
+        evidenceExcerpt: z.string().max(1_200),
+        passed: z.boolean()
+      })).min(1).max(12)
+    })
+  })
+});
+
 export const skillReleaseVersionSchema = z.string().max(60).regex(/^\d+\.\d+\.\d+$/);
 
 export const experiencePublishSchema = experienceWriteBaseSchema.extend({
@@ -389,6 +401,7 @@ export type ContextEndpoint = "summarize" | "compress-context" | "handoff" | "ex
 export type ExperienceEndpoint = "skill-compile" | "experience-save" | "experience-publish" | "experience-search" | "experience-buy";
 export type BillableEndpoint = ContextEndpoint | ExperienceEndpoint;
 export type ExperienceSaveInput = z.infer<typeof experienceSaveSchema>;
+export type StagedCompileDraft = z.infer<typeof stagedCompileDraftSchema>;
 export type ExperiencePublishInput = z.infer<typeof experiencePublishSchema>;
 export type ExperienceSearchInput = z.infer<typeof experienceSearchSchema>;
 export type ExperienceConsiderInput = z.infer<typeof experienceConsiderSchema>;
