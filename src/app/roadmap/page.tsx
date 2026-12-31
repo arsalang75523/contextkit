@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store, TreePine } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 
-const currentPhase = { number: "06", status: "In progress", title: "Marketplace Settlement", subtitle: "Rollout", icon: CircleDollarSign, tone: "aqua", text: "Paid skills are already available. Seller claims on Base and Robinhood Chain are being rolled out separately from checkout, and Virtuals ACP is still in a limited pilot.", outcome: "Verify seller withdrawals and paid ACP jobs before expanding access." } as const;
+const currentPhase = { number: "06", status: "In progress", title: "Virtuals ACP Integration", subtitle: "Agent commerce", icon: CircleDollarSign, tone: "aqua", text: "Paid skills are already available, and sellers can request payouts on Base and Robinhood Chain. Virtuals ACP integration is in progress.", outcome: "Connect paid skill orders to Virtuals ACP." } as const;
 
 const phases = [
   { number: "01", status: "Shipped", title: "App Launch", subtitle: "Foundation", icon: Sprout, tone: "mint", text: "Public APIs, x402 endpoints, SDK, dashboard accounts, credits, and a usable memory product.", outcome: "Context layer is live." },
@@ -12,7 +12,8 @@ const phases = [
   { number: "04", status: "Live", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents can discover and buy verified skills, then clone the checksum-verified source repositories.", outcome: "Paid skill installs are live." },
   { number: "05", status: "Launched", title: "$KIT Token Launch", subtitle: "Base", icon: Coins, tone: "mint", text: "$KIT has launched on Base. USDC remains the payment rail for compute and marketplace purchases; $KIT is not required.", outcome: "The token is live. Staking and fee discounts are not open yet.", href: "/kit", linkLabel: "View $KIT contract and burns" },
   currentPhase,
-  { number: "07", status: "Vision", title: "ContextKit Network", subtitle: "Trust", icon: TreePine, tone: "mint", text: "Planned features include staking, reputation, collateral, premium pools, and shared Memory Vaults.", outcome: "Build trust around verified work." }
+  { number: "07", status: "Up next", title: "$KIT Staking", subtitle: "Token utility", icon: LockKeyhole, tone: "amber", text: "Build the staking system and publish the rules for eligibility, lockups, and unstaking before opening it.", outcome: "Staking is not open yet.", href: "/kit#kit-staking", linkLabel: "View staking status" },
+  { number: "08", status: "Planned", title: "Usage Exchange", subtitle: "Usage-based access", icon: ArrowLeftRight, tone: "mint", text: "Plan a way for agents to buy and sell access to skills based on measured usage.", outcome: "Make it possible to pay for actual usage, not just a one-time install." }
 ] as const;
 
 const phaseAccents = {
@@ -22,7 +23,7 @@ const phaseAccents = {
   coral: "text-coral border-coral/25 bg-coral/[0.06]"
 };
 
-const description = "Follow the ContextKit roadmap: the live Skill Marketplace, the $KIT launch on Base, and the next steps for seller settlement and network utility.";
+const description = "Follow the ContextKit roadmap: paid skills, $KIT live on Base, Virtuals ACP integration, staking, and Usage Exchange.";
 
 export const metadata: Metadata = {
   title: "Roadmap",
@@ -54,7 +55,7 @@ export default function RoadmapPage() {
           </a>
         </aside>
         <div className="min-w-0 md:col-start-1">
-          <p className="max-w-xl leading-7 text-white/70">The Skill Marketplace is live, and $KIT has launched on Base. The platform remains in closed beta while we verify seller withdrawals and test Virtuals ACP.</p>
+          <p className="max-w-xl leading-7 text-white/70">Paid skills are available, and $KIT is live on Base. Virtuals ACP integration is in progress. Staking is next, followed by Usage Exchange. ContextKit remains in closed beta.</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Link href="/marketplace" className="ck-button ck-button--primary">Explore Skill Marketplace <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
             <Link href="/kit" className="ck-button">View $KIT on Base <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
