@@ -246,7 +246,7 @@ const summarizeResponse = z.union([
     mode: z.enum(["compact", "extended", "debug"]),
     summary: z.string().optional(),
     micro: z.string().optional(),
-    compact: z.string().optional(),
+    compact: z.string().min(1).optional().describe("Non-empty in compact mode. There is no minimum input token count; the structured state is counted separately."),
     extended: z.string().optional(),
     state: summarizeStateResponse,
     keyDecisions: z.array(z.string()).optional(),

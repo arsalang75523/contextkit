@@ -1,4 +1,5 @@
 import { LlmClient } from "@/lib/llm-client";
+import { LlmOutputError } from "@/lib/llm-response";
 import { dispatchWebhook } from "@/webhooks/dispatcher";
 import { createId } from "@/utils/id";
 import { estimateReduction, estimateTokens } from "@/utils/tokens";
@@ -56,10 +57,19 @@ export class ContextService {
     let micro = needsMicro
       ? microCapsule(enforceBudget(usefulMicroCandidate(String(output.micro ?? ""), stateValue, tokenBudgets.micro), microFacts, inputTokens, 0.16), tokenBudgets.micro)
       : "";
-    const compact = compactSummaryParagraph(
+    const budgetedCompact = compactSummaryParagraph(
       enforceBudget("", compactFacts, inputTokens, 0.4, compactTextBudget),
       compactTextBudget
     );
+    const compact = budgetedCompact || (mode === "compact" || mode === "debug"
+      ? compactSummaryFallback([
+        ...compactFacts,
+        ...responseState.next,
+        ...responseState.blockers,
+        typeof output.compact === "string" ? output.compact : "",
+        resolvedGoal
+      ], compactTextBudget)
+      : "");
     const llmExtended = String(output.extended ?? output.summary ?? compact);
     const extendedCandidate = hasBrokenExtendedText(llmExtended)
       ? extendedFacts.join("; ")
@@ -1286,6 +1296,22 @@ function compactSummaryParagraph(value: string, maxTokens: number) {
   const trimmed = completeTextWithinBudget(withoutFiller, maxTokens);
   if (!trimmed) return "";
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+function compactSummaryFallback(candidates: string[], targetTokens: number) {
+  let shortest: { text: string; tokens: number } | undefined;
+  for (const thought of candidates.flatMap(splitCompleteThoughts)) {
+    const text = compactSummaryParagraph(thought, estimateTokens(thought));
+    const fact = text.replace(/^(?:goal|status|open|next|decisions):\s*/i, "").replace(/[.!?]+$/, "");
+    if (!/[\p{L}\p{N}]/u.test(fact) || isMissingGoalPlaceholder(fact) || !isCompleteCompactFact(fact)) continue;
+    const tokens = estimateTokens(text);
+    if (tokens <= targetTokens) return text;
+    if (!shortest || tokens < shortest.tokens) shortest = { text, tokens };
+  }
+  // On short inputs, the serialized state can leave too little room for any
+  // complete thought. Prefer the shortest usable one to a blank paid result.
+  if (!shortest) throw new LlmOutputError("invalid_output_shape");
+  return shortest.text;
 }
 
 function groundedCompactFacts(

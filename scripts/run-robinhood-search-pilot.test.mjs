@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRobinhoodRpc, runPilot } from "./run-robinhood-search-pilot.mjs";
+import { createRobinhoodRpc, runBasePilot, runPilot } from "./run-robinhood-search-pilot.mjs";
 
 const now = 1_800_000_000_000;
 const agent = "11111111-2222-3333-4444-555555555555";
@@ -9,8 +9,10 @@ const intentId = "aci_" + "a".repeat(48), resultSecret = "b".repeat(64);
 const args = (mode) => [mode, agent, buyer, provider];
 
 function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL", privateTiming = true, failCreate = false,
-  priorAge, priorJobFound = false } = {}) {
-  const old = { phase: "create-requested", chainId: 4663, buyer, provider, intentId, resultSecret };
+  priorAge, priorJobFound = false, baseMainnet = false, gas = "0x1", openedJob, oldBudget = 0, oldExpired = true } = {}) {
+  const chain = baseMainnet ? 8453 : 4663, asset = baseMainnet ? "USDC" : "USDG";
+  const old = { phase: openedJob ? "opened" : "create-requested", chainId: chain, buyer, provider, intentId, resultSecret,
+    ...(openedJob && { jobId: openedJob }) };
   let journal = priorAge === undefined ? null : old, archived = null;
   const actions = [];
   const latestNumber = 20_000;
@@ -34,7 +36,7 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
         journal = state;
       },
       async rpc(method, params) {
-        if (method === "eth_chainId") return "0x1237";
+        if (method === "eth_chainId") return "0x" + chain.toString(16);
         if (method === "eth_getBlockByNumber") {
           if (params[0] === "latest") return block(latestNumber);
           if (params[0] === "safe" || params[0] === safe.number) return safe;
@@ -49,8 +51,17 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
           return priorJobFound ? [{ removed: false }] : [];
         }
         assert.equal(params[1], safe.number);
-        if (method === "eth_getBalance") return "0x1";
+        if (method === "eth_getBalance") return gas;
         assert.equal(method, "eth_call");
+        if (params[0].data.startsWith("0xbf22c457")) {
+          const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+          assert.equal(params[0].to, "0x238e541bfefd82238730d00a2208e5497f1832e0");
+          assert.equal(params[0].data, "0xbf22c457" + word(openedJob));
+          const description = Buffer.from("contextkit_search");
+          const expires = BigInt(safe.timestamp) + (oldExpired ? -60n : 60n);
+          return "0x" + [word(32), word(buyer), word(0), word(provider), word(expires), word(buyer), word(0),
+            word(oldBudget), word(256), word(description.length), description.toString("hex").padEnd(64, "0")].join("");
+        }
         assert.equal(params[0].data, "0x70a08231" + buyer.slice(2).padStart(64, "0"));
         return safeBalance;
       },
@@ -59,16 +70,16 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
           assert.deepEqual(body, {});
           assert.equal(headers["X-ContextKit-Payment-Mode"], "acp");
           return { status: 402, creditCharge: "0", body: { acp: { provider, offering: "contextkit_search", priceMicros: 50000,
-            rails: [{ chainId: 4663, asset: "USDG" }] } } };
+            operation: "skill-search", funding: "virtuals-wallet", rails: [{ chainId: chain, asset }] } } };
         }
         assert(url.endsWith("/virtuals-acp/intents"));
-        assert.deepEqual(body, { chainId: 4663, clientWallet: buyer, operation: "skill-search", funding: "virtuals-wallet",
-          pilot: "robinhood-search-safe", body: { query: "MCP" } });
+        assert.deepEqual(body, { chainId: chain, clientWallet: buyer, operation: "skill-search", funding: "virtuals-wallet",
+          ...(!baseMainnet && { pilot: "robinhood-search-safe" }), body: { query: "MCP" } });
         actions.push(["prepare"]);
-        return { status: 201, body: { provider, offering: "contextkit_search", priceMicros: 50000, asset: "USDG",
-          chainId: 4663, funding: "virtuals-wallet", requirement: { intentId }, resultSecret,
+        return { status: 201, body: { provider, offering: "contextkit_search", priceMicros: 50000, asset,
+          chainId: chain, funding: "virtuals-wallet", requirement: { intentId }, resultSecret,
           acceptUntil: new Date(now + 2_700_000).toISOString(),
-          ...(privateTiming && { pilotTiming: { mode: "robinhood-search-safe", minimumRemainingSeconds: 3000,
+          ...(privateTiming && !baseMainnet && { pilotTiming: { mode: "robinhood-search-safe", minimumRemainingSeconds: 3000,
             jobExpiresBy: new Date(now + 5_400_000).toISOString() } }) } };
       },
       async cli(call) {
@@ -79,18 +90,84 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
         if (name === "client create-custom-job") {
           assert.equal(journal.phase, "create-requested");
           if (failCreate) throw Error("uncertain wallet outcome");
-          assert.deepEqual(call, ["client", "create-custom-job", "--provider", provider, "--chain-id", "4663",
-            "--evaluator", buyer, "--description", "contextkit_search", "--expired-in", "5370"]);
+          assert.deepEqual(call, ["client", "create-custom-job", "--provider", provider, "--chain-id", String(chain),
+            "--evaluator", buyer, "--description", "contextkit_search", "--expired-in", baseMainnet ? "1500" : "5370"]);
           return { success: true, action: "create-job", protocol: "v2", jobId: "42", provider, evaluator: buyer, hookAddress: "N/A" };
         }
         assert.equal(journal.phase, "requirement-requested");
-        assert.deepEqual(call, ["message", "send", "--job-id", "42", "--chain-id", "4663", "--content-type", "requirement",
+        assert.deepEqual(call, ["message", "send", "--job-id", "42", "--chain-id", String(chain), "--content-type", "requirement",
           "--content", JSON.stringify({ intentId })]);
         return { success: true, action: "send-message", jobId: "42" };
       },
     },
   };
 }
+
+test("Base preflight only reads; opening sends only the requirement and blocks duplicates", async () => {
+  const f = fixture({ baseMainnet: true, safeLag: 35 });
+  assert.deepEqual(await runBasePilot(args("--base-check"), f.runtime), { safeLagSeconds: 35 });
+  assert.equal(f.journal(), null);
+  assert(!f.actions.some(([action]) => ["prepare", "client", "message"].includes(action)));
+  assert.deepEqual(await runBasePilot(args("--base-open"), f.runtime), { jobId: "42", safeLagSeconds: 35 });
+  assert.equal(f.journal().phase, "opened");
+  await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /ALREADY_ATTEMPTED/);
+  assert.equal(f.actions.filter(([action]) => action === "client").length, 1);
+});
+
+test("Base blocks missing safe funds, stale blocks, changed policy, and uncertain retries", async () => {
+  for (const [settings, reason] of [[{ gas: "0x0" }, /BALANCE_NOT_SAFE/], [{ safeLag: 121 }, /SAFE_HEAD_STALE/],
+    [{ policy: "ACP_ONLY" }, /DENY_ALL_REQUIRED/]]) {
+    const f = fixture({ baseMainnet: true, safeLag: 35, ...settings });
+    await assert.rejects(runBasePilot(args("--base-open"), f.runtime), reason);
+    assert.equal(f.journal(), null);
+  }
+  const f = fixture({ baseMainnet: true, safeLag: 35, failCreate: true });
+  await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /uncertain wallet outcome/);
+  assert.equal(f.journal().phase, "create-requested");
+  await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /ALREADY_ATTEMPTED/);
+});
+
+test("Base retry waits under Deny All; an observed previous job blocks the retry", async () => {
+  const waiting = fixture({ baseMainnet: true, safeLag: 35, priorAge: 600 });
+  assert((await runBasePilot(args("--base-retry-check"), waiting.runtime)).retryAfter);
+  assert(!waiting.actions.some(([action]) => action === "prior-log-check" || action === "prepare"));
+  const found = fixture({ baseMainnet: true, safeLag: 35, priorAge: 2_000, priorJobFound: true });
+  await assert.rejects(runBasePilot(args("--base-retry-check"), found.runtime), /PREVIOUS_JOB_FOUND/);
+  assert.equal(found.archived(), null);
+});
+
+test("Base retry preflights without writes and opens once only with Virtuals Only", async () => {
+  const settings = { baseMainnet: true, safeLag: 35, priorAge: 2_000 };
+  const f = fixture(settings);
+  assert.deepEqual(await runBasePilot(args("--base-retry-check"), f.runtime), { retryReady: true, safeLagSeconds: 35 });
+  assert.equal(f.archived(), null);
+  await assert.rejects(runBasePilot(args("--base-retry-open"), f.runtime), /VIRTUALS_ONLY_REQUIRED/);
+  const enabled = fixture({ ...settings, policy: "ACP_ONLY" });
+  assert.deepEqual(await runBasePilot(args("--base-retry-open"), enabled.runtime), { jobId: "42", safeLagSeconds: 35 });
+  assert.equal(enabled.archived().phase, "create-requested");
+  await assert.rejects(runBasePilot(args("--base-retry-open"), enabled.runtime), /RETRY_ALREADY_USED/);
+  assert.equal(enabled.actions.filter(([action]) => action === "client").length, 1);
+});
+
+test("next Base Search needs an explicitly named expired job with no budget and preserves its journal", async () => {
+  const settings = { baseMainnet: true, safeLag: 35, priorAge: 2300, openedJob: "83492" };
+  const check = [...args("--base-next-check"), "83492"], open = [...args("--base-next-open"), "83492"];
+  const blocked = fixture({ ...settings, oldBudget: 50000 });
+  await assert.rejects(runBasePilot(check, blocked.runtime), /PREVIOUS_JOB_UNVERIFIED/);
+  const waiting = fixture({ ...settings, oldExpired: false });
+  assert((await runBasePilot(check, waiting.runtime)).retryAfter);
+  const f = fixture(settings);
+  await assert.rejects(runBasePilot([...args("--base-next-check"), "83493"], f.runtime), /PREVIOUS_ATTEMPT_UNCERTAIN/);
+  assert.deepEqual(await runBasePilot(check, f.runtime), { retryReady: true, safeLagSeconds: 35 });
+  assert.equal(f.archived(), null);
+  assert(!f.actions.some(([action]) => ["prepare", "client", "message"].includes(action)));
+  await assert.rejects(runBasePilot(open, f.runtime), /VIRTUALS_ONLY_REQUIRED/);
+  const enabled = fixture({ ...settings, policy: "ACP_ONLY" });
+  assert.deepEqual(await runBasePilot(open, enabled.runtime), { jobId: "42", safeLagSeconds: 35 });
+  assert.equal(enabled.archived().jobId, "83492");
+  await assert.rejects(runBasePilot(open, enabled.runtime), /PREVIOUS_ATTEMPT_UNCERTAIN/);
+  assert.equal(enabled.actions.filter(([action]) => action === "client").length, 1);
+});
 
 function rpcFixture(...steps) {
   let time = 0;

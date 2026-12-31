@@ -12,9 +12,20 @@
   align-items: center;
   overflow: hidden;
   isolation: isolate;
-  border-block: 1px solid var(--kit-line);
-  background: #000;
+  border: 1px solid var(--kit-line);
+  border-radius: 0.45rem 1.6rem 0.45rem 1.6rem;
+  background: radial-gradient(ellipse at 78% 88%, rgb(var(--ck-accent) / 0.055), transparent 53%), #000;
   padding: clamp(0.85rem, 2.2vw, 1.5rem) clamp(1rem, 3vw, 2.75rem);
+}
+
+.hero::before {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: clamp(3.5rem, 14vw, 10rem);
+  block-size: 1px;
+  background: linear-gradient(90deg, rgb(var(--ck-secondary) / 0.72), transparent);
+  content: "";
+  pointer-events: none;
 }
 
 .heroContent {
@@ -234,11 +245,92 @@
 }
 
 .burnSection {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   margin-block-start: clamp(0.75rem, 1.7vw, 1.25rem);
-  padding: clamp(0.75rem, 1.65vw, 1.15rem);
-  border: 1px solid rgb(var(--ck-accent) / 0.22);
-  border-radius: var(--ck-panel-radius);
-  background: linear-gradient(125deg, rgb(var(--ck-accent) / 0.075), transparent 58%), rgb(var(--ck-surface));
+  padding: clamp(0.85rem, 2vw, 1.45rem);
+  border: 1px solid var(--kit-line);
+  border-radius: 0.45rem 1.6rem 0.45rem 1.6rem;
+  background: radial-gradient(ellipse at 100% 0%, rgb(255 255 255 / 0.054), transparent 52%), rgb(var(--ck-surface));
+}
+
+.burnCanopy {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: min(48%, 22rem);
+  stroke: white;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  mask-image: linear-gradient(225deg, black 20%, transparent 94%);
+}
+
+.burnStem {
+  stroke-width: 1.05;
+  opacity: 0.47;
+}
+
+.burnBough {
+  stroke-width: 0.67;
+  opacity: 0.34;
+}
+
+.burnTwig {
+  stroke-width: 0.45;
+  opacity: 0.26;
+}
+
+.framePulse {
+  stroke: white;
+  stroke-width: 1.12;
+  stroke-linecap: round;
+  stroke-dasharray: 6 94;
+  opacity: 0;
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.7));
+  animation: frame-flow 6.2s linear infinite;
+}
+
+.burnCanopy .framePulse {
+  animation-delay: -2.1s;
+}
+
+.burnCanopy .framePulse:last-child {
+  animation-delay: -3s;
+}
+
+.burnFork {
+  position: relative;
+  block-size: 1.65rem;
+  margin-block-start: 0.55rem;
+}
+
+.burnFork svg {
+  inline-size: 100%;
+  block-size: 100%;
+  stroke: rgb(255 255 255 / 0.3);
+}
+
+.burnFork .framePulse {
+  animation-duration: 4.8s;
+}
+
+.forkTwig {
+  stroke: rgb(255 255 255 / 0.17);
+}
+
+.burnFork span {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  inline-size: 0.4rem;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #d7d7d7;
+  box-shadow: 0 0 0.45rem rgb(255 255 255 / 0.35);
 }
 
 .burnHeading {
@@ -271,20 +363,71 @@
 }
 
 .ledger.burnLedger {
+  position: relative;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-block-start: 0.65rem;
+  gap: 0.75rem;
+  margin-block-start: 0;
+  border-block-start: 0;
+  padding-block-end: 0.6rem;
 }
 
 .ledger.burnLedger > div {
+  position: relative;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.2rem;
-  padding-block: 0.55rem;
+  gap: 0.35rem;
+  padding: 0.65rem 0.35rem 0.35rem;
+  border-block-start: 1px solid rgb(255 255 255 / 0.19);
 }
 
 .ledger.burnLedger > div + div {
-  padding-inline-start: 0.6rem;
-  border-block-start: 0;
-  border-inline-start: 1px solid var(--kit-line);
+  border-inline-start: 0;
+}
+
+.burnLedger dt::before {
+  position: absolute;
+  inset-block-start: -0.17rem;
+  inset-inline-start: calc(50% - 0.15rem);
+  inline-size: 0.3rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #bfbfbf;
+  content: "";
+}
+
+@media (max-width: 26rem) {
+  .ledger.burnLedger {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    margin-block-start: 0.85rem;
+    border-inline-start: 1px solid rgb(255 255 255 / 0.24);
+  }
+
+  .burnLedger::before {
+    position: absolute;
+    inset: 0 auto 0 -1px;
+    inline-size: 1px;
+    background: linear-gradient(transparent, transparent 39%, white 49%, transparent 60%);
+    background-repeat: no-repeat;
+    background-size: 100% 26%;
+    filter: drop-shadow(0 0 2px white);
+    pointer-events: none;
+    animation: frame-rail 4.8s linear infinite;
+    content: "";
+  }
+
+  .burnFork {
+    display: none;
+  }
+
+  .ledger.burnLedger > div {
+    padding-inline-start: 0.75rem;
+    border-block-start: 0;
+  }
+
+  .burnLedger dt::before {
+    inset-block-start: 1rem;
+    inset-inline-start: -0.18rem;
+  }
 }
 
 .burnLedger .amount {
@@ -606,6 +749,19 @@
   to { stroke-dashoffset: -100; }
 }
 
+@keyframes frame-flow {
+  0% { stroke-dashoffset: 6; opacity: 0; }
+  10% { opacity: 0.86; }
+  68% { opacity: 0.86; }
+  78%, 100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@keyframes frame-rail {
+  0% { background-position: 0 -35%; opacity: 0; }
+  12%, 65% { opacity: 0.9; }
+  78%, 100% { background-position: 0 135%; opacity: 0; }
+}
+
 @keyframes twig-breeze {
   0%, 100% { transform: rotate(0); }
   33% { transform: rotate(var(--kit-twig-bend)); }
@@ -625,9 +781,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .framePulse,
+  .burnLedger::before,
   .tracePulse,
   .sunPulse {
     visibility: hidden;
+    animation: none;
   }
 
   .tracePulse,

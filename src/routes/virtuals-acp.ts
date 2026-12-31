@@ -14,8 +14,8 @@ import type { AppBindings } from "@/types/bindings";
 const chainId = z.union([z.literal(8453), z.literal(4663)]);
 const ref = z.object({ chainId, jobId: z.string().refine(value => acpJobId(value) === value) }).strict();
 const hash = z.string().regex(/^0x[a-f0-9]{64}$/i).transform(value => value as Hex).optional();
-const advance = z.object({ ref, history: z.object({ entries: z.array(z.unknown()).max(800) }).passthrough(),
-  receipts: z.object({ fundingTxHash: hash, submitTxHash: hash, completeTxHash: hash }).strict().optional() }).strict();
+const observation = z.object({ ref, history: z.object({ entries: z.array(z.unknown()).max(800) }).passthrough() }).strict();
+const advance = observation.extend({ receipts: z.object({ fundingTxHash: hash, submitTxHash: hash, completeTxHash: hash }).strict().optional() });
 const prepare = z.object({ chainId, operation: z.string().max(80), clientWallet: z.string().max(42).optional(),
   funding: z.enum(["virtuals-wallet", "contextkit-credit"]).default("virtuals-wallet"),
   pilot: z.literal(robinhoodSearchPilot).optional(), body: z.record(z.string(), z.unknown()) }).strict();
@@ -69,7 +69,8 @@ export async function acpApiCheckout(c: Context<AppBindings>) {
       spec.accountRequired ? bearer(c.req.header("authorization")) : undefined);
     return c.json({ error: { code: "acp_payment_required", message: "Use only requirement in the ACP job. Keep the result secret private." },
       acp: { ...checkout, ...prepared } }, 402);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "acp_payout_treasury_unavailable") return payoutTreasuryUnavailable(c);
     return c.json({ error: { code: "acp_intent_not_ready", message: "Request could not be prepared. No payment was made." }, acp: checkout }, 422);
   }
 }
@@ -103,6 +104,12 @@ function creditFundingUnavailable(c: Context<AppBindings>) {
     message: "ContextKit credit funding for ACP is not enabled. No credit was reserved or charged." } }, 503);
 }
 
+function payoutTreasuryUnavailable(c: Context<AppBindings>) {
+  c.header("X-ContextKit-Credit-Charged", "0");
+  return c.json({ error: { code: "acp_payout_treasury_unavailable",
+    message: "ACP Buy and Clone are unavailable on this network. No order was opened and no payment was made." } }, 503);
+}
+
 export const virtualsAcpRoutes = new Hono<AppBindings>();
 virtualsAcpRoutes.use("/virtuals-acp/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
@@ -123,6 +130,7 @@ virtualsAcpRoutes.post("/virtuals-acp/intents", async c => {
   catch (error) {
     if (error instanceof Error && error.message === "invalid_acp_credentials") return c.json({ error: error.message }, 401);
     if (error instanceof Error && error.message === "acp_pilot_unavailable") return c.json({ error: error.message }, 422);
+    if (error instanceof Error && error.message === "acp_payout_treasury_unavailable") return payoutTreasuryUnavailable(c);
     return c.json({ error: "acp_intent_not_ready" }, 422);
   }
 });
@@ -143,6 +151,22 @@ virtualsAcpRoutes.get("/virtuals-acp/worker", async c => {
   return c.json({ provider: config.provider, buyer: config.buyer, buyers: config.orders.buyers, expectedOfferings: acpExpectedOfferings(),
     pending: pendingJobs[0] ?? null, pendingJobs,
     scope: config.orders.buyers.length === 1 ? "one-live-canary-order" : "bounded-buyer-cohort" });
+});
+
+virtualsAcpRoutes.post("/virtuals-acp/worker/diagnose", async c => {
+  const config = service(c.env ?? {});
+  if (!config || !authenticWorker(bearer(c.req.header("authorization")), config.token)) return c.notFound();
+  const input = observation.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json({ error: "invalid_acp_observation" }, 422);
+  return c.json(await config.orders.diagnose(input.data.ref, input.data.history));
+});
+
+virtualsAcpRoutes.post("/virtuals-acp/worker/quote-base-search", async c => {
+  const config = service(c.env ?? {});
+  if (!config || acpRequired(c.env) || !authenticWorker(bearer(c.req.header("authorization")), config.token)) return c.notFound();
+  const input = observation.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json({ error: "invalid_acp_observation" }, 422);
+  return c.json(await config.orders.advance(input.data.ref, input.data.history, {}, true));
 });
 
 virtualsAcpRoutes.post("/virtuals-acp/worker/advance", async c => {

@@ -15,6 +15,7 @@ const pilotAcceptMs = 45 * 60_000;
 const pilotMaxJobMs = 90 * 60_000;
 const pilotMinRemainingMs = 50 * 60_000;
 const pilotPriceMicros = 50_000;
+const baseQuoteMinRemainingMs = 5 * 60_000;
 const retainMs = 24 * 60 * 60_000;
 const maxBytes = 2 * 1024 * 1024;
 const digest = (input: string) => createHash("sha256").update(input).digest("hex");
@@ -119,23 +120,59 @@ export class VirtualsAcpMainnet {
       data: JSON.parse(intent.data) as unknown };
   }
 
-  async advance(ref: AcpJobRef, history: unknown, hints: AcpMainnetReceiptHints = {}): Promise<AdvanceResult> {
+  private async candidate(ref: AcpJobRef, history: unknown) {
     const network = acpMainnetNetwork(ref.chainId);
-    if (!network || acpJobId(ref.jobId) !== ref.jobId) return { status: "ignored" };
+    if (!network || acpJobId(ref.jobId) !== ref.jobId) return { reason: "job-ref-invalid" } as const;
     const observed = observeAcpMainnetHistory(history, { ...ref, provider: this.opts.provider });
-    if (observed.status !== "observed") return { status: "ignored" };
+    if (observed.status !== "observed") return { reason: observed.reason } as const;
     const key = intentKey(observed.intentId);
     const intent = await this.opts.store.get<Intent>(key);
-    const spec = intent && acpOperationSpec(intent.operation);
-    if (!intent || !spec || intent.chainId !== ref.chainId || intent.client !== observed.client ||
-      intent.provider !== observed.provider || intent.expiresAt <= this.now() ||
-      (intent.ref ? !sameRef(intent.ref, ref) : !this.buyers.includes(intent.client)) ||
-      intent.state === "closed") return { status: "ignored" };
-    if (intent.state === "completed") return { status: "completed" };
-    if (intent.pilotJobExpiresBy && spec.priceMicros !== pilotPriceMicros) return { status: "review" };
-    const terms = { ...ref, client: intent.client, provider: intent.provider, operation: intent.operation };
+    if (!intent) return { reason: "intent-not-found" } as const;
+    const spec = acpOperationSpec(intent.operation);
+    if (!spec || intent.chainId !== ref.chainId || intent.client !== observed.client || intent.provider !== observed.provider) {
+      return { reason: "intent-mismatch" } as const;
+    }
+    if (intent.ref ? !sameRef(intent.ref, ref) : !this.buyers.includes(intent.client)) {
+      return { reason: "intent-not-authorized" } as const;
+    }
+    if (intent.expiresAt <= this.now() || intent.state === "closed") return { reason: "intent-closed" } as const;
+    return { candidate: { key, intent, spec, network, observed,
+      terms: { ...ref, client: intent.client, provider: intent.provider, operation: intent.operation } } } as const;
+  }
+
+  // Do not lock, bind, run preflight inference, or advance a job during diagnosis.
+  async diagnose(ref: AcpJobRef, history: unknown) {
+    const checked = await this.candidate(ref, history);
+    if (!checked.candidate) return { reason: checked.reason };
+    const { intent, spec, network, observed, terms } = checked.candidate;
+    if (intent.state === "completed") return { reason: "intent-completed" } as const;
     try {
       const chainJob = await (this.opts.readJob ?? readAcpMainnetJob)(network, terms);
+      if (!chainJob) return { reason: "escrow-unverified" } as const;
+      if (chainJob.status === "expired") return { reason: "job-expired" } as const;
+      if (chainJob.status === "rejected") return { reason: "job-rejected" } as const;
+      if (chainJob.status !== observed.jobStatus) return { reason: "history-escrow-disagree" } as const;
+      if (chainJob.status !== "open") return { reason: "job-not-open" } as const;
+      if (intent.state !== "prepared") return { reason: "intent-not-prepared" } as const;
+      if (chainJob.amountMicros !== 0n) return { reason: "job-budget-not-zero" } as const;
+      return { reason: this.canQuote(intent, chainJob.expiresAt, spec.priceMicros) ? "quote-window-open" : "quote-window-closed" } as const;
+    } catch {
+      return { reason: "escrow-read-failed" } as const;
+    }
+  }
+
+  async advance(ref: AcpJobRef, history: unknown, hints: AcpMainnetReceiptHints = {}, quoteBaseSearchOnly = false): Promise<AdvanceResult> {
+    const checked = await this.candidate(ref, history);
+    if (!checked.candidate) return { status: "ignored" };
+    const { key, intent, spec, network, observed, terms } = checked.candidate;
+    if (quoteBaseSearchOnly && (network !== "base" || observed.jobStatus !== "open" || this.buyers.length !== 1 ||
+      intent.client !== this.opts.buyer || intent.operation !== "skill-search" || spec.priceMicros !== 50_000 ||
+      intent.state !== "prepared" || intent.pilotJobExpiresBy !== undefined)) return { status: "ignored" };
+    if (intent.state === "completed") return { status: "completed" };
+    if (intent.pilotJobExpiresBy && spec.priceMicros !== pilotPriceMicros) return { status: "review" };
+    try {
+      const chainJob = await (this.opts.readJob ?? readAcpMainnetJob)(network, terms);
+      if (quoteBaseSearchOnly && chainJob && chainJob.status !== "open") return { status: "ignored" };
       if (!chainJob || (observed.jobStatus !== chainJob.status && chainJob.status !== "expired")) return { status: "waiting" };
       const lock = (work: (store: LockedKV, current: Intent) => Promise<AdvanceResult>) =>
         this.opts.store.withLocks<AdvanceResult>([this.activeKey, jobKey(ref), key], async store => {
@@ -144,11 +181,13 @@ export class VirtualsAcpMainnet {
           return work(store, current);
         });
       if (chainJob.status === "open") {
+        const timingIsValid = (current: Intent) => this.canQuote(current, chainJob.expiresAt, spec.priceMicros) &&
+          (!quoteBaseSearchOnly || chainJob.expiresAt * 1000 - this.now() >= baseQuoteMinRemainingMs);
         if (intent.state !== "prepared" || chainJob.amountMicros !== 0n ||
-          !this.canQuote(intent, chainJob.expiresAt, spec.priceMicros) || !await this.permitted(intent)) return { status: "waiting" };
+          !timingIsValid(intent) || !await this.permitted(intent)) return { status: "waiting" };
         await this.opts.preflight(intent);
         return lock(async (store, current) => {
-          if (current.ref || current.state !== "prepared" || !this.canQuote(current, chainJob.expiresAt, spec.priceMicros) ||
+          if (current.ref || current.state !== "prepared" || !timingIsValid(current) ||
             await store.get(jobKey(ref))) {
             return { status: "waiting" };
           }

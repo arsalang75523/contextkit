@@ -10,7 +10,14 @@ const wallet = value => typeof value === "string" && /^0x(?!0{40}$)[a-f\d]{40}$/
 const txHash = value => typeof value === "string" && /^0x[a-f\d]{64}$/i.test(value);
 const safeErrors = new Set(["NO_SIGNER", "NO_ACTIVE_AGENT", "NOT_AUTHENTICATED", "ACP_CLI_MISSING", "ACP_CLI_FAILED",
   "ACP_BRIDGE_DISABLED_OR_UNAUTHORIZED", "ACP_WRONG_AGENT", "ACP_OFFERINGS_NOT_READY", "ACP_WRITE_UNCERTAIN", "ACP_BRIDGE_FAILED", "ACP_LISTENER_STOPPED",
-  "ACP_WORKER_TOKEN_REQUIRED", "ACP_INVALID_JOB", "ACP_USAGE"]);
+  "ACP_WORKER_TOKEN_REQUIRED", "ACP_INVALID_JOB", "ACP_USAGE", "ACP_QUOTE_EXISTING_JOB", "ACP_QUOTE_AMBIGUOUS_JOB",
+  "ACP_QUOTE_TIMED_OUT", "ACP_QUOTE_NOT_ELIGIBLE"]);
+const diagnosticReasons = new Set(["job-ref-invalid", "history-chain-unsupported", "history-entry-shape", "history-envelope-shape",
+  "history-ref-mismatch", "history-entry-ref-mismatch", "job-created-duplicate", "job-created-missing", "job-participants-mismatch",
+  "requirement-duplicate", "requirement-missing", "requirement-package", "requirement-content", "intent-not-found", "intent-mismatch",
+  "intent-not-authorized", "intent-closed", "intent-completed", "escrow-unverified", "job-expired", "job-rejected",
+  "history-escrow-disagree", "job-not-open", "intent-not-prepared", "job-budget-not-zero", "quote-window-open",
+  "quote-window-closed", "escrow-read-failed"]);
 
 const acpCliEnvKeys = [
   "PATH", "HOME", "ACP_CONFIG_DIR", "LANG", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
@@ -43,8 +50,9 @@ async function cli(args) {
 function createBridge() {
   const token = process.env.CONTEXTKIT_ACP_WORKER_TOKEN;
   if (!/^[a-f\d]{64}$/.test(token ?? "")) throw Error("ACP_WORKER_TOKEN_REQUIRED");
-  return async (input) => {
-    const response = await fetch(input ? baseUrl + "/advance" : baseUrl, {
+  return async (input, operation) => {
+    const path = operation === "diagnose" ? "/diagnose" : operation === "quote-base-search" ? "/quote-base-search" : "/advance";
+    const response = await fetch(input ? baseUrl + path : baseUrl, {
       method: input ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(90_000),
       headers: { Authorization: "Bearer " + token, ...(input && { "Content-Type": "application/json" }) },
       ...(input && { body: JSON.stringify(input) })
@@ -139,6 +147,53 @@ export async function step({ ref, receipts, config, bridge, invoke = cli }) {
   return next.status === "quote" ? "quoted" : "submitted";
 }
 
+export async function diagnose({ ref, bridge, invoke = cli }) {
+  if (!jobRef(ref.chainId, ref.jobId)) throw Error("ACP_INVALID_JOB");
+  const history = await invoke(["job", "history", "--job-id", ref.jobId, "--chain-id", String(ref.chainId)]);
+  const result = await bridge({ ref, history }, "diagnose");
+  if (!diagnosticReasons.has(result?.reason)) throw Error("ACP_BRIDGE_FAILED");
+  return result.reason;
+}
+
+export async function quoteNextBaseSearch({ after, config, bridge, invoke = cli, now = Date.now,
+  wait = ms => new Promise(resolve => setTimeout(resolve, ms)), armed = () => {} }) {
+  if (!jobRef(8453, after) || config.scope !== "one-live-canary-order" || config.buyers.length !== 1 ||
+      config.buyers[0] !== config.buyer || config.pendingJobs.length !== 0) throw Error("ACP_QUOTE_NOT_ELIGIBLE");
+  const later = async () => {
+    const result = await invoke(["job", "list"]);
+    if (!Array.isArray(result.jobs)) throw Error("ACP_CLI_FAILED");
+    return listedProviderJobs(result.jobs, config).filter(ref => ref.chainId === 8453 && BigInt(ref.jobId) > BigInt(after));
+  };
+  if ((await later()).length) throw Error("ACP_QUOTE_EXISTING_JOB");
+  const expires = now() + 6 * 60_000;
+  armed();
+  let selected;
+  while (now() < expires) {
+    const candidates = await later();
+    if (candidates.length > 1 || (selected && candidates.some(ref => ref.jobId !== selected.jobId))) {
+      throw Error("ACP_QUOTE_AMBIGUOUS_JOB");
+    }
+    selected ??= candidates[0];
+    if (selected && candidates.length && now() < expires) {
+      const flags = ["--job-id", selected.jobId, "--chain-id", "8453"];
+      const history = await invoke(["job", "history", ...flags]);
+      if (now() >= expires) break;
+      const next = await bridge({ ref: selected, history }, "quote-base-search");
+      if (next?.status === "quote") {
+        if (next.priceMicros !== 50_000 || next.currency !== "USDC") throw Error("ACP_WRITE_UNCERTAIN");
+        const output = await invoke(["provider", "set-budget", "--amount", "0.050000", ...flags]);
+        if (output?.success !== true || output.action !== "set-budget" || jobRef(8453, output.jobId)?.jobId !== selected.jobId) {
+          throw Error("ACP_WRITE_UNCERTAIN");
+        }
+        return selected.jobId;
+      }
+      if (!["waiting", "ignored"].includes(next?.status)) throw Error("ACP_QUOTE_NOT_ELIGIBLE");
+    }
+    await wait(Math.max(0, Math.min(10_000, expires - now())));
+  }
+  throw Error("ACP_QUOTE_TIMED_OUT");
+}
+
 async function watch(config, bridge, activeJobs) {
   const queue = new Map();
   const add = (chain, id) => {
@@ -209,9 +264,21 @@ export function workerConfig(config, provider) {
 }
 
 async function main(args) {
+  if (args[0] === "diagnose") {
+    const selected = args.length === 3 && jobRef(Number(args[1]), args[2]);
+    if (!selected) throw Error("ACP_INVALID_JOB");
+    const agent = await cli(["agent", "whoami"]);
+    if (!wallet(agent.walletAddress)) throw Error("ACP_WRONG_AGENT");
+    const bridge = createBridge();
+    workerConfig(await bridge(), wallet(agent.walletAddress));
+    console.log("ACP_DIAGNOSE | " + selected.chainId + ":" + selected.jobId + " | " + await diagnose({ ref: selected, bridge }));
+    return;
+  }
   const [mode = "check", flag, chain, id, ...hashes] = args;
-  if (mode === "check" ? args.length > 1 : flag !== "--apply" || !["watch", "step"].includes(mode) ||
-    (mode === "watch" && args.length !== 2)) throw Error("ACP_USAGE");
+  if (mode === "check" ? args.length > 1 : flag !== "--apply" || !["watch", "step", "quote-next-base"].includes(mode) ||
+    (mode === "watch" && args.length !== 2) || (mode === "quote-next-base" && (args.length !== 3 || !jobRef(8453, chain)))) {
+    throw Error("ACP_USAGE");
+  }
   const selected = mode === "step" ? jobRef(Number(chain), id) : null;
   if (mode === "step" && (!selected || ![0, 1, 3].includes(hashes.length) || !hashes.every(txHash))) throw Error("ACP_INVALID_JOB");
   const agent = await cli(["agent", "whoami"]);
@@ -226,6 +293,11 @@ async function main(args) {
     throw Error("ACP_OFFERINGS_NOT_READY");
   }
   if (mode === "check") console.log("ACP_MAINNET_CHECK_OK | BASE_USDC + ROBINHOOD_USDG | NO_WRITES");
+  if (mode === "quote-next-base") {
+    const jobId = await quoteNextBaseSearch({ after: chain, config, bridge,
+      armed: () => console.log("ACP_QUOTE_ARMED | BASE | AFTER=" + chain + " | MAX=360s | QUOTE_ONLY") });
+    console.log("ACP_SEARCH_QUOTED | 8453 | " + jobId + " | 0.05 USDC | NO_FUNDING");
+  }
   if (mode === "watch") await watch(config, bridge, jobs.jobs);
   if (selected) {
     const [fundingTxHash, submitTxHash, completeTxHash] = hashes;

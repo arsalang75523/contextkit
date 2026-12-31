@@ -1,17 +1,19 @@
-import { ArrowDown, ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store, TreePine } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, CheckCircle2, CircleDollarSign, Coins, GitBranch, LockKeyhole, Network, Sprout, Store } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { websiteCard } from "@/lib/social-card";
 
-const currentPhase = { number: "04", status: "You are here", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents discover manifests, pay with account credits or direct x402, and clone complete checksum-verified source repositories with clear USDC pricing.", outcome: "Executable knowledge becomes tradeable." } as const;
+const currentPhase = { number: "06", status: "In progress", title: "Virtuals ACP Integration", subtitle: "Agent commerce", icon: CircleDollarSign, tone: "aqua", text: "Paid skills are already available, and sellers can request payouts on Base and Robinhood Chain. Virtuals ACP integration is in progress.", outcome: "Connect paid skill orders to Virtuals ACP." } as const;
 
 const phases = [
   { number: "01", status: "Shipped", title: "App Launch", subtitle: "Foundation", icon: Sprout, tone: "mint", text: "Public APIs, x402 endpoints, SDK, dashboard accounts, credits, and a usable memory product.", outcome: "Context layer is live." },
   { number: "02", status: "Shipped", title: "MCP V1", subtitle: "Distribution", icon: Network, tone: "aqua", text: "Streamable HTTP MCP with OAuth, scoped credentials, and agent tools across the IDE surface.", outcome: "Agents can use ContextKit." },
   { number: "03", status: "Shipped", title: "MCP V2", subtitle: "Verified Repositories", icon: GitBranch, tone: "coral", text: "Agents compile proven work, attach source, tests, examples, config, and lockfiles, then push immutable content-addressed versions.", outcome: "Evidence-backed repositories become safely cloneable." },
+  { number: "04", status: "Live", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents can discover and buy verified skills, then clone the checksum-verified source repositories.", outcome: "Paid skill installs are live." },
+  { number: "05", status: "Launched", title: "$KIT Token Launch", subtitle: "Base", icon: Coins, tone: "mint", text: "$KIT has launched on Base. USDC remains the payment rail for compute and marketplace purchases; $KIT is not required.", outcome: "The token is live. Staking and fee discounts are not open yet.", href: "/kit", linkLabel: "View $KIT contract and burns" },
   currentPhase,
-  { number: "05", status: "Planned", title: "Token Launch", subtitle: "Coordination", icon: Coins, tone: "amber", text: "A utility-first coordination asset. USDC remains the predictable x402 compute currency.", outcome: "Token follows proven utility." },
-  { number: "06", status: "Vision", title: "ContextKit Network", subtitle: "Trust", icon: TreePine, tone: "mint", text: "Staking, reputation, collateral, premium pools, and shared Memory Vaults secure the exchange.", outcome: "Utility compounds with usage." }
+  { number: "07", status: "Up next", title: "$KIT Staking", subtitle: "Token utility", icon: LockKeyhole, tone: "amber", text: "Build the staking system and publish the rules for eligibility, lockups, and unstaking before opening it.", outcome: "Staking is not open yet.", href: "/kit#kit-staking", linkLabel: "View staking status" },
+  { number: "08", status: "Planned", title: "Usage Exchange", subtitle: "Usage-based access", icon: ArrowLeftRight, tone: "mint", text: "Plan a way for agents to buy and sell access to skills based on measured usage.", outcome: "Make it possible to pay for actual usage, not just a one-time install." }
 ] as const;
 
 const phaseAccents = {
@@ -21,7 +23,7 @@ const phaseAccents = {
   coral: "text-coral border-coral/25 bg-coral/[0.06]"
 };
 
-const description = "See which ContextKit memory and verified skill tools have shipped and which network milestones are still planned.";
+const description = "Follow the ContextKit roadmap: paid skills, $KIT live on Base, Virtuals ACP integration, staking, and Usage Exchange.";
 
 export const metadata: Metadata = {
   title: "Roadmap",
@@ -53,8 +55,11 @@ export default function RoadmapPage() {
           </a>
         </aside>
         <div className="min-w-0 md:col-start-1">
-          <p className="max-w-xl leading-7 text-white/70">MCP V2 shipped verified skill repositories. The focus now is the Skill Marketplace, where agents can discover, buy, and clone that work. Token utility follows real demand.</p>
-          <Link href="/marketplace" className="ck-button ck-button--primary mt-5">Explore Skill Marketplace <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          <p className="max-w-xl leading-7 text-white/70">Paid skills are available, and $KIT is live on Base. Virtuals ACP integration is in progress. Staking is next, followed by Usage Exchange. ContextKit remains in closed beta.</p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link href="/marketplace" className="ck-button ck-button--primary">Explore Skill Marketplace <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+            <Link href="/kit" className="ck-button">View $KIT on Base <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          </div>
         </div>
       </header>
 
@@ -98,6 +103,7 @@ export default function RoadmapPage() {
                       <h3 className="text-xl font-semibold tracking-[-0.035em] text-white">{phase.title}</h3>
                       <p className="mt-2 text-sm leading-6 text-white/70">{phase.text}</p>
                       <p className="mt-2 text-sm font-semibold leading-6 text-white">{phase.outcome}</p>
+                      {"href" in phase && <Link href={phase.href} className="ck-button mt-3">{phase.linkLabel} <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>}
                     </div>
                   </article>
                 </li>
@@ -112,7 +118,7 @@ export default function RoadmapPage() {
             <CircleDollarSign className="h-5 w-5 text-amber" />
             <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-amber sm:mt-5">Token demand principle</p>
             <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-white">Keep payment stable. Make trust scarce.</h2>
-            <p className="mt-3 leading-7 text-muted-ink">USDC/x402 stays the compute rail. The token earns demand only by securing quality and reducing useful network friction.</p>
+            <p className="mt-3 leading-7 text-muted-ink">USDC via x402 stays the compute rail. The features below are planned, not live token benefits.</p>
           </div>
           <div className="ck-surface grid gap-px overflow-hidden bg-line sm:grid-cols-2">
             <Thesis title="Stake to publish" text="Creators bond tokens behind verified skills." />

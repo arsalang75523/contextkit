@@ -7,7 +7,7 @@ export const endpoints = [
     path: "/api/summarize",
     price: formatPrice(corePriceUsd),
     event: "summarization.completed",
-    description: "Summarize long conversations into concise optimized context with micro, compact, extended, or debug modes.",
+    description: "Summarize conversations with micro, compact, extended, or debug modes. No minimum token count for compact mode. Very short inputs may not shrink when the structured state is included.",
     response: {
       mode: "compact",
       compact: "Night-bus pilot is preparing for launch. Route planning and staffing work are mostly complete, but charging limits and weekend coverage remain unresolved. Current focus is finalizing operations and airport access terms.",

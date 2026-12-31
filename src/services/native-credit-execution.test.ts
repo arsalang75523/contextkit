@@ -14,6 +14,8 @@ import { renderSkillMarkdown, validateSkill, type VerifiedSkillDraft } from "@/s
 import { createId } from "@/utils/id";
 import type { SkillSaleRecord } from "@/services/skill-sale-settlement";
 import { nativeX402Chains } from "@/lib/native-x402";
+import { endpointPricing } from "@/lib/pricing";
+import type { SummarizeResponse } from "@/types/api";
 import { acpMainnetContract } from "@/lib/virtuals-acp-escrow";
 import { acpMainnetExecutor } from "@/services/virtuals-acp-executor";
 
@@ -46,6 +48,55 @@ function skillFixture(name: string): VerifiedSkillDraft {
   };
   return { ...draft, skillMarkdown: renderSkillMarkdown(draft) };
 }
+
+test("paid compact regenerates a blank uploaded result and does not charge for an unusable model response", { skip: !dbUrl }, async t => {
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));
+  const original = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = dbUrl;
+  t.after(() => { if (original === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = original; });
+  const env = { ...config, CONTEXTKIT_ACP_REQUIRED: "false", CONTEXTKIT_ACP_MAINNET_ENABLED: "false" };
+  const owner = `acct_${randomUUID()}`;
+  const contextId = `ctx_${randomUUID().replaceAll("-", "").slice(0, 24)}`;
+  const kv = new AppKV();
+  await kv.set(`account:${owner}`, { id: owner, name: "Summary fixture" });
+  const messages = [{ role: "user", content: "Launch the shuttle on Monday. Confirm the vendor certificate before opening the south depot." }];
+  await kv.set(`context:${contextId}`, {
+    messages, results: { "summarize:compact": { mode: "compact", compact: "  " } }
+  }, 600);
+  const credits = new CreditService();
+  await credits.grant({ ownerId: owner, amountUsd: 1 });
+  const key = await new ApiKeyService().create({ environment: "live", scopes: ["context:write"], name: "Summary fixture" }, owner);
+  const post = (body: unknown, idempotencyKey: string = randomUUID()) => app.request("/api/summarize", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.key}`,
+      "X-ContextKit-Payment-Mode": "credit", "Idempotency-Key": idempotencyKey }, body: JSON.stringify(body)
+  }, env);
+  let usable = true;
+  const model = t.mock.method(globalThis, "fetch", async (url: unknown) => {
+    assert.equal(String(url), "https://compute.virtuals.io/v1/chat/completions");
+    const state = usable
+      ? { goal: "Launch the shuttle on Monday", nextSteps: ["Confirm the vendor certificate before opening the south depot"] }
+      : { goal: "[]" };
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ compact: "", state }) } }] });
+  });
+  const body = { mode: "compact", contextId };
+  const idempotencyKey = randomUUID();
+  const paid = await post(body, idempotencyKey);
+  assert.equal(paid.status, 200, await paid.clone().text());
+  const result = await paid.json() as SummarizeResponse;
+  assert.equal(result.mode, "compact");
+  assert.match(result.compact ?? "", /confirm the vendor certificate|launch the shuttle on monday/i);
+  assert.equal(paid.headers.get("X-ContextKit-Credit-Charged"), endpointPricing.summarize.toFixed(6));
+  const balance = Number((1 - endpointPricing.summarize).toFixed(6));
+  assert.equal(await credits.balance(owner), balance);
+  assert.deepEqual(await (await post(body, idempotencyKey)).json(), result);
+  assert.equal(model.mock.callCount(), 1);
+
+  usable = false;
+  const invalid = await post({ mode: "compact", messages });
+  assert.equal(invalid.status, 502, await invalid.clone().text());
+  assert.equal(invalid.headers.get("X-ContextKit-Credit-Charged"), "0.000000");
+  assert.equal(await credits.balance(owner), balance);
+});
 
 test("ACP API cutover only creates new ACP intents, replays old orders, and commits seller earnings without credit debits", { skip: !dbUrl }, async t => {
   assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(new URL(dbUrl!).hostname));
@@ -98,6 +149,12 @@ test("ACP API cutover only creates new ACP intents, replays old orders, and comm
   assert.equal((await post("/api/skills/search", { query: "fixture" }, { ...env, CONTEXTKIT_ACP_MAINNET_ENABLED: "false" })).status, 503);
   assert.equal(await credits.balance(owner), balance);
   assert.equal((await app.request("/api/virtuals-acp/worker", {}, env)).status, 404);
+  const diagnosticPath = "/api/virtuals-acp/worker/diagnose";
+  const diagnostic = { ref: { chainId: 8453, jobId: "83492" }, history: { entries: [] } };
+  assert.equal((await post(diagnosticPath, diagnostic, env)).status, 404);
+  const inspected = await post(diagnosticPath, diagnostic, env, { Authorization: `Bearer ${env.CONTEXTKIT_ACP_WORKER_TOKEN}` });
+  assert.equal(inspected.status, 200);
+  assert.deepEqual(await inspected.json(), { reason: "history-envelope-shape" });
 
   const id = createId("exp"), skill = skillFixture(`acp-fixture-${id.slice(4)}`), validation = validateSkill(skill);
   assert.equal(validation.eligible, true);
@@ -107,6 +164,21 @@ test("ACP API cutover only creates new ACP intents, replays old orders, and comm
     sales: 0, earnedUsd: 0, createdAt: time, updatedAt: time, publishedAt: time, kind: "verified-skill", skill, validation };
   await kv.set(`experience:${id}`, listing);
   await kv.set(`experience-owner:${seller}:${id}`, { id });
+  const interim = { ...env, CONTEXTKIT_NATIVE_ROBINHOOD_PAYOUT_FROM: "0x" + "d7".repeat(20) };
+  for (const operation of ["skill-buy", "skill-clone"]) {
+    const direct = await post("/api/virtuals-acp/intents", {
+      operation, chainId: 4663, clientWallet: buyer, body: { skillId: id }
+    }, interim);
+    const api = await post(`/api/skills/${operation.slice(6)}`, { skillId: id }, interim, headers);
+    for (const denied of [direct, api]) {
+      assert.equal(denied.status, 503, await denied.clone().text());
+      assert.equal(denied.headers.get("X-ContextKit-Credit-Charged"), "0");
+      const body = await denied.json() as { error: { code: string }; acp?: unknown };
+      assert.equal(body.error.code, "acp_payout_treasury_unavailable");
+      assert.equal(body.acp, undefined);
+    }
+  }
+  assert.equal(await credits.balance(owner), balance);
   const prepared = await post("/api/skills/buy", { skillId: id }, env, headers);
   assert.equal(prepared.status, 402, await prepared.clone().text());
   const executor = acpMainnetExecutor(env), service = new ExperienceService(env);
