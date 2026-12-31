@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { acpExpectedOfferings } from "../src/lib/virtuals-acp-catalog.ts";
-import { checkOfferings, cliEnv, jobRef, listedProviderJobs, offeringIssues, selectNextJob, step, workerConfig } from "./virtuals-acp-worker.mjs";
+import { checkOfferings, cliEnv, diagnose, jobRef, listedProviderJobs, offeringIssues, selectNextJob, step, workerConfig } from "./virtuals-acp-worker.mjs";
 
 test("managed ACP keyring settings reach the CLI without bridge secrets or network overrides", () => {
   const keyring = {
@@ -53,6 +53,21 @@ test("registry preflight requires all five exact names, prices, and schemas with
   assert.equal(checkOfferings(expected, actual), false);
   assert.deepEqual(offeringIssues(expected, actual), ["contextkit_core: name", "contextkit_search: description",
     "contextkit_compile: requirements", "contextkit_write: requiredFunds", "contextkit_buy: deliverable"]);
+});
+
+test("diagnosis only reads one history and returns a fixed safe reason from the private bridge", async () => {
+  const ref = jobRef(8453, "83492"), history = { fixture: "not printed" };
+  const invoke = async args => {
+    assert.deepEqual(args, ["job", "history", "--job-id", "83492", "--chain-id", "8453"]);
+    return history;
+  };
+  const bridge = async (payload, readOnly) => {
+    assert.deepEqual(payload, { ref, history });
+    assert.equal(readOnly, true);
+    return { reason: "job-expired", token: "not printed" };
+  };
+  assert.equal(await diagnose({ ref, bridge, invoke }), "job-expired");
+  await assert.rejects(diagnose({ ref, invoke, bridge: async () => ({ reason: "potentially private content" }) }), /ACP_BRIDGE_FAILED/);
 });
 
 test("worker validates its cohort and rotates past waiting jobs without starving intake", () => {

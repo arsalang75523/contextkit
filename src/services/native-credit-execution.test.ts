@@ -149,6 +149,12 @@ test("ACP API cutover only creates new ACP intents, replays old orders, and comm
   assert.equal((await post("/api/skills/search", { query: "fixture" }, { ...env, CONTEXTKIT_ACP_MAINNET_ENABLED: "false" })).status, 503);
   assert.equal(await credits.balance(owner), balance);
   assert.equal((await app.request("/api/virtuals-acp/worker", {}, env)).status, 404);
+  const diagnosticPath = "/api/virtuals-acp/worker/diagnose";
+  const diagnostic = { ref: { chainId: 8453, jobId: "83492" }, history: { entries: [] } };
+  assert.equal((await post(diagnosticPath, diagnostic, env)).status, 404);
+  const inspected = await post(diagnosticPath, diagnostic, env, { Authorization: `Bearer ${env.CONTEXTKIT_ACP_WORKER_TOKEN}` });
+  assert.equal(inspected.status, 200);
+  assert.deepEqual(await inspected.json(), { reason: "history-envelope-shape" });
 
   const id = createId("exp"), skill = skillFixture(`acp-fixture-${id.slice(4)}`), validation = validateSkill(skill);
   assert.equal(validation.eligible, true);
@@ -158,6 +164,21 @@ test("ACP API cutover only creates new ACP intents, replays old orders, and comm
     sales: 0, earnedUsd: 0, createdAt: time, updatedAt: time, publishedAt: time, kind: "verified-skill", skill, validation };
   await kv.set(`experience:${id}`, listing);
   await kv.set(`experience-owner:${seller}:${id}`, { id });
+  const interim = { ...env, CONTEXTKIT_NATIVE_ROBINHOOD_PAYOUT_FROM: "0x" + "d7".repeat(20) };
+  for (const operation of ["skill-buy", "skill-clone"]) {
+    const direct = await post("/api/virtuals-acp/intents", {
+      operation, chainId: 4663, clientWallet: buyer, body: { skillId: id }
+    }, interim);
+    const api = await post(`/api/skills/${operation.slice(6)}`, { skillId: id }, interim, headers);
+    for (const denied of [direct, api]) {
+      assert.equal(denied.status, 503, await denied.clone().text());
+      assert.equal(denied.headers.get("X-ContextKit-Credit-Charged"), "0");
+      const body = await denied.json() as { error: { code: string }; acp?: unknown };
+      assert.equal(body.error.code, "acp_payout_treasury_unavailable");
+      assert.equal(body.acp, undefined);
+    }
+  }
+  assert.equal(await credits.balance(owner), balance);
   const prepared = await post("/api/skills/buy", { skillId: id }, env, headers);
   assert.equal(prepared.status, 402, await prepared.clone().text());
   const executor = acpMainnetExecutor(env), service = new ExperienceService(env);

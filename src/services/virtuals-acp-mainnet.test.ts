@@ -89,6 +89,31 @@ for (const network of ["base", "robinhood"] as const) test(`new orders bind once
   }
 });
 
+test("read-only diagnosis separates bad history, unavailable intent, expiry, and a quote window without binding the order", async () => {
+  const { orders, ref, history, phase, data } = await fixture("base");
+  const order = await orders.prepare({ operation: "skill-search", chainId: ref.chainId, clientWallet: buyer, body: { query: "private fixture" } });
+  const id = order.requirement.intentId, h = history(id);
+  const before = [...data];
+  const diagnose = (input: unknown) => orders.diagnose(ref, input);
+  assert.deepEqual(await diagnose({ ...h, protocol: "legacy" }), { reason: "history-envelope-shape" });
+  assert.deepEqual(await diagnose({ ...h, entries: [h.entries[1]] }), { reason: "job-created-missing" });
+  assert.deepEqual(await diagnose({ ...h, entries: [h.entries[0]] }), { reason: "requirement-missing" });
+  assert.deepEqual(await diagnose({ ...h, entries: [h.entries[0], { ...h.entries[1], packageId: 3 }] }), { reason: "requirement-package" });
+  assert.deepEqual(await diagnose({ ...h, entries: [h.entries[0], { ...h.entries[1], packageId: null }] }), { reason: "history-entry-shape" });
+  assert.deepEqual(await diagnose(history("aci_" + "a".repeat(48))), { reason: "intent-not-found" });
+  assert.deepEqual(await diagnose(history(id, outsider)), { reason: "intent-mismatch" });
+  assert.deepEqual(await diagnose(h), { reason: "quote-window-open" });
+  phase.now += 16 * 60_000;
+  phase.jobExpiry = phase.now / 1000 + 600;
+  assert.deepEqual(await diagnose(h), { reason: "quote-window-closed" });
+  phase.status = "expired";
+  assert.deepEqual(await diagnose(h), { reason: "job-expired" });
+  assert.deepEqual([...data], before);
+  assert.equal(await orders.pending(), null);
+  assert.equal(phase.staged, 0);
+  assert.equal(phase.fulfilled, 0);
+});
+
 test("an authorized cohort can settle concurrently on Base and Robinhood, but cannot quote two jobs for one wallet", async () => {
   const base = await fixture("base", undefined, [secondBuyer]);
   const robinhood = await fixture("robinhood", base.data, [secondBuyer]);

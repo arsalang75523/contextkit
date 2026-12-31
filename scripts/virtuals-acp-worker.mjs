@@ -11,6 +11,12 @@ const txHash = value => typeof value === "string" && /^0x[a-f\d]{64}$/i.test(val
 const safeErrors = new Set(["NO_SIGNER", "NO_ACTIVE_AGENT", "NOT_AUTHENTICATED", "ACP_CLI_MISSING", "ACP_CLI_FAILED",
   "ACP_BRIDGE_DISABLED_OR_UNAUTHORIZED", "ACP_WRONG_AGENT", "ACP_OFFERINGS_NOT_READY", "ACP_WRITE_UNCERTAIN", "ACP_BRIDGE_FAILED", "ACP_LISTENER_STOPPED",
   "ACP_WORKER_TOKEN_REQUIRED", "ACP_INVALID_JOB", "ACP_USAGE"]);
+const diagnosticReasons = new Set(["job-ref-invalid", "history-chain-unsupported", "history-entry-shape", "history-envelope-shape",
+  "history-ref-mismatch", "history-entry-ref-mismatch", "job-created-duplicate", "job-created-missing", "job-participants-mismatch",
+  "requirement-duplicate", "requirement-missing", "requirement-package", "requirement-content", "intent-not-found", "intent-mismatch",
+  "intent-not-authorized", "intent-closed", "intent-completed", "escrow-unverified", "job-expired", "job-rejected",
+  "history-escrow-disagree", "job-not-open", "intent-not-prepared", "job-budget-not-zero", "quote-window-open",
+  "quote-window-closed", "escrow-read-failed"]);
 
 const acpCliEnvKeys = [
   "PATH", "HOME", "ACP_CONFIG_DIR", "LANG", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
@@ -43,8 +49,8 @@ async function cli(args) {
 function createBridge() {
   const token = process.env.CONTEXTKIT_ACP_WORKER_TOKEN;
   if (!/^[a-f\d]{64}$/.test(token ?? "")) throw Error("ACP_WORKER_TOKEN_REQUIRED");
-  return async (input) => {
-    const response = await fetch(input ? baseUrl + "/advance" : baseUrl, {
+  return async (input, diagnose = false) => {
+    const response = await fetch(input ? baseUrl + (diagnose ? "/diagnose" : "/advance") : baseUrl, {
       method: input ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(90_000),
       headers: { Authorization: "Bearer " + token, ...(input && { "Content-Type": "application/json" }) },
       ...(input && { body: JSON.stringify(input) })
@@ -139,6 +145,14 @@ export async function step({ ref, receipts, config, bridge, invoke = cli }) {
   return next.status === "quote" ? "quoted" : "submitted";
 }
 
+export async function diagnose({ ref, bridge, invoke = cli }) {
+  if (!jobRef(ref.chainId, ref.jobId)) throw Error("ACP_INVALID_JOB");
+  const history = await invoke(["job", "history", "--job-id", ref.jobId, "--chain-id", String(ref.chainId)]);
+  const result = await bridge({ ref, history }, true);
+  if (!diagnosticReasons.has(result?.reason)) throw Error("ACP_BRIDGE_FAILED");
+  return result.reason;
+}
+
 async function watch(config, bridge, activeJobs) {
   const queue = new Map();
   const add = (chain, id) => {
@@ -209,6 +223,16 @@ export function workerConfig(config, provider) {
 }
 
 async function main(args) {
+  if (args[0] === "diagnose") {
+    const selected = args.length === 3 && jobRef(Number(args[1]), args[2]);
+    if (!selected) throw Error("ACP_INVALID_JOB");
+    const agent = await cli(["agent", "whoami"]);
+    if (!wallet(agent.walletAddress)) throw Error("ACP_WRONG_AGENT");
+    const bridge = createBridge();
+    workerConfig(await bridge(), wallet(agent.walletAddress));
+    console.log("ACP_DIAGNOSE | " + selected.chainId + ":" + selected.jobId + " | " + await diagnose({ ref: selected, bridge }));
+    return;
+  }
   const [mode = "check", flag, chain, id, ...hashes] = args;
   if (mode === "check" ? args.length > 1 : flag !== "--apply" || !["watch", "step"].includes(mode) ||
     (mode === "watch" && args.length !== 2)) throw Error("ACP_USAGE");

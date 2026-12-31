@@ -39,30 +39,38 @@ export function observeAcpTestnetHistory(input: unknown, expected: { jobId: stri
 }
 
 export function observeAcpMainnetHistory(input: unknown, expected: { chainId: number; jobId: string; provider: string }) {
-  if (!acpMainnetNetwork(expected.chainId)) return { status: "history-unverified" } as const;
+  if (!acpMainnetNetwork(expected.chainId)) return { status: "history-unverified", reason: "history-chain-unsupported" } as const;
   return observeHistory(input, expected);
 }
 
 function observeHistory(input: unknown, expected: { chainId: number; jobId: string; provider: string }) {
   const parsed = history.safeParse(input);
-  if (!parsed.success || parsed.data.chainId !== expected.chainId || acpJobId(parsed.data.jobId) !== expected.jobId) {
-    return { status: "history-unverified" } as const;
+  if (!parsed.success) return { status: "history-unverified",
+    reason: parsed.error.issues.some(issue => issue.path[0] === "entries") ? "history-entry-shape" : "history-envelope-shape" } as const;
+  if (parsed.data.chainId !== expected.chainId || acpJobId(parsed.data.jobId) !== expected.jobId) {
+    return { status: "history-unverified", reason: "history-ref-mismatch" } as const;
   }
   const { entries, status: jobStatus } = parsed.data;
   if (entries.some(item => (item.chainId !== undefined && item.chainId !== expected.chainId)
     || (item.onChainJobId !== undefined && acpJobId(item.onChainJobId) !== expected.jobId))) {
-    return { status: "history-unverified" } as const;
+    return { status: "history-unverified", reason: "history-entry-ref-mismatch" } as const;
   }
   const created = entries.filter(item => item.kind === "system" && item.event?.type === "job.created");
+  if (created.length !== 1) return { status: "participants-unverified",
+    reason: created.length ? "job-created-duplicate" : "job-created-missing" } as const;
   const event = created.length === 1 ? created[0].event : undefined;
   const provider = acpWallet(expected.provider);
   const client = acpWallet(event?.client);
   if (!event || acpJobId(event.jobId) !== expected.jobId || !client || !provider ||
-    acpWallet(event.provider) !== provider || client === provider) return { status: "participants-unverified" } as const;
+    acpWallet(event.provider) !== provider || client === provider) {
+    return { status: "participants-unverified", reason: "job-participants-mismatch" } as const;
+  }
   const requirements = entries.filter(item => item.kind === "message" && item.contentType === "requirement" && acpWallet(item.from) === client);
-  if (requirements.length !== 1 || requirements[0].packageId !== undefined) return { status: "requirement-unverified" } as const;
+  if (requirements.length !== 1) return { status: "requirement-unverified",
+    reason: requirements.length ? "requirement-duplicate" : "requirement-missing" } as const;
+  if (requirements[0].packageId !== undefined) return { status: "requirement-unverified", reason: "requirement-package" } as const;
   const { content } = requirements[0];
-  if (typeof content !== "string" || content.length > 160) return { status: "requirement-unverified" } as const;
+  if (typeof content !== "string" || content.length > 160) return { status: "requirement-unverified", reason: "requirement-content" } as const;
   try {
     const parsedRequirement = acpRequirementSchema.safeParse(JSON.parse(content));
     if (parsedRequirement.success) {
@@ -70,7 +78,7 @@ function observeHistory(input: unknown, expected: { chainId: number; jobId: stri
         intentId: parsedRequirement.data.intentId } as const;
     }
   } catch {
-    return { status: "requirement-unverified" } as const;
+    return { status: "requirement-unverified", reason: "requirement-content" } as const;
   }
-  return { status: "requirement-unverified" } as const;
+  return { status: "requirement-unverified", reason: "requirement-content" } as const;
 }
