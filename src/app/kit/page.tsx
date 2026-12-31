@@ -9,7 +9,7 @@ import { KitTrace } from "./kit-trace";
 import styles from "./kit.module.css";
 
 const title = "$KIT Token Policy";
-const description = "The planned $KIT buyback and burn policy allocates 50% of trading fees received by ContextKit and 50% of platform revenue.";
+const description = "$KIT has launched on Base. See the token contract, on-chain burns, and ContextKit's planned buyback and burn policy.";
 
 export const metadata: Metadata = {
   title,
@@ -50,7 +50,7 @@ export default async function KitPage() {
           <h1>$KIT</h1>
           <p className={styles.lead}>Buyback and burn.</p>
           <p className={styles.intro}>
-            ContextKit plans to fund $KIT buybacks and burns with half of each source below.
+            $KIT is live on Base. ContextKit plans to fund buybacks and burns with half of each source below.
           </p>
           <KitContract address={kitAddress} explorerUrl={kitExplorerUrl} />
         </div>
