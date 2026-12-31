@@ -161,6 +161,14 @@ virtualsAcpRoutes.post("/virtuals-acp/worker/diagnose", async c => {
   return c.json(await config.orders.diagnose(input.data.ref, input.data.history));
 });
 
+virtualsAcpRoutes.post("/virtuals-acp/worker/quote-base-search", async c => {
+  const config = service(c.env ?? {});
+  if (!config || acpRequired(c.env) || !authenticWorker(bearer(c.req.header("authorization")), config.token)) return c.notFound();
+  const input = observation.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json({ error: "invalid_acp_observation" }, 422);
+  return c.json(await config.orders.advance(input.data.ref, input.data.history, {}, true));
+});
+
 virtualsAcpRoutes.post("/virtuals-acp/worker/advance", async c => {
   const config = service(c.env ?? {});
   if (!config || !authenticWorker(bearer(c.req.header("authorization")), config.token)) return c.notFound();

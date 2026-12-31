@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { acpExpectedOfferings } from "../src/lib/virtuals-acp-catalog.ts";
-import { checkOfferings, cliEnv, diagnose, jobRef, listedProviderJobs, offeringIssues, selectNextJob, step, workerConfig } from "./virtuals-acp-worker.mjs";
+import { checkOfferings, cliEnv, diagnose, jobRef, listedProviderJobs, offeringIssues, quoteNextBaseSearch, selectNextJob, step, workerConfig } from "./virtuals-acp-worker.mjs";
 
 test("managed ACP keyring settings reach the CLI without bridge secrets or network overrides", () => {
   const keyring = {
@@ -61,13 +61,46 @@ test("diagnosis only reads one history and returns a fixed safe reason from the 
     assert.deepEqual(args, ["job", "history", "--job-id", "83492", "--chain-id", "8453"]);
     return history;
   };
-  const bridge = async (payload, readOnly) => {
+  const bridge = async (payload, operation) => {
     assert.deepEqual(payload, { ref, history });
-    assert.equal(readOnly, true);
+    assert.equal(operation, "diagnose");
     return { reason: "job-expired", token: "not printed" };
   };
   assert.equal(await diagnose({ ref, bridge, invoke }), "job-expired");
   await assert.rejects(diagnose({ ref, invoke, bridge: async () => ({ reason: "potentially private content" }) }), /ACP_BRIDGE_FAILED/);
+});
+
+test("one-shot quote pins a future Base canary and does not advance or spend its budget", async () => {
+  const provider = "0x" + "ab".repeat(20), buyer = "0x" + "de".repeat(20);
+  const config = { provider, buyer, buyers: [buyer], scope: "one-live-canary-order", pendingJobs: [] };
+  const job = (id, chainId = 8453) => ({ legacy: false, providerAddress: provider, clientAddress: buyer, chainId, onChainJobId: id });
+  let calls = 0, requests = 0, clock = 0, armed = 0;
+  const commands = [];
+  const invoke = async args => {
+    commands.push(args);
+    if (args[0] === "provider") return { success: true, action: "set-budget", jobId: "21" };
+    if (args[1] === "history") return { fixture: true };
+    assert.deepEqual(args, ["job", "list"]);
+    return { jobs: [job("20"), job("99", 4663), ...(calls++ ? [job("21")] : [])] };
+  };
+  const bridge = async (request, operation) => {
+    assert.equal(operation, "quote-base-search");
+    assert.deepEqual(request, { ref: { chainId: 8453, jobId: "21" }, history: { fixture: true } });
+    return requests++ ? { status: "quote", priceMicros: 50_000, currency: "USDC" } : { status: "waiting" };
+  };
+  assert.equal(await quoteNextBaseSearch({ after: "20", config, invoke, bridge,
+    now: () => clock, wait: async ms => { clock += ms; }, armed: () => armed++ }), "21");
+  assert.equal(armed, 1);
+  assert.deepEqual(commands.filter(args => args[0] === "provider"),
+    [["provider", "set-budget", "--amount", "0.050000", "--job-id", "21", "--chain-id", "8453"]]);
+
+  const noWrite = async args => {
+    assert.deepEqual(args, ["job", "list"]);
+    return { jobs: [] };
+  };
+  await assert.rejects(quoteNextBaseSearch({ after: "20", config, bridge, invoke: async () => ({ jobs: [job("21")] }) }), /QUOTE_EXISTING_JOB/);
+  await assert.rejects(quoteNextBaseSearch({ after: "20", config, bridge, invoke: noWrite,
+    now: () => clock, wait: async ms => { clock += ms; } }), /QUOTE_TIMED_OUT/);
 });
 
 test("worker validates its cohort and rotates past waiting jobs without starving intake", () => {

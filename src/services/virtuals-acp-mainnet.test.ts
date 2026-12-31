@@ -139,6 +139,30 @@ test("Base V2 history with only a room-entry job ID quotes after matching escrow
   assert.equal(phase.fulfilled, 0);
 });
 
+test("quote-only runner reserves one open Base Search and cannot execute a funded job or quote other services", async () => {
+  const { orders, ref, phase, history, data } = await fixture("base");
+  const prepare = (operation: string, body: unknown) => orders.prepare({ operation, chainId: ref.chainId, clientWallet: buyer, body });
+  const summary = await prepare("summarize", { messages: [{ role: "user", content: "fixture" }] });
+  const search = await prepare("skill-search", { query: "fixture" });
+  const quoteOnly = (intentId: string, jobHistory = history(intentId)) => orders.advance(ref, jobHistory, {}, true);
+  assert.deepEqual(await quoteOnly(summary.requirement.intentId), { status: "ignored" });
+  const id = search.requirement.intentId;
+  phase.jobExpiry = now / 1000 + 299;
+  assert.deepEqual(await quoteOnly(id), { status: "waiting" });
+  assert.equal(await orders.pending(), null);
+  phase.jobExpiry = now / 1000 + 600;
+  assert.deepEqual(await quoteOnly(id), { status: "quote", priceMicros: 50_000, currency: "USDC" });
+  const before = [...data];
+  const oldHistory = history(id);
+  phase.status = "funded";
+  phase.gross = 50_000;
+  assert.deepEqual(await quoteOnly(id, oldHistory), { status: "ignored" });
+  assert.deepEqual(await quoteOnly(id), { status: "ignored" });
+  assert.deepEqual([...data], before);
+  assert.equal(phase.staged, 0);
+  assert.equal(phase.fulfilled, 0);
+});
+
 test("an authorized cohort can settle concurrently on Base and Robinhood, but cannot quote two jobs for one wallet", async () => {
   const base = await fixture("base", undefined, [secondBuyer]);
   const robinhood = await fixture("robinhood", base.data, [secondBuyer]);
