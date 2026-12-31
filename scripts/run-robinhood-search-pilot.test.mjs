@@ -9,9 +9,10 @@ const intentId = "aci_" + "a".repeat(48), resultSecret = "b".repeat(64);
 const args = (mode) => [mode, agent, buyer, provider];
 
 function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL", privateTiming = true, failCreate = false,
-  priorAge, priorJobFound = false, baseMainnet = false, gas = "0x1" } = {}) {
+  priorAge, priorJobFound = false, baseMainnet = false, gas = "0x1", openedJob, oldBudget = 0, oldExpired = true } = {}) {
   const chain = baseMainnet ? 8453 : 4663, asset = baseMainnet ? "USDC" : "USDG";
-  const old = { phase: "create-requested", chainId: chain, buyer, provider, intentId, resultSecret };
+  const old = { phase: openedJob ? "opened" : "create-requested", chainId: chain, buyer, provider, intentId, resultSecret,
+    ...(openedJob && { jobId: openedJob }) };
   let journal = priorAge === undefined ? null : old, archived = null;
   const actions = [];
   const latestNumber = 20_000;
@@ -52,6 +53,15 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
         assert.equal(params[1], safe.number);
         if (method === "eth_getBalance") return gas;
         assert.equal(method, "eth_call");
+        if (params[0].data.startsWith("0xbf22c457")) {
+          const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+          assert.equal(params[0].to, "0x238e541bfefd82238730d00a2208e5497f1832e0");
+          assert.equal(params[0].data, "0xbf22c457" + word(openedJob));
+          const description = Buffer.from("contextkit_search");
+          const expires = BigInt(safe.timestamp) + (oldExpired ? -60n : 60n);
+          return "0x" + [word(32), word(buyer), word(0), word(provider), word(expires), word(buyer), word(0),
+            word(oldBudget), word(256), word(description.length), description.toString("hex").padEnd(64, "0")].join("");
+        }
         assert.equal(params[0].data, "0x70a08231" + buyer.slice(2).padStart(64, "0"));
         return safeBalance;
       },
@@ -136,6 +146,26 @@ test("Base retry preflights without writes and opens once only with Virtuals Onl
   assert.deepEqual(await runBasePilot(args("--base-retry-open"), enabled.runtime), { jobId: "42", safeLagSeconds: 35 });
   assert.equal(enabled.archived().phase, "create-requested");
   await assert.rejects(runBasePilot(args("--base-retry-open"), enabled.runtime), /RETRY_ALREADY_USED/);
+  assert.equal(enabled.actions.filter(([action]) => action === "client").length, 1);
+});
+
+test("next Base Search needs an explicitly named expired job with no budget and preserves its journal", async () => {
+  const settings = { baseMainnet: true, safeLag: 35, priorAge: 2300, openedJob: "83492" };
+  const check = [...args("--base-next-check"), "83492"], open = [...args("--base-next-open"), "83492"];
+  const blocked = fixture({ ...settings, oldBudget: 50000 });
+  await assert.rejects(runBasePilot(check, blocked.runtime), /PREVIOUS_JOB_UNVERIFIED/);
+  const waiting = fixture({ ...settings, oldExpired: false });
+  assert((await runBasePilot(check, waiting.runtime)).retryAfter);
+  const f = fixture(settings);
+  await assert.rejects(runBasePilot([...args("--base-next-check"), "83493"], f.runtime), /PREVIOUS_ATTEMPT_UNCERTAIN/);
+  assert.deepEqual(await runBasePilot(check, f.runtime), { retryReady: true, safeLagSeconds: 35 });
+  assert.equal(f.archived(), null);
+  assert(!f.actions.some(([action]) => ["prepare", "client", "message"].includes(action)));
+  await assert.rejects(runBasePilot(open, f.runtime), /VIRTUALS_ONLY_REQUIRED/);
+  const enabled = fixture({ ...settings, policy: "ACP_ONLY" });
+  assert.deepEqual(await runBasePilot(open, enabled.runtime), { jobId: "42", safeLagSeconds: 35 });
+  assert.equal(enabled.archived().jobId, "83492");
+  await assert.rejects(runBasePilot(open, enabled.runtime), /PREVIOUS_ATTEMPT_UNCERTAIN/);
   assert.equal(enabled.actions.filter(([action]) => action === "client").length, 1);
 });
 

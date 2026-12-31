@@ -72,6 +72,8 @@ Both entry points use the same private intent. From Virtuals, first POST `{chain
 
 Verify live settlement for all five offerings before changing production checkout. The ACP-only flag stops NEW credit and x402 orders; existing idempotent credit receipts, valid x402 resume tokens, balances, and Library entitlements are preserved. The pilot's buyer restriction still applies while this flag is set, so do not flip it for the public deployment during canary testing. Playground and other free previews are not paid orders. ACP does not run a second separately billed Skill Review.
 
+For a previously opened, unfunded Base Search that expired, the isolated buyer runner supports `--base-next-check BUYER_AGENT_ID BUYER_WALLET PROVIDER_WALLET PREVIOUS_JOB_ID` under Deny All. It confirms the saved job identity, zero budget, no hook, and expiration on the safe Base chain. Only when it reports `ACP_PILOT_RETRY_READY` may the wallet owner temporarily enable Virtuals Only for that buyer's EVM signer and run `--base-next-open` with the same arguments. This preserves the previous journal and opens one new unfunded job. Restore Deny All immediately after the command returns, including on failure. This mode does not retry uncertain creations or handle jobs that already received a quote.
+
 ### Private Robinhood Search pilot
 
 The Virtuals CLI derives an offering job's expiry from the listing SLA. A 10-minute expiry is too short when the Robinhood safe head is more than 10 minutes behind. Do not change the listing or settle against the latest head. Instead, use one no-hook custom job with a bounded expiry and the same authenticated buyer requirement and canonical escrow checks as the ordinary pilot.

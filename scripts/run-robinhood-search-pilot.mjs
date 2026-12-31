@@ -22,6 +22,7 @@ const requestGap = 350;
 const cliPath = "/buyer/cli/node_modules/@virtuals-protocol/acp-cli/dist/bin/acp.js";
 const base = { chain: 8453, asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", rpc: "https://mainnet.base.org",
   historyRpc: "https://base-rpc.publicnode.com", jobLifetimeSeconds: 1500 };
+const baseModes = ["--base-check", "--base-open", "--base-retry-check", "--base-retry-open", "--base-next-check", "--base-next-open"];
 const escrow = "0x238e541bfefd82238730d00a2208e5497f1832e0";
 const createdTopic = "0xb0f0239bfdd96453e24733e18bfc24b70d8fadf123dd977473518dd577ee79b9";
 const cliTimeoutSeconds = 285;
@@ -305,22 +306,52 @@ export async function runPilot(args, runtime) {
   return { jobId: job.jobId, safeLagSeconds };
 }
 
+const abiWord = (value) => BigInt(value).toString(16).padStart(64, "0");
+
+async function verifyExpiredBaseJob(runtime, buyer, provider, safe, previousId) {
+  if (!runtime.exists() || runtime.archived()) error("ACP_PILOT_PREVIOUS_ATTEMPT_UNCERTAIN");
+  const previous = runtime.previous(), record = previous?.record;
+  if (!record || record.phase !== "opened" || record.chainId !== base.chain || record.jobId !== previousId ||
+      wallet(record.buyer) !== buyer || wallet(record.provider) !== provider ||
+      !/^aci_[a-f\d]{48}$/.test(record.intentId) || !/^[a-f\d]{64}$/.test(record.resultSecret)) {
+    error("ACP_PILOT_PREVIOUS_ATTEMPT_UNCERTAIN");
+  }
+  const result = await runtime.rpc("eth_call", [{ to: escrow, data: "0xbf22c457" + abiWord(previousId) }, safe.number]);
+  // Canonical getJob tuple for this exact Search description and a zero hook.
+  const description = Buffer.from(offer, "utf8");
+  if (typeof result !== "string" || !/^0x[a-f\d]{704}$/i.test(result)) error("ACP_PILOT_PREVIOUS_JOB_UNVERIFIED");
+  const w = result.toLowerCase().slice(2).match(/.{64}/g);
+  if (w[0] !== abiWord(32) || w[1] !== topicAddress(buyer).slice(2) || w[2] !== abiWord(0) ||
+      w[3] !== topicAddress(provider).slice(2) || w[5] !== topicAddress(buyer).slice(2) ||
+      w[6] !== abiWord(0) || w[7] !== abiWord(0) || w[8] !== abiWord(256) ||
+      w[9] !== abiWord(description.length) || w[10] !== description.toString("hex").padEnd(64, "0")) {
+    error("ACP_PILOT_PREVIOUS_JOB_UNVERIFIED");
+  }
+  const expires = BigInt("0x" + w[4]);
+  if (expires <= 0n || expires >= 2n ** 48n) error("ACP_PILOT_PREVIOUS_JOB_UNVERIFIED");
+  if (expires > BigInt(safe.timestamp)) return { retryAfter: new Date(Number(expires) * 1000).toISOString() };
+  if ((await readBlock(runtime.rpc, safe.number)).hash !== safe.hash) throw new PilotRpcError("safe-anchor", "hash-changed");
+  return { previous };
+}
+
 export async function runBasePilot(args, runtime) {
-  const [mode, agent, buyerRaw, sellerRaw] = args;
+  const [mode, agent, buyerRaw, sellerRaw, previousId] = args;
   const buyer = wallet(buyerRaw), provider = wallet(sellerRaw);
   const retryCheck = mode === "--base-retry-check", retryOpen = mode === "--base-retry-open";
-  if (args.length !== 4 || !["--base-check", "--base-open", "--base-retry-check", "--base-retry-open"].includes(mode) ||
+  const nextCheck = mode === "--base-next-check", nextOpen = mode === "--base-next-open";
+  const next = nextCheck || nextOpen, afterCheck = nextCheck || retryCheck, afterOpen = nextOpen || retryOpen;
+  if ((next ? args.length !== 5 || !idValid(previousId) : args.length !== 4) || !baseModes.includes(mode) ||
       !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(agent) || !buyer || !provider || buyer === provider) {
     error("ACP_PILOT_USAGE");
   }
-  if (!retryCheck && !retryOpen && runtime.exists()) error("ACP_PILOT_ALREADY_ATTEMPTED");
+  if (!afterCheck && !afterOpen && runtime.exists()) error("ACP_PILOT_ALREADY_ATTEMPTED");
   const active = await runtime.cli(["agent", "whoami"]);
   if (active.id !== agent || wallet(active.walletAddress) !== buyer) error("ACP_PILOT_WRONG_BUYER");
   const policy = await runtime.cli(["agent", "signer-policy", "--agent-id", agent]);
   const policyName = String(policy.policy).trim().toUpperCase().replace(/[\s-]+/g, "_");
   if (!policy.signerId || !Array.isArray(policy.policyIds) || policy.policyIds.length !== 1 ||
-      !(retryOpen ? ["ACP_ONLY", "VIRTUALS_ONLY"].includes(policyName) : policyName === "DENY_ALL")) {
-    error(retryOpen ? "ACP_PILOT_VIRTUALS_ONLY_REQUIRED" : "ACP_PILOT_DENY_ALL_REQUIRED");
+      !(afterOpen ? ["ACP_ONLY", "VIRTUALS_ONLY"].includes(policyName) : policyName === "DENY_ALL")) {
+    error(afterOpen ? "ACP_PILOT_VIRTUALS_ONLY_REQUIRED" : "ACP_PILOT_DENY_ALL_REQUIRED");
   }
   const { safeLagSeconds, safe, latest } = await checkSafeBalance(runtime, buyer, { ...base, maxLag: 120 });
   const quote = await runtime.post(endpoint + "/x402/skills/search", {}, { "X-ContextKit-Payment-Mode": "acp" });
@@ -331,17 +362,18 @@ export async function runBasePilot(args, runtime) {
     error("ACP_PILOT_QUOTE_MISMATCH");
   }
   if (mode === "--base-check") return { safeLagSeconds };
-  const recovery = retryCheck || retryOpen ? await reconcilePrevious(runtime, buyer, provider, safe, latest, base) : null;
+  const recovery = next ? await verifyExpiredBaseJob(runtime, buyer, provider, safe, previousId) :
+    afterCheck || afterOpen ? await reconcilePrevious(runtime, buyer, provider, safe, latest, base) : null;
   if (recovery?.retryAfter) {
-    if (retryCheck) return { retryAfter: recovery.retryAfter };
+    if (afterCheck) return { retryAfter: recovery.retryAfter };
     error("ACP_PILOT_PREVIOUS_WINDOW_OPEN");
   }
-  if (retryCheck) return { retryReady: true, safeLagSeconds };
+  if (afterCheck) return { retryReady: true, safeLagSeconds };
 
   // Reserve the attempt before contacting checkout; never replay an uncertain create.
   const state = { chainId: base.chain, buyer, provider, phase: "prepare-requested" };
-  if (retryOpen) runtime.archive(recovery.previous);
-  runtime.save(state, !retryOpen);
+  if (afterOpen) runtime.archive(recovery.previous);
+  runtime.save(state, !afterOpen);
   const prepared = await runtime.post(endpoint + "/virtuals-acp/intents", {
     chainId: base.chain, clientWallet: buyer, operation: "skill-search", funding: "virtuals-wallet", body: { query: "MCP" },
   });
@@ -354,7 +386,7 @@ export async function runBasePilot(args, runtime) {
   runtime.save(pending, false);
   const job = await runtime.cli(["client", "create-custom-job", "--provider", provider, "--chain-id", String(base.chain),
     "--evaluator", buyer, "--description", offer, "--expired-in", String(base.jobLifetimeSeconds)]);
-  if (job.success !== true || job.protocol !== "v2" || job.action !== "create-job" || !idValid(job.jobId) ||
+  if (job.success !== true || job.protocol !== "v2" || job.action !== "create-job" || !idValid(job.jobId) || job.jobId === previousId ||
       wallet(job.provider) !== provider || wallet(job.evaluator) !== buyer || job.hookAddress !== "N/A") error("ACP_PILOT_JOB_UNCERTAIN");
   runtime.save({ ...pending, jobId: job.jobId, phase: "requirement-requested" }, false);
   const sent = await runtime.cli(["message", "send", "--job-id", job.jobId, "--chain-id", String(base.chain),
@@ -369,9 +401,11 @@ if (process.argv[1] === "-" || process.argv[1] === fileURLToPath(import.meta.url
   try {
     if (process.env.HOME !== "/buyer" || process.env.ACP_CONFIG_DIR !== "/buyer/acp") error("ACP_PILOT_ISOLATED_PROFILE_REQUIRED");
     const args = process.argv.slice(2);
-    const baseMainnet = ["--base-check", "--base-open", "--base-retry-check", "--base-retry-open"].includes(args[0]);
+    const baseMainnet = baseModes.includes(args[0]);
     const journalStem = baseMainnet ? "/buyer/base-search-pilot" : "/buyer/robinhood-search-pilot";
-    const journalPath = journalStem + ".json", archivePath = journalStem + ".before-retry.json";
+    const journalPath = journalStem + ".json";
+    const nextId = ["--base-next-check", "--base-next-open"].includes(args[0]) && idValid(args[4]) ? args[4] : null;
+    const archivePath = journalStem + (nextId ? ".after-" + nextId : ".before-retry") + ".json";
     const previous = () => {
       const st = lstatSync(journalPath);
       if (!st.isFile() || (st.mode & 0o077) !== 0 || st.size > 8192) error("ACP_PILOT_PREVIOUS_ATTEMPT_UNCERTAIN");
