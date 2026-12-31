@@ -20,8 +20,8 @@ const retryDelays = [1000, 2500];
 const maxRetryWait = 10_000;
 const requestGap = 350;
 const cliPath = "/buyer/cli/node_modules/@virtuals-protocol/acp-cli/dist/bin/acp.js";
-const base = { chain: 8453, asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", rpc: "https://mainnet.base.org" };
-const archivePath = "/buyer/robinhood-search-pilot.before-retry.json";
+const base = { chain: 8453, asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", rpc: "https://mainnet.base.org",
+  historyRpc: "https://base-rpc.publicnode.com", jobLifetimeSeconds: 1500 };
 const escrow = "0x238e541bfefd82238730d00a2208e5497f1832e0";
 const createdTopic = "0xb0f0239bfdd96453e24733e18bfc24b70d8fadf123dd977473518dd577ee79b9";
 const cliTimeoutSeconds = 285;
@@ -59,9 +59,9 @@ function retryAfterMs(header, now) {
   return Number.isNaN(ms) ? 0 : Math.max(ms, 0);
 }
 
-export function createRobinhoodRpc({ historical = false, baseMainnet = false, fetcher = fetch, now = Date.now,
+export function createRobinhoodRpc({ historical = false, baseMainnet = false, baseHistory = false, fetcher = fetch, now = Date.now,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
-  const url = baseMainnet ? base.rpc : historical ? archiveRpcEndpoint : rpcEndpoint;
+  const url = baseHistory ? base.historyRpc : baseMainnet ? base.rpc : historical ? archiveRpcEndpoint : rpcEndpoint;
   const methods = historical || baseMainnet ? archiveRpcMethods : rpcMethods;
   let nextReadAt = 0;
   return async (method, params) => {
@@ -125,9 +125,15 @@ function cli(args) {
       }
     });
     child.once("error", () => reject(Error("ACP_PILOT_CLI_FAILED")));
-    child.once("close", (status) => {
+    child.once("close", (status, signal) => {
       const body = parseJson(stdout);
-      if (status !== 0 || !body || body.error) reject(Error("ACP_PILOT_CLI_FAILED"));
+      if (status !== 0 || !body || body.error) {
+        const msg = typeof body?.error === "string" ? body.error : "";
+        const detail = signal === "SIGTERM" || /\btimed?\s*out\b/i.test(msg) ? "TIMEOUT" :
+          /^Agent auth failed:/i.test(msg) ? "AUTH_FAILED" : /^[A-Z_]{3,40}$/.test(body?.code ?? "") &&
+          ["NO_SIGNER", "NO_ACTIVE_AGENT", "NOT_AUTHENTICATED", "APPROVAL_REQUIRED"].includes(body.code) ? body.code : "FAILED";
+        reject(Error("ACP_PILOT_CLI_" + detail));
+      }
       else resolve(body);
     });
   });
@@ -191,12 +197,13 @@ async function checkSafeBalance({ rpc, archiveRpc, now }, buyer, network = { cha
   return { safeLagSeconds: delay, safe, latest };
 }
 
-async function reconcilePrevious(runtime, buyer, provider, safe, latest) {
+async function reconcilePrevious(runtime, buyer, provider, safe, latest,
+  network = { chain, jobLifetimeSeconds: maxJobLifetimeSeconds }) {
   if (runtime.archived()) error("ACP_PILOT_RETRY_ALREADY_USED");
   const previous = runtime.previous();
   const record = previous?.record;
   if (!record || record.phase !== "create-requested" || record.jobId !== undefined ||
-      record.chainId !== chain || wallet(record.buyer) !== buyer || wallet(record.provider) !== provider ||
+      record.chainId !== network.chain || wallet(record.buyer) !== buyer || wallet(record.provider) !== provider ||
       !/^aci_[a-f\d]{48}$/.test(record.intentId) || !/^[a-f\d]{64}$/.test(record.resultSecret) ||
       !Number.isFinite(previous.modifiedMs) || previous.modifiedMs < 1 || previous.modifiedMs > runtime.now() + 30_000) {
     error("ACP_PILOT_PREVIOUS_ATTEMPT_UNCERTAIN");
@@ -204,13 +211,15 @@ async function reconcilePrevious(runtime, buyer, provider, safe, latest) {
 
   const started = Math.ceil(previous.modifiedMs / 1000);
   // The old CLI could compute its expiry at any point before its process timeout.
-  const retryAfter = started + cliTimeoutSeconds + maxJobLifetimeSeconds + clockMarginSeconds;
+  const retryAfter = started + cliTimeoutSeconds + network.jobLifetimeSeconds + clockMarginSeconds;
   if (BigInt(safe.timestamp) <= BigInt(retryAfter)) return { retryAfter: new Date(retryAfter * 1000).toISOString() };
 
   const end = BigInt(latest.number);
+  const rpc = runtime.historyRpc ?? runtime.rpc;
+  if (runtime.historyRpc && await rpc("eth_chainId", []) !== hex(network.chain)) error("ACP_PILOT_WRONG_HISTORY_CHAIN");
   const cutoff = BigInt(started - clockMarginSeconds);
   let low = end > 100_000n ? end - 100_000n : 0n, high = end;
-  const blockAt = (n) => readBlock(runtime.rpc, hex(n));
+  const blockAt = (n) => readBlock(rpc, hex(n));
   if (BigInt((await blockAt(low)).timestamp) >= cutoff) error("ACP_PILOT_PREVIOUS_HISTORY_TOO_OLD");
   while (high - low > 1n) {
     const middle = (low + high) / 2n;
@@ -219,7 +228,7 @@ async function reconcilePrevious(runtime, buyer, provider, safe, latest) {
   }
   for (let first = low; first <= end; first += 1000n) {
     const last = first + 999n < end ? first + 999n : end;
-    const logs = await runtime.rpc("eth_getLogs", [{
+    const logs = await rpc("eth_getLogs", [{
       address: escrow, fromBlock: hex(first), toBlock: hex(last),
       topics: [createdTopic, null, topicAddress(buyer), topicAddress(provider)],
     }]);
@@ -299,17 +308,21 @@ export async function runPilot(args, runtime) {
 export async function runBasePilot(args, runtime) {
   const [mode, agent, buyerRaw, sellerRaw] = args;
   const buyer = wallet(buyerRaw), provider = wallet(sellerRaw);
-  if (args.length !== 4 || !["--base-check", "--base-open"].includes(mode) ||
+  const retryCheck = mode === "--base-retry-check", retryOpen = mode === "--base-retry-open";
+  if (args.length !== 4 || !["--base-check", "--base-open", "--base-retry-check", "--base-retry-open"].includes(mode) ||
       !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(agent) || !buyer || !provider || buyer === provider) {
     error("ACP_PILOT_USAGE");
   }
-  if (runtime.exists()) error("ACP_PILOT_ALREADY_ATTEMPTED");
+  if (!retryCheck && !retryOpen && runtime.exists()) error("ACP_PILOT_ALREADY_ATTEMPTED");
   const active = await runtime.cli(["agent", "whoami"]);
   if (active.id !== agent || wallet(active.walletAddress) !== buyer) error("ACP_PILOT_WRONG_BUYER");
   const policy = await runtime.cli(["agent", "signer-policy", "--agent-id", agent]);
+  const policyName = String(policy.policy).trim().toUpperCase().replace(/[\s-]+/g, "_");
   if (!policy.signerId || !Array.isArray(policy.policyIds) || policy.policyIds.length !== 1 ||
-      String(policy.policy).trim().toUpperCase().replace(/[\s-]+/g, "_") !== "DENY_ALL") error("ACP_PILOT_DENY_ALL_REQUIRED");
-  const { safeLagSeconds } = await checkSafeBalance(runtime, buyer, { ...base, maxLag: 120 });
+      !(retryOpen ? ["ACP_ONLY", "VIRTUALS_ONLY"].includes(policyName) : policyName === "DENY_ALL")) {
+    error(retryOpen ? "ACP_PILOT_VIRTUALS_ONLY_REQUIRED" : "ACP_PILOT_DENY_ALL_REQUIRED");
+  }
+  const { safeLagSeconds, safe, latest } = await checkSafeBalance(runtime, buyer, { ...base, maxLag: 120 });
   const quote = await runtime.post(endpoint + "/x402/skills/search", {}, { "X-ContextKit-Payment-Mode": "acp" });
   const q = quote.body?.acp;
   if (quote.status !== 402 || quote.creditCharge !== "0" || q?.offering !== offer || q?.operation !== "skill-search" ||
@@ -318,10 +331,17 @@ export async function runBasePilot(args, runtime) {
     error("ACP_PILOT_QUOTE_MISMATCH");
   }
   if (mode === "--base-check") return { safeLagSeconds };
+  const recovery = retryCheck || retryOpen ? await reconcilePrevious(runtime, buyer, provider, safe, latest, base) : null;
+  if (recovery?.retryAfter) {
+    if (retryCheck) return { retryAfter: recovery.retryAfter };
+    error("ACP_PILOT_PREVIOUS_WINDOW_OPEN");
+  }
+  if (retryCheck) return { retryReady: true, safeLagSeconds };
 
   // Reserve the attempt before contacting checkout; never replay an uncertain create.
   const state = { chainId: base.chain, buyer, provider, phase: "prepare-requested" };
-  runtime.save(state, true);
+  if (retryOpen) runtime.archive(recovery.previous);
+  runtime.save(state, !retryOpen);
   const prepared = await runtime.post(endpoint + "/virtuals-acp/intents", {
     chainId: base.chain, clientWallet: buyer, operation: "skill-search", funding: "virtuals-wallet", body: { query: "MCP" },
   });
@@ -333,7 +353,7 @@ export async function runBasePilot(args, runtime) {
   const pending = { ...state, intentId, resultSecret: p.resultSecret, phase: "create-requested" };
   runtime.save(pending, false);
   const job = await runtime.cli(["client", "create-custom-job", "--provider", provider, "--chain-id", String(base.chain),
-    "--evaluator", buyer, "--description", offer, "--expired-in", "1500"]);
+    "--evaluator", buyer, "--description", offer, "--expired-in", String(base.jobLifetimeSeconds)]);
   if (job.success !== true || job.protocol !== "v2" || job.action !== "create-job" || !idValid(job.jobId) ||
       wallet(job.provider) !== provider || wallet(job.evaluator) !== buyer || job.hookAddress !== "N/A") error("ACP_PILOT_JOB_UNCERTAIN");
   runtime.save({ ...pending, jobId: job.jobId, phase: "requirement-requested" }, false);
@@ -349,8 +369,9 @@ if (process.argv[1] === "-" || process.argv[1] === fileURLToPath(import.meta.url
   try {
     if (process.env.HOME !== "/buyer" || process.env.ACP_CONFIG_DIR !== "/buyer/acp") error("ACP_PILOT_ISOLATED_PROFILE_REQUIRED");
     const args = process.argv.slice(2);
-    const baseMainnet = ["--base-check", "--base-open"].includes(args[0]);
-    const journalPath = baseMainnet ? "/buyer/base-search-pilot.json" : "/buyer/robinhood-search-pilot.json";
+    const baseMainnet = ["--base-check", "--base-open", "--base-retry-check", "--base-retry-open"].includes(args[0]);
+    const journalStem = baseMainnet ? "/buyer/base-search-pilot" : "/buyer/robinhood-search-pilot";
+    const journalPath = journalStem + ".json", archivePath = journalStem + ".before-retry.json";
     const previous = () => {
       const st = lstatSync(journalPath);
       if (!st.isFile() || (st.mode & 0o077) !== 0 || st.size > 8192) error("ACP_PILOT_PREVIOUS_ATTEMPT_UNCERTAIN");
@@ -359,6 +380,7 @@ if (process.argv[1] === "-" || process.argv[1] === fileURLToPath(import.meta.url
     const result = await (baseMainnet ? runBasePilot : runPilot)(args, {
       cli, rpc: createRobinhoodRpc({ baseMainnet }),
       archiveRpc: baseMainnet ? undefined : createRobinhoodRpc({ historical: true }),
+      historyRpc: baseMainnet ? createRobinhoodRpc({ baseHistory: true }) : undefined,
       post, now: Date.now, exists: () => existsSync(journalPath),
       previous, archived: () => existsSync(archivePath),
       archive: (saved) => {

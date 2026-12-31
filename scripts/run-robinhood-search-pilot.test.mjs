@@ -11,7 +11,7 @@ const args = (mode) => [mode, agent, buyer, provider];
 function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL", privateTiming = true, failCreate = false,
   priorAge, priorJobFound = false, baseMainnet = false, gas = "0x1" } = {}) {
   const chain = baseMainnet ? 8453 : 4663, asset = baseMainnet ? "USDC" : "USDG";
-  const old = { phase: "create-requested", chainId: 4663, buyer, provider, intentId, resultSecret };
+  const old = { phase: "create-requested", chainId: chain, buyer, provider, intentId, resultSecret };
   let journal = priorAge === undefined ? null : old, archived = null;
   const actions = [];
   const latestNumber = 20_000;
@@ -115,6 +115,28 @@ test("Base blocks missing safe funds, stale blocks, changed policy, and uncertai
   await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /uncertain wallet outcome/);
   assert.equal(f.journal().phase, "create-requested");
   await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /ALREADY_ATTEMPTED/);
+});
+
+test("Base retry waits under Deny All; an observed previous job blocks the retry", async () => {
+  const waiting = fixture({ baseMainnet: true, safeLag: 35, priorAge: 600 });
+  assert((await runBasePilot(args("--base-retry-check"), waiting.runtime)).retryAfter);
+  assert(!waiting.actions.some(([action]) => action === "prior-log-check" || action === "prepare"));
+  const found = fixture({ baseMainnet: true, safeLag: 35, priorAge: 2_000, priorJobFound: true });
+  await assert.rejects(runBasePilot(args("--base-retry-check"), found.runtime), /PREVIOUS_JOB_FOUND/);
+  assert.equal(found.archived(), null);
+});
+
+test("Base retry preflights without writes and opens once only with Virtuals Only", async () => {
+  const settings = { baseMainnet: true, safeLag: 35, priorAge: 2_000 };
+  const f = fixture(settings);
+  assert.deepEqual(await runBasePilot(args("--base-retry-check"), f.runtime), { retryReady: true, safeLagSeconds: 35 });
+  assert.equal(f.archived(), null);
+  await assert.rejects(runBasePilot(args("--base-retry-open"), f.runtime), /VIRTUALS_ONLY_REQUIRED/);
+  const enabled = fixture({ ...settings, policy: "ACP_ONLY" });
+  assert.deepEqual(await runBasePilot(args("--base-retry-open"), enabled.runtime), { jobId: "42", safeLagSeconds: 35 });
+  assert.equal(enabled.archived().phase, "create-requested");
+  await assert.rejects(runBasePilot(args("--base-retry-open"), enabled.runtime), /RETRY_ALREADY_USED/);
+  assert.equal(enabled.actions.filter(([action]) => action === "client").length, 1);
 });
 
 function rpcFixture(...steps) {
