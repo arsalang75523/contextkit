@@ -114,6 +114,31 @@ test("read-only diagnosis separates bad history, unavailable intent, expiry, and
   assert.equal(phase.fulfilled, 0);
 });
 
+test("Base V2 history with only a room-entry job ID quotes after matching escrow and rejects conflicting or absent IDs", async () => {
+  const { orders, ref, history, phase } = await fixture("base");
+  const order = await orders.prepare({ operation: "skill-search", chainId: ref.chainId, clientWallet: buyer, body: { query: "MCP" } });
+  const h = history(order.requirement.intentId);
+  const created = { kind: "system", chainId: ref.chainId, onChainJobId: ref.jobId,
+    event: { type: "job.created", client: buyer, provider } };
+  const requirement = h.entries[1];
+  const withCreated = (entry: unknown) => ({ ...h, entries: [entry, requirement] });
+  for (const rejected of [
+    { ...created, onChainJobId: undefined },
+    { ...created, onChainJobId: "12" },
+    { ...created, chainId: 4663 },
+    { ...created, event: { ...created.event, jobId: "12" } },
+    { ...created, event: { ...created.event, jobId: null } },
+    { ...created, event: { ...created.event, provider: outsider } },
+  ]) {
+    assert.deepEqual(await orders.advance(ref, withCreated(rejected)), { status: "ignored" });
+    assert.equal(await orders.pending(), null);
+  }
+  assert.deepEqual(await orders.diagnose(ref, withCreated(created)), { reason: "quote-window-open" });
+  assert.deepEqual(await orders.advance(ref, withCreated(created)), { status: "quote", priceMicros: 50_000, currency: "USDC" });
+  assert.equal(phase.staged, 0);
+  assert.equal(phase.fulfilled, 0);
+});
+
 test("an authorized cohort can settle concurrently on Base and Robinhood, but cannot quote two jobs for one wallet", async () => {
   const base = await fixture("base", undefined, [secondBuyer]);
   const robinhood = await fixture("robinhood", base.data, [secondBuyer]);

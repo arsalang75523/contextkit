@@ -58,10 +58,13 @@ function observeHistory(input: unknown, expected: { chainId: number; jobId: stri
   const created = entries.filter(item => item.kind === "system" && item.event?.type === "job.created");
   if (created.length !== 1) return { status: "participants-unverified",
     reason: created.length ? "job-created-duplicate" : "job-created-missing" } as const;
-  const event = created.length === 1 ? created[0].event : undefined;
+  const createdEntry = created[0];
+  const event = createdEntry.event;
+  // V2 history may carry the job ID on the room entry rather than its event payload.
+  const createdJobId = event?.jobId === undefined ? createdEntry.onChainJobId : event.jobId;
   const provider = acpWallet(expected.provider);
   const client = acpWallet(event?.client);
-  if (!event || acpJobId(event.jobId) !== expected.jobId || !client || !provider ||
+  if (!event || acpJobId(createdJobId) !== expected.jobId || !client || !provider ||
     acpWallet(event.provider) !== provider || client === provider) {
     return { status: "participants-unverified", reason: "job-participants-mismatch" } as const;
   }
