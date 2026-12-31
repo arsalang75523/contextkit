@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRobinhoodRpc, runPilot } from "./run-robinhood-search-pilot.mjs";
+import { createRobinhoodRpc, runBasePilot, runPilot } from "./run-robinhood-search-pilot.mjs";
 
 const now = 1_800_000_000_000;
 const agent = "11111111-2222-3333-4444-555555555555";
@@ -9,7 +9,8 @@ const intentId = "aci_" + "a".repeat(48), resultSecret = "b".repeat(64);
 const args = (mode) => [mode, agent, buyer, provider];
 
 function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL", privateTiming = true, failCreate = false,
-  priorAge, priorJobFound = false } = {}) {
+  priorAge, priorJobFound = false, baseMainnet = false, gas = "0x1" } = {}) {
+  const chain = baseMainnet ? 8453 : 4663, asset = baseMainnet ? "USDC" : "USDG";
   const old = { phase: "create-requested", chainId: 4663, buyer, provider, intentId, resultSecret };
   let journal = priorAge === undefined ? null : old, archived = null;
   const actions = [];
@@ -34,7 +35,7 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
         journal = state;
       },
       async rpc(method, params) {
-        if (method === "eth_chainId") return "0x1237";
+        if (method === "eth_chainId") return "0x" + chain.toString(16);
         if (method === "eth_getBlockByNumber") {
           if (params[0] === "latest") return block(latestNumber);
           if (params[0] === "safe" || params[0] === safe.number) return safe;
@@ -49,7 +50,7 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
           return priorJobFound ? [{ removed: false }] : [];
         }
         assert.equal(params[1], safe.number);
-        if (method === "eth_getBalance") return "0x1";
+        if (method === "eth_getBalance") return gas;
         assert.equal(method, "eth_call");
         assert.equal(params[0].data, "0x70a08231" + buyer.slice(2).padStart(64, "0"));
         return safeBalance;
@@ -59,16 +60,16 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
           assert.deepEqual(body, {});
           assert.equal(headers["X-ContextKit-Payment-Mode"], "acp");
           return { status: 402, creditCharge: "0", body: { acp: { provider, offering: "contextkit_search", priceMicros: 50000,
-            rails: [{ chainId: 4663, asset: "USDG" }] } } };
+            operation: "skill-search", funding: "virtuals-wallet", rails: [{ chainId: chain, asset }] } } };
         }
         assert(url.endsWith("/virtuals-acp/intents"));
-        assert.deepEqual(body, { chainId: 4663, clientWallet: buyer, operation: "skill-search", funding: "virtuals-wallet",
-          pilot: "robinhood-search-safe", body: { query: "MCP" } });
+        assert.deepEqual(body, { chainId: chain, clientWallet: buyer, operation: "skill-search", funding: "virtuals-wallet",
+          ...(!baseMainnet && { pilot: "robinhood-search-safe" }), body: { query: "MCP" } });
         actions.push(["prepare"]);
-        return { status: 201, body: { provider, offering: "contextkit_search", priceMicros: 50000, asset: "USDG",
-          chainId: 4663, funding: "virtuals-wallet", requirement: { intentId }, resultSecret,
+        return { status: 201, body: { provider, offering: "contextkit_search", priceMicros: 50000, asset,
+          chainId: chain, funding: "virtuals-wallet", requirement: { intentId }, resultSecret,
           acceptUntil: new Date(now + 2_700_000).toISOString(),
-          ...(privateTiming && { pilotTiming: { mode: "robinhood-search-safe", minimumRemainingSeconds: 3000,
+          ...(privateTiming && !baseMainnet && { pilotTiming: { mode: "robinhood-search-safe", minimumRemainingSeconds: 3000,
             jobExpiresBy: new Date(now + 5_400_000).toISOString() } }) } };
       },
       async cli(call) {
@@ -79,18 +80,42 @@ function fixture({ safeLag = 900, safeBalance = "0x17800d", policy = "DENY_ALL",
         if (name === "client create-custom-job") {
           assert.equal(journal.phase, "create-requested");
           if (failCreate) throw Error("uncertain wallet outcome");
-          assert.deepEqual(call, ["client", "create-custom-job", "--provider", provider, "--chain-id", "4663",
-            "--evaluator", buyer, "--description", "contextkit_search", "--expired-in", "5370"]);
+          assert.deepEqual(call, ["client", "create-custom-job", "--provider", provider, "--chain-id", String(chain),
+            "--evaluator", buyer, "--description", "contextkit_search", "--expired-in", baseMainnet ? "1500" : "5370"]);
           return { success: true, action: "create-job", protocol: "v2", jobId: "42", provider, evaluator: buyer, hookAddress: "N/A" };
         }
         assert.equal(journal.phase, "requirement-requested");
-        assert.deepEqual(call, ["message", "send", "--job-id", "42", "--chain-id", "4663", "--content-type", "requirement",
+        assert.deepEqual(call, ["message", "send", "--job-id", "42", "--chain-id", String(chain), "--content-type", "requirement",
           "--content", JSON.stringify({ intentId })]);
         return { success: true, action: "send-message", jobId: "42" };
       },
     },
   };
 }
+
+test("Base preflight only reads; opening sends only the requirement and blocks duplicates", async () => {
+  const f = fixture({ baseMainnet: true, safeLag: 35 });
+  assert.deepEqual(await runBasePilot(args("--base-check"), f.runtime), { safeLagSeconds: 35 });
+  assert.equal(f.journal(), null);
+  assert(!f.actions.some(([action]) => ["prepare", "client", "message"].includes(action)));
+  assert.deepEqual(await runBasePilot(args("--base-open"), f.runtime), { jobId: "42", safeLagSeconds: 35 });
+  assert.equal(f.journal().phase, "opened");
+  await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /ALREADY_ATTEMPTED/);
+  assert.equal(f.actions.filter(([action]) => action === "client").length, 1);
+});
+
+test("Base blocks missing safe funds, stale blocks, changed policy, and uncertain retries", async () => {
+  for (const [settings, reason] of [[{ gas: "0x0" }, /BALANCE_NOT_SAFE/], [{ safeLag: 121 }, /SAFE_HEAD_STALE/],
+    [{ policy: "ACP_ONLY" }, /DENY_ALL_REQUIRED/]]) {
+    const f = fixture({ baseMainnet: true, safeLag: 35, ...settings });
+    await assert.rejects(runBasePilot(args("--base-open"), f.runtime), reason);
+    assert.equal(f.journal(), null);
+  }
+  const f = fixture({ baseMainnet: true, safeLag: 35, failCreate: true });
+  await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /uncertain wallet outcome/);
+  assert.equal(f.journal().phase, "create-requested");
+  await assert.rejects(runBasePilot(args("--base-open"), f.runtime), /ALREADY_ATTEMPTED/);
+});
 
 function rpcFixture(...steps) {
   let time = 0;
