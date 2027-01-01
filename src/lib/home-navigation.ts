@@ -10,7 +10,7 @@ export const homeNavigation = {
     kitLink
   ],
   tree: [
-    { href: "/benchmarks", label: "Benchmarks" },
+    { href: "/staking", label: "Staking" },
     { href: "/mcp-guide", label: "MCP" },
     { href: "/demo", label: "Demo" },
     { href: "/api-reference", label: "API reference" },

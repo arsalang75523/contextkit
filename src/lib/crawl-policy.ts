@@ -2,7 +2,7 @@
 export const canonicalPagePaths = [
   "/", "/ai-agents", "/api-reference", "/benchmarks", "/contact-dev", "/demo",
   "/docs", "/examples", "/integrations", "/kit", "/marketplace", "/mcp-guide",
-  "/playground", "/pricing", "/roadmap", "/x402"
+  "/playground", "/pricing", "/roadmap", "/staking", "/x402"
 ] as const;
 
 export const markdownAlternates = new Map([

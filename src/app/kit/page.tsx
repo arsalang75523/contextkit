@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 import { Activity, ArrowRight, ArrowUpRight, Layers, LockKeyhole } from "lucide-react";
+import Link from "next/link";
+import { ContextMark } from "@/components/context-mark";
 import { publishedKitReport } from "@/content/kit-report";
 import { formatKitBurn, kitAddress, kitClankerBurnShare, kitClankerUrl, kitExplorerUrl, readKitBurns } from "@/lib/kit-burns";
 import { formatKitUsd, kitAllocationCents, kitAllocationPercent, kitFundingTotals } from "@/lib/kit-policy";
+import { kitStakingUsageTiers, kitStakingRewardPercent } from "@/lib/kit-staking";
+import { formatPrice } from "@/lib/pricing";
 import { websiteCard } from "@/lib/social-card";
+import { KitBranch, KitBranchBridge } from "./kit-branch";
 import { KitContract } from "./kit-contract";
+import { KitGrove } from "./kit-grove";
 import { KitTrace } from "./kit-trace";
 import styles from "./kit.module.css";
 
@@ -24,12 +30,8 @@ const sourceCopy = [
 ] as const;
 
 const reportDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
-const burnStem = "M358 164 C333 154 322 141 312 116 C299 82 277 66 254 58 C225 46 205 52 179 48 C143 42 112 31 89 0";
-const burnBough = "M330 145 C323 127 330 107 319 85 C309 65 290 49 282 25 Q277 12 276 0";
-const burnFork = [
-  "M300 5 C290 12 280 14 265 16 C231 21 193 15 166 22 Q151 25 148 30",
-  "M300 5 C310 12 318 16 334 18 C365 23 407 17 432 23 Q447 26 452 30"
-];
+const minUsage = kitStakingUsageTiers[0].weeklyUsd;
+const maxUsage = kitStakingUsageTiers[kitStakingUsageTiers.length - 1].weeklyUsd;
 export const revalidate = 60;
 
 export default async function KitPage() {
@@ -46,7 +48,7 @@ export default async function KitPage() {
     <main className={styles.page}>
       <header className={styles.hero}>
         <div className={styles.heroContent}>
-          <p className="ck-kicker ck-index-mark">ContextKit / Token policy</p>
+          <p className={`ck-kicker ${styles.brandLabel}`}><ContextMark /> ContextKit / Token policy</p>
           <h1>$KIT</h1>
           <p className={styles.lead}>Buyback and burn.</p>
           <p className={styles.intro}>
@@ -57,29 +59,15 @@ export default async function KitPage() {
         <KitTrace />
       </header>
 
+      <KitGrove>
       <section className={`${styles.section} ${styles.burnSection}`} aria-labelledby="kit-burns">
-        <svg className={styles.burnCanopy} viewBox="0 0 360 180" fill="none" aria-hidden="true" focusable="false">
-          <path className={styles.burnStem} d={burnStem} />
-          <path className={styles.burnBough} d={burnBough} />
-          <path className={styles.burnBough} d="M304 100 Q293 67 310 38 L334 11 M254 58 Q239 36 244 11 M218 50 Q185 27 177 0 M148 41 Q129 49 105 68 L84 72 M333 150 Q309 141 288 155 L267 159 M301 51 Q322 44 328 29" />
-          <path className={styles.burnTwig} d="M305 53 Q297 37 307 19 M320 27 L326 9 M297 73 Q283 62 271 63 M242 34 L225 17 M243 22 L251 8 M192 32 L170 29 L159 23 M184 20 L192 6 M111 64 L100 82 M130 52 Q120 48 110 49 M309 147 L301 171 M288 155 L280 168 M319 42 L332 44 L343 39 M281 23 L258 12 M126 34 Q117 29 114 18 M98 10 L77 5" />
-          <path className={styles.framePulse} d={burnStem} pathLength="100" />
-          <path className={styles.framePulse} d={burnBough} pathLength="100" />
-        </svg>
+        <KitBranch variant="burn" />
         <div className={styles.burnHeading}>
           <p className="ck-kicker text-mint">01 / On-chain burns</p>
           <h2 id="kit-burns">$KIT burns on Base</h2>
           <a className={styles.burnLink} href={kitClankerUrl} target="_blank" rel="noreferrer">
             Burn on Clanker <ArrowUpRight aria-hidden="true" />
           </a>
-        </div>
-        <div className={styles.burnFork} aria-hidden="true">
-          <svg viewBox="0 0 600 30" preserveAspectRatio="none" fill="none" focusable="false">
-            <path className={styles.forkTwig} d="M231 19 Q212 17 200 10 L188 8 M206 13 L201 7 M365 20 Q380 17 393 9 L408 6 M389 12 L392 4" vectorEffect="non-scaling-stroke" />
-            {burnFork.map((path) => <path key={path} d={path} vectorEffect="non-scaling-stroke" />)}
-            {burnFork.map((path) => <path key={path} className={styles.framePulse} d={path} pathLength="100" vectorEffect="non-scaling-stroke" />)}
-          </svg>
-          <span />
         </div>
         <dl className={`${styles.ledger} ${styles.burnLedger}`}>
           <div><dt>Pending burn</dt><dd><Amount value={burns ? formatKitBurn(burns.pending) : null} fallback="Unavailable" /></dd></div>
@@ -90,41 +78,50 @@ export default async function KitPage() {
         </p>
       </section>
 
-      <section className={styles.section} aria-labelledby="kit-funding">
-        <p className="ck-kicker text-mint">02 / Allocation</p>
-        <h2 id="kit-funding">Two funding sources</h2>
+      <section className={styles.flowSection} aria-labelledby="kit-funding">
+        <header className={`${styles.section} ${styles.flowIntro}`}>
+          <KitBranchBridge variant="funding" />
+          <p className="ck-kicker text-mint">02 / Allocation</p>
+          <h2 id="kit-funding">Two funding sources</h2>
+          <p className={styles.detail}>Half of each eligible source goes to buybacks and burns.</p>
+        </header>
         <ul className={styles.sources} role="list">
           {sourceCopy.map(({ name, detail, icon: Icon, key }, index) => (
-            <li key={key} className={styles.source}>
-              <div className={styles.sourceHeader}>
-                <p className="ck-kicker">Source 0{index + 1}</p>
-                <Icon className={styles.sourceIcon} aria-hidden="true" />
-              </div>
-              <h3>{name}</h3>
-              <p className={styles.detail}>{detail}</p>
-              <div className={styles.split}>
-                <p className={styles.percent}>{kitAllocationPercent}<span>%</span></p>
-                <div className={styles.splitLabel}>
-                  <p>For buybacks and burns</p>
-                  <div className={styles.track} aria-hidden="true"><span style={{ width: kitAllocationPercent + "%" }} /></div>
+            <li key={key}>
+              {index === 1 && <div className={styles.flowGap} aria-hidden="true"><KitBranchBridge variant="sources" /></div>}
+              <article className={styles.source}>
+                <KitBranch variant={index === 0 ? "trading" : "revenue"} />
+                <div className={styles.sourceHeader}>
+                  <p className="ck-kicker">Source 0{index + 1}</p>
+                  <Icon className={styles.sourceIcon} aria-hidden="true" />
                 </div>
-              </div>
-              <dl className={styles.sourceTotal}>
-                <dt>Reported allocation</dt>
-                <dd><Amount value={formatKitUsd(funding[key])} /></dd>
-              </dl>
+                <h3>{name}</h3>
+                <p className={styles.detail}>{detail}</p>
+                <div className={styles.split}>
+                  <p className={styles.percent}>{kitAllocationPercent}<span>%</span></p>
+                  <p className={styles.splitLabel}>For buybacks<br />and burns</p>
+                </div>
+                <dl className={styles.sourceTotal}>
+                  <dt>Reported allocation</dt>
+                  <dd><Amount value={formatKitUsd(funding[key])} /></dd>
+                </dl>
+              </article>
             </li>
           ))}
         </ul>
-        <p className={styles.example}>
-          <span className="ck-kicker">Illustrative example</span>
-          <span>{formatKitUsd(100)} from either source</span>
-          <ArrowRight className={styles.exampleArrow} aria-hidden="true" />
-          <strong>{formatKitUsd(kitAllocationCents(100))} allocated</strong>
-        </p>
+        <div className={styles.flowExample}>
+          <KitBranchBridge variant="reporting" />
+          <p className={styles.example}>
+            <span className="ck-kicker">Illustrative example</span>
+            <span>{formatKitUsd(10_000)} from either source</span>
+            <ArrowRight className={styles.exampleArrow} aria-hidden="true" />
+            <strong>{formatKitUsd(kitAllocationCents(10_000))} to buybacks and burns</strong>
+          </p>
+        </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="kit-totals">
+      <section className={`${styles.section} ${styles.reportingPanel}`} aria-labelledby="kit-totals">
+        <KitBranch variant="report" />
         <div className={styles.reportHeading}>
           <div>
             <p className="ck-kicker text-mint">03 / Reporting</p>
@@ -149,17 +146,26 @@ export default async function KitPage() {
         </p>
       </section>
 
-      <section className={styles.section} aria-labelledby="kit-staking">
+      <div className={styles.flowGap} aria-hidden="true"><KitBranchBridge variant="staking" /></div>
+      <section className={`${styles.section} ${styles.flowSection}`} aria-labelledby="kit-staking">
         <div className={styles.staking}>
+          <KitBranch variant="staking" />
           <div className={styles.stakingMark}><LockKeyhole aria-hidden="true" /></div>
           <div className={styles.stakingCopy}>
             <p className="ck-kicker text-mint">04 / Staking</p>
             <h2 id="kit-staking">$KIT staking</h2>
-            <p>Staking is not open yet. Eligibility and terms will be published before it opens.</p>
+            <p>In development on Base. See how KITScore, rewards, and sponsored usage will work before the pilot opens.</p>
           </div>
           <p className={styles.stakingStatus}>Coming soon</p>
+          <dl className={styles.stakingFacts}>
+            <div><dt>Reward funding</dt><dd>{kitStakingRewardPercent}% of eligible fees</dd></div>
+            <div><dt>Usage pilot</dt><dd>{formatPrice(minUsage)} to {formatPrice(maxUsage)} per week by tier</dd></div>
+            <div><dt>Community</dt><dd>Separate X Score</dd></div>
+          </dl>
+          <Link className={`ck-button ${styles.stakingLink}`} href="/staking">View staking details <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </div>
       </section>
+      </KitGrove>
     </main>
   );
 }
