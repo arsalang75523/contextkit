@@ -117,7 +117,9 @@ function parseArgs(values: string[]): ParsedArgs {
       positionals.push(value);
       continue;
     }
-    const [rawName, inlineValue] = value.slice(2).split("=", 2);
+    const separator = value.indexOf("=");
+    const rawName = separator === -1 ? value.slice(2) : value.slice(2, separator);
+    const inlineValue = separator === -1 ? undefined : value.slice(separator + 1);
     if (!rawName) throw new Error(`Invalid option: ${value}`);
     if (inlineValue !== undefined) {
       flags.set(rawName, inlineValue);
@@ -145,9 +147,9 @@ function csvFlag(args: ParsedArgs, name: string) {
 }
 
 function numberFlag(args: ParsedArgs, name: string) {
-  const value = stringFlag(args, name);
-  if (!value) return undefined;
-  const number = Number.parseInt(value, 10);
+  const value = args.flags.get(name);
+  if (value === undefined) return undefined;
+  const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isSafeInteger(number) || number < 1) throw new Error(`--${name} must be a positive integer.`);
   return number;
 }
