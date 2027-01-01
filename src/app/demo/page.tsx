@@ -1,10 +1,12 @@
 "use client";
 
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Activity, ArrowRight, Clock, Coins, FileOutput, Gauge, Play, RotateCcw, Workflow } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
+import { LiveRequestSignIn } from "@/components/live-request-sign-in";
 import { ProductHero, ProductPanelHeading, productLink, productPanel } from "@/components/product-surface";
+import { liveRequestNeedsSignIn } from "@/lib/account-access";
 import { apiCreditCommand } from "@/lib/api-command";
 
 const starter = `user: We are coordinating a six-month night-bus pilot for late-shift hospital workers, airport staff, and hospitality employees across three neighborhoods.
@@ -50,6 +52,8 @@ export default function DemoPage() {
   const [error, setError] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [output, setOutput] = useState<DemoOutput>("summary");
+  const runButton = useRef<HTMLButtonElement>(null);
+  const signInDialog = useRef<HTMLDialogElement>(null);
 
   const messages = useMemo(() => linesToMessages(text), [text]);
   const paidCommands = useMemo(() => [
@@ -78,8 +82,16 @@ export default function DemoPage() {
           body: JSON.stringify({ messages })
         });
         const payload = (await response.json()) as DemoResult;
+        if (!response.ok) {
+          if (liveRequestNeedsSignIn(response.status, payload)) {
+            const dialog = signInDialog.current;
+            if (dialog && !dialog.open) dialog.showModal();
+            return;
+          }
+          setError(JSON.stringify(payload, null, 2));
+          return;
+        }
         setResult(payload);
-        if (!response.ok) setError(JSON.stringify(payload, null, 2));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Demo request failed.");
       } finally {
@@ -113,7 +125,7 @@ export default function DemoPage() {
               <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink"><label htmlFor="demo-conversation">Conversation text</label><span>{messages.length} messages</span></div>
               <textarea id="demo-conversation" value={text} onChange={(event) => setText(event.target.value)} wrap="soft" className="ck-field ck-editor block h-72 w-full min-w-0 resize-y overflow-y-auto p-3 font-mono text-base leading-7 [overflow-wrap:anywhere] sm:h-[32.5rem] sm:p-4 lg:text-sm" />
             </div>
-            <button type="button" onClick={runDemo} disabled={isRunning} className="ck-button ck-button--primary w-full">
+            <button ref={runButton} type="button" onClick={runDemo} disabled={isRunning} className="ck-button ck-button--primary w-full" aria-haspopup="dialog" aria-controls="demo-sign-in">
               {isRunning ? <Spinner /> : <Play className="h-4 w-4 shrink-0" />} {isRunning ? "Running full pipeline..." : "Run full ContextKit demo"}<ArrowRight className="h-4 w-4 shrink-0" />
             </button>
             <p role="status" className="sr-only">{isRunning ? "Running the demo." : error ? "Demo request failed. See demo error details." : result ? "Pipeline results are ready." : ""}</p>
@@ -163,6 +175,7 @@ export default function DemoPage() {
           </section>
         </div>
       </div>
+      <LiveRequestSignIn surface="demo" dialogRef={signInDialog} triggerRef={runButton} />
     </main>
   );
 }
