@@ -5,7 +5,7 @@
   padding-block-end: clamp(1.3rem, 4vw, 3rem);
 }
 
-.heroTop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 0.8rem; }
+.heroTop { grid-area: top; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 0.8rem; }
 .heroTop img { inline-size: 1.2rem; block-size: 1.2rem; }
 
 .back {
@@ -24,29 +24,65 @@
   position: relative;
   isolation: isolate;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "top" "copy" "gate" "canopy";
   align-items: start;
   gap: 0.55rem;
   overflow: hidden;
   padding: clamp(0.75rem, 2vw, 1.3rem) clamp(0.8rem, 2.5vw, 1.7rem);
   border: 1px solid var(--kit-line);
   border-radius: 0.35rem 1.45rem 0.35rem 1.45rem;
-  background: radial-gradient(ellipse at 83% 55%, rgb(var(--ck-accent) / 0.085), transparent 52%), rgb(var(--ck-surface));
+  background: radial-gradient(ellipse at 81% 76%, rgb(var(--ck-accent) / 0.055), transparent 58%), rgb(var(--ck-surface));
 }
 
 .canopy {
-  position: absolute;
-  z-index: -1;
-  inset: 0 -5% auto auto;
-  inline-size: min(70%, 31rem);
-  block-size: calc(100% + 0.4rem);
-  opacity: 0.58;
-  mask-image: linear-gradient(90deg, transparent, black 44%);
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 44%);
+  grid-area: canopy;
+  display: block;
+  justify-self: stretch;
+  align-self: center;
+  inline-size: 100%;
+  block-size: clamp(8rem, 44vw, 12rem);
+  margin-block-start: -0.4rem;
+  overflow: visible;
   pointer-events: none;
 }
 
-.treeTrunk, .treeTwigs, .treePulse { stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.treeTrunk { stroke: var(--tree-bark); stroke-width: 1.35; }
+.canopy path { stroke-linecap: round; stroke-linejoin: round; }
+.canopySpine { stroke-width: 1.75; }
+.canopyTrunk { stroke-width: 1.05; opacity: 0.82; }
+.canopyFilament { stroke-width: 0.64; opacity: 0.62; }
+.canopyBough { stroke: rgb(255 255 255 / 0.65); stroke-width: 0.85; }
+.canopyVein { stroke: rgb(255 255 255 / 0.46); stroke-width: 0.62; }
+.canopyTip { stroke: rgb(255 255 255 / 0.35); stroke-width: 0.48; }
+
+.canopySpray {
+  --canopy-bend: 4.8deg;
+  transform-origin: 0 0;
+  animation: canopy-breeze 5.8s ease-in-out infinite;
+}
+
+.canopyFans > g:nth-child(2n) .canopySpray {
+  --canopy-bend: -5.7deg;
+  animation-duration: 6.7s;
+  animation-delay: -2.6s;
+}
+
+.canopyFans > g:nth-child(3n) .canopySpray { animation-delay: -3.9s; }
+
+.canopySignal,
+.crownOrbit {
+  stroke: var(--tree-leaf);
+  filter: drop-shadow(0 0 2.2px rgb(var(--ck-secondary) / 0.65));
+}
+
+.canopySignal {
+  stroke-width: 1.8;
+  stroke-dasharray: 5 100;
+  opacity: 0;
+  animation: canopy-flow 10.8s linear infinite;
+}
+
+.treeTwigs, .treePulse { stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .treeTwigs { stroke: var(--tree-bark); stroke-width: 0.8; }
 .treePulse {
   stroke: var(--tree-leaf);
@@ -56,20 +92,21 @@
   filter: drop-shadow(0 0 4px rgb(var(--ck-secondary) / 0.65));
   animation: tree-signal 8s linear infinite;
 }
-.treeEcho { animation-delay: -4s; }
-
-.crownRing, .crownOrbit { vector-effect: non-scaling-stroke; stroke-width: 1px; }
-.crownRing { stroke: rgb(var(--ck-secondary) / 0.52); fill: rgb(var(--ck-surface)); }
+.crownGrain { stroke: rgb(255 255 255 / 0.25); stroke-width: 0.68; }
+.crownRing { stroke: rgb(255 255 255 / 0.74); stroke-width: 1; fill: rgb(var(--ck-surface) / 0.88); }
 .crownOrbit {
-  transform-origin: 404px 117px;
-  transform: rotate(-90deg);
-  stroke: var(--tree-leaf);
-  stroke-dasharray: 14 100;
-  filter: drop-shadow(0 0 4px rgb(var(--ck-secondary) / 0.62));
-  animation: crown-orbit 7s linear infinite;
+  stroke-width: 1.65;
+  stroke-dasharray: 8 92;
+  animation: crown-orbit 6.8s linear infinite;
 }
-.crownSeed { fill: rgb(var(--ck-secondary) / 0.54); filter: drop-shadow(0 0 10px var(--tree-leaf)); }
+.crownSeed {
+  fill: var(--tree-leaf);
+  filter: drop-shadow(0 0 3.5px rgb(var(--ck-secondary) / 0.75));
+  opacity: 0.62;
+  animation: crown-breathe 5.4s ease-in-out infinite;
+}
 
+.heroContent { grid-area: copy; min-inline-size: 0; }
 .heroContent h1 {
   margin-block: 0.15rem 0.35rem;
   font-family: var(--font-display);
@@ -87,6 +124,7 @@
 }
 
 .gate {
+  grid-area: gate;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -250,7 +288,14 @@
 .usageTiers strong { color: rgb(var(--ck-foreground)); }
 
 @media (min-width: 42rem) {
-  .canopy { inset: -0.1rem 0 auto auto; inline-size: min(52%, 33rem); opacity: 0.95; mask-image: none; }
+  .hero {
+    grid-template-columns: minmax(13rem, 0.83fr) minmax(0, 1.17fr);
+    grid-template-areas: "top top" "copy canopy" "gate canopy";
+    column-gap: 1.2rem;
+  }
+
+  .heroContent { align-self: end; }
+  .canopy { block-size: clamp(11rem, 24vw, 18rem); margin-block: -0.9rem -0.4rem; }
   .branchTitle { grid-template-columns: 1rem minmax(min-content, 13rem) minmax(0, 1fr); gap: 0.6rem; }
   .branchTitle > span:last-child { grid-column: auto; font-size: 0.82rem; }
   .explanation { padding-inline-start: 3.55rem; }
@@ -270,9 +315,18 @@
   76%, 100% { stroke-dashoffset: -100; opacity: 0; }
 }
 
-@keyframes crown-orbit { to { stroke-dashoffset: -114; } }
+@keyframes canopy-breeze { 50% { transform: rotate(var(--canopy-bend)); } }
+
+@keyframes canopy-flow {
+  0% { stroke-dashoffset: 5; opacity: 0; }
+  13%, 73% { opacity: 0.92; }
+  88%, 100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@keyframes crown-orbit { to { stroke-dashoffset: -100; } }
+@keyframes crown-breathe { 50% { opacity: 0.95; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .treePulse { visibility: hidden; animation: none; }
-  .crownOrbit { animation: none; }
+  .treePulse, .canopySignal, .crownOrbit { visibility: hidden; animation: none; }
+  .canopySpray, .crownSeed { animation: none; }
 }
