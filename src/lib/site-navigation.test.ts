@@ -37,10 +37,10 @@ test("the homepage header, tree, and content do not repeat destinations", () => 
 
   assert.equal(new Set(paths).size, paths.length);
   assert.deepEqual(paths.sort(), [
-    "/ai-agents", "/api-reference", "/benchmarks", "/dashboard", "/demo",
+    "/ai-agents", "/api-reference", "/dashboard", "/demo",
     "/docs", "/examples", "/integrations", "/kit", "/marketplace", "/mcp-guide", "/playground",
-    "/pricing", "/roadmap", "/skill-publishing.md", "/x402"
+    "/pricing", "/roadmap", "/skill-publishing.md", "/staking", "/x402"
   ]);
   assert.deepEqual(header.slice(-2), [marketplaceLink, kitLink]);
-  assert.deepEqual(tree[0], { href: "/benchmarks", label: "Benchmarks" });
+  assert.deepEqual(tree[0], { href: "/staking", label: "Staking" });
 });

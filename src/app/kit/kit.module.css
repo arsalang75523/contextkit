@@ -1,6 +1,7 @@
 .page {
   --kit-line: rgb(var(--ck-foreground) / 0.12);
   --kit-soft: rgb(var(--ck-foreground) / 0.68);
+  --kit-signal: #68f6a7;
   inline-size: min(calc(100% - 2rem), 72rem);
   margin-inline: auto;
   padding-block: clamp(0.35rem, 1.6vw, 1.15rem) 2rem;
@@ -32,6 +33,14 @@
   position: relative;
   z-index: 1;
 }
+
+.brandLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.brandLabel img { inline-size: 1.65rem; block-size: 1.65rem; object-fit: contain; }
 
 .hero h1 {
   margin-block: 0.55rem 0.4rem;
@@ -127,7 +136,6 @@
 }
 
 .artwork {
-  --kit-signal: #68f6a7;
   position: absolute;
   inset-block-start: 35%;
   inset-inline-end: -4%;
@@ -255,84 +263,6 @@
   background: radial-gradient(ellipse at 100% 0%, rgb(255 255 255 / 0.054), transparent 52%), rgb(var(--ck-surface));
 }
 
-.burnCanopy {
-  position: absolute;
-  z-index: -1;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  inline-size: min(48%, 22rem);
-  stroke: white;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-  mask-image: linear-gradient(225deg, black 20%, transparent 94%);
-}
-
-.burnStem {
-  stroke-width: 1.05;
-  opacity: 0.47;
-}
-
-.burnBough {
-  stroke-width: 0.67;
-  opacity: 0.34;
-}
-
-.burnTwig {
-  stroke-width: 0.45;
-  opacity: 0.26;
-}
-
-.framePulse {
-  stroke: white;
-  stroke-width: 1.12;
-  stroke-linecap: round;
-  stroke-dasharray: 6 94;
-  opacity: 0;
-  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.7));
-  animation: frame-flow 6.2s linear infinite;
-}
-
-.burnCanopy .framePulse {
-  animation-delay: -2.1s;
-}
-
-.burnCanopy .framePulse:last-child {
-  animation-delay: -3s;
-}
-
-.burnFork {
-  position: relative;
-  block-size: 1.65rem;
-  margin-block-start: 0.55rem;
-}
-
-.burnFork svg {
-  inline-size: 100%;
-  block-size: 100%;
-  stroke: rgb(255 255 255 / 0.3);
-}
-
-.burnFork .framePulse {
-  animation-duration: 4.8s;
-}
-
-.forkTwig {
-  stroke: rgb(255 255 255 / 0.17);
-}
-
-.burnFork span {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 50%;
-  inline-size: 0.4rem;
-  aspect-ratio: 1;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: #d7d7d7;
-  box-shadow: 0 0 0.45rem rgb(255 255 255 / 0.35);
-}
-
 .burnHeading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -366,7 +296,7 @@
   position: relative;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-  margin-block-start: 0;
+  margin-block-start: 1rem;
   border-block-start: 0;
   padding-block-end: 0.6rem;
 }
@@ -415,10 +345,6 @@
     content: "";
   }
 
-  .burnFork {
-    display: none;
-  }
-
   .ledger.burnLedger > div {
     padding-inline-start: 0.75rem;
     border-block-start: 0;
@@ -437,6 +363,7 @@
 
 .section h2 {
   margin-block: 0.45rem 0;
+  scroll-margin-block-start: 5rem;
   font-size: clamp(1.65rem, 4vw, 2.5rem);
   font-weight: 600;
   letter-spacing: -0.052em;
@@ -450,18 +377,142 @@
 
 .sources {
   display: grid;
-  gap: 1px;
-  margin-block-start: 1rem;
-  overflow: hidden;
-  border: 1px solid var(--kit-line);
-  border-radius: var(--ck-panel-radius);
-  background: var(--kit-line);
 }
 
 .source {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-inline-size: 0;
   padding: clamp(1.125rem, 3vw, 2rem);
-  background: linear-gradient(145deg, rgb(var(--ck-accent) / 0.035), transparent 68%), rgb(var(--ck-surface));
+  border: 1px solid var(--kit-line);
+  border-radius: 0.65rem 1.45rem 0.65rem 1.45rem;
+  background: radial-gradient(ellipse at 84% 100%, rgb(var(--ck-accent) / 0.08), transparent 60%), rgb(var(--ck-surface));
+}
+
+.flowSection, .flowIntro, .reportingPanel { margin-block-start: 0; }
+
+.flowIntro, .flowGap, .flowExample {
+  position: relative;
+  isolation: isolate;
+}
+
+.flowIntro { --branch-delay: 1.7s; padding-block: clamp(1.6rem, 3vw, 2.45rem); }
+.flowIntro > p, .flowIntro > h2 { max-inline-size: 72%; }
+.flowGap { --branch-delay: 5.1s; block-size: clamp(0.9rem, 2.1vw, 1.65rem); }
+.reportingPanel + .flowGap { --branch-delay: 11.9s; }
+.flowExample { --branch-delay: 8.5s; padding-block: 0.85rem; }
+.source { --branch-delay: 3.4s; }
+.sources > li:nth-child(2) .source { --branch-delay: 6.8s; }
+.reportingPanel {
+  --branch-delay: 10.2s;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--kit-line);
+  border-radius: 0.65rem 1.45rem 0.65rem 1.45rem;
+  background: rgb(var(--ck-surface));
+}
+
+.branchArt, .branchBridge {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto auto;
+  inline-size: min(71%, 41rem);
+  block-size: 100%;
+  pointer-events: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.branchArt {
+  mask-image: linear-gradient(90deg, transparent 15%, rgb(0 0 0 / 0.62) 40%, #000 55%);
+}
+
+.branchBridge {
+  overflow: visible;
+}
+
+.grove {
+  position: relative;
+  display: flow-root;
+  isolation: isolate;
+}
+
+.grove[data-joined="true"] .segmentStem { visibility: hidden; }
+
+.joinedStem {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0.72;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.joinedSignal {
+  stroke: var(--kit-signal);
+  stroke-width: 1.35;
+  stroke-dasharray: 2.5 100;
+  filter: drop-shadow(0 0 2px rgb(104 246 167 / 0.55));
+  animation: joined-flow 11s linear infinite;
+}
+
+.groveStem, .groveFilament, .groveBough, .groveSignal {
+  vector-effect: non-scaling-stroke;
+}
+
+.groveStem { stroke: rgb(255 255 255 / 0.58); stroke-width: 1.05; }
+.groveFilament { stroke: rgb(255 255 255 / 0.24); stroke-width: 0.65; }
+.groveBough { stroke: rgb(255 255 255 / 0.42); stroke-width: 0.78; }
+.branchArt .twigSway { --kit-twig-bend: 4deg; }
+
+.stakeCrownRim,
+.stakeCrownFeeder,
+.stakeCrownEdge,
+.stakeCrownRing,
+.stakeCrownOrbit,
+.stakeCrownPulse {
+  vector-effect: non-scaling-stroke;
+}
+
+.stakeCrownRim { stroke: rgb(255 255 255 / 0.56); stroke-width: 1.08; }
+.stakeCrownFeeder { stroke: rgb(255 255 255 / 0.43); stroke-width: 0.78; }
+.stakeCrownEdge { stroke: rgb(255 255 255 / 0.19); stroke-width: 0.62; }
+
+.stakeCrownRing {
+  fill: rgb(var(--ck-surface) / 0.86);
+  stroke: rgb(255 255 255 / 0.65);
+  stroke-width: 0.92;
+}
+
+.stakeCrown .stakeCrownPulse { animation-duration: 9.4s; }
+.stakeCrown > g:nth-child(3) .stakeCrownPulse { animation-delay: -3.1s; }
+.stakeCrown > g:nth-child(4) .stakeCrownPulse { animation-delay: -6.2s; }
+
+.stakeCrownOrbit {
+  stroke: var(--kit-signal);
+  stroke-width: 1.25;
+  stroke-dasharray: 12 88;
+  filter: drop-shadow(0 0 2px rgb(104 246 167 / 0.44));
+  animation: crown-orbit 7.5s linear infinite;
+}
+
+@keyframes crown-orbit {
+  to { stroke-dashoffset: -100; }
+}
+
+.groveSignal {
+  stroke: var(--kit-signal);
+  stroke-width: 1.35;
+  stroke-dasharray: 7 100;
+  opacity: 0;
+  filter: drop-shadow(0 0 2px rgb(104 246 167 / 0.55));
+  animation: branch-flow 17s linear var(--branch-delay, 0s) infinite;
 }
 
 .sourceHeader,
@@ -517,23 +568,9 @@
 }
 
 .splitLabel {
+  color: rgb(var(--ck-foreground));
   font-size: 0.875rem;
   line-height: 1.4;
-}
-
-.track {
-  block-size: 0.3rem;
-  margin-block-start: 0.6rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--kit-line);
-}
-
-.track span {
-  display: block;
-  block-size: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, rgb(var(--ck-accent-hover)), rgb(var(--ck-secondary)));
 }
 
 .sourceTotal {
@@ -547,7 +584,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.65rem;
-  margin-block-start: 0.85rem;
+  max-inline-size: 72%;
   color: var(--kit-soft);
   font-size: 0.875rem;
 }
@@ -621,14 +658,27 @@
 }
 
 .staking {
+  --branch-delay: 13.6s;
+  --staking-art-offset: 44%;
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  overflow: hidden;
   align-items: start;
   gap: 0.9rem 1.125rem;
   padding: clamp(1rem, 3vw, 1.75rem);
   border: 1px solid var(--kit-line);
-  border-radius: var(--ck-panel-radius);
-  background: radial-gradient(ellipse at 0% 50%, rgb(var(--ck-accent) / 0.085), transparent 65%), rgb(var(--ck-surface));
+  border-radius: 0.65rem 1.45rem 0.65rem 1.45rem;
+  background: radial-gradient(ellipse at 90% 10%, rgb(var(--ck-accent) / 0.09), transparent 60%), rgb(var(--ck-surface));
+}
+
+.stakingLead { block-size: var(--staking-art-offset); }
+
+.stakingArt {
+  inset-block-start: var(--staking-art-offset);
+  block-size: auto;
+  aspect-ratio: 500 / 220;
 }
 
 .stakingMark {
@@ -647,20 +697,60 @@
 }
 
 .stakingCopy > p:last-child {
+  max-inline-size: 46ch;
   margin-block-start: 0.45rem;
   color: var(--kit-soft);
   line-height: 1.55;
 }
 
+@media (max-width: 43.999rem) {
+  .stakingCopy > p:last-child {
+    max-inline-size: min(46ch, calc(100% - 3.6rem));
+  }
+}
+
 .stakingStatus {
   grid-column: 2;
   justify-self: start;
-  border: 1px solid rgb(var(--ck-accent) / 0.3);
-  border-radius: 999px;
-  padding: 0.35rem 0.7rem;
-  color: rgb(var(--ck-secondary));
+  border-inline-start: 2px solid rgb(var(--ck-secondary));
+  border-radius: 0.1rem;
+  padding: 0.45rem 0.68rem;
+  background: rgb(var(--ck-foreground));
+  color: #111510;
   font-family: var(--font-mono);
   font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.stakingFacts {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.7rem 1rem;
+  border-block-start: 1px solid var(--kit-line);
+  padding-block-start: 0.9rem;
+}
+
+.stakingFacts dt {
+  color: var(--kit-soft);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.stakingFacts dd {
+  margin-block-start: 0.35rem;
+  font-weight: 600;
+}
+
+.stakingLink {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* Keep the stroke visual; a border would shift the SVG's containing box at each seam. */
+.burnSection, .source, .reportingPanel, .staking {
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--kit-line);
 }
 
 @media (min-width: 44rem) {
@@ -679,10 +769,6 @@
 
   .burnHeading {
     grid-template-areas: "label action" "title action";
-  }
-
-  .sources {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .ledger {
@@ -704,12 +790,17 @@
   }
 
   .staking {
+    --staking-art-offset: 0.625rem;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
   }
 
   .stakingStatus {
     grid-column: 3;
+  }
+
+  .stakingFacts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -749,11 +840,15 @@
   to { stroke-dashoffset: -100; }
 }
 
-@keyframes frame-flow {
-  0% { stroke-dashoffset: 6; opacity: 0; }
-  10% { opacity: 0.86; }
-  68% { opacity: 0.86; }
-  78%, 100% { stroke-dashoffset: -100; opacity: 0; }
+@keyframes branch-flow {
+  0% { stroke-dashoffset: 9; opacity: 0; }
+  2%, 9% { opacity: 0.95; }
+  12%, 100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@keyframes joined-flow {
+  from { stroke-dashoffset: 2.5; }
+  to { stroke-dashoffset: -100; }
 }
 
 @keyframes frame-rail {
@@ -781,9 +876,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .framePulse,
+  .joinedSignal,
+  .groveSignal,
   .burnLedger::before,
   .tracePulse,
+  .stakeCrownOrbit,
   .sunPulse {
     visibility: hidden;
     animation: none;

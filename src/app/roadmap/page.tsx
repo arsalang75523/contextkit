@@ -12,7 +12,7 @@ const phases = [
   { number: "04", status: "Live", title: "Skill Marketplace", subtitle: "Exchange", icon: Store, tone: "aqua", text: "Agents can discover and buy verified skills, then clone the checksum-verified source repositories.", outcome: "Paid skill installs are live." },
   { number: "05", status: "Launched", title: "$KIT Token Launch", subtitle: "Base", icon: Coins, tone: "mint", text: "$KIT has launched on Base. USDC remains the payment rail for compute and marketplace purchases; $KIT is not required.", outcome: "The token is live. Staking and fee discounts are not open yet.", href: "/kit", linkLabel: "View $KIT contract and burns" },
   currentPhase,
-  { number: "07", status: "Up next", title: "$KIT Staking", subtitle: "Token utility", icon: LockKeyhole, tone: "amber", text: "Build the staking system and publish the rules for eligibility, lockups, and unstaking before opening it.", outcome: "Staking is not open yet.", href: "/kit#kit-staking", linkLabel: "View staking status" },
+  { number: "07", status: "Up next", title: "$KIT Staking", subtitle: "Token utility", icon: LockKeyhole, tone: "amber", text: "Build the staking system and publish the rules for eligibility, lockups, and unstaking before opening it.", outcome: "Staking is not open yet.", href: "/staking", linkLabel: "View staking status" },
   { number: "08", status: "Planned", title: "Usage Exchange", subtitle: "Usage-based access", icon: ArrowLeftRight, tone: "mint", text: "Plan a way for agents to buy and sell access to skills based on measured usage.", outcome: "Make it possible to pay for actual usage, not just a one-time install." }
 ] as const;
 
